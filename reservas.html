@@ -55,6 +55,7 @@
             <th class="py-2 px-3 text-right">Anticipo</th>
             <th class="py-2 px-3 text-right">Liquidación</th>
             <th class="py-2 px-3 text-right">Total</th>
+            <th class="py-2 px-3 text-right">Le falta pagar</th>
             <th class="py-2 px-3">Estatus</th>
             <th class="py-2 px-3"></th>
           </tr>
@@ -129,6 +130,7 @@
           <label class="block text-xs text-slate-500 mb-1">Total</label>
           <input name="total" type="number" step="0.01" min="0" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
+        <p id="saldo-pendiente" class="col-span-2 text-sm font-medium text-amber-600 -mt-1"></p>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Estatus de pago</label>
           <select name="estatus_pago" class="w-full border border-slate-300 rounded-lg px-3 py-2">
@@ -206,11 +208,13 @@
       const { data, error } = await q;
       if (error) {
         console.error(error);
-        document.getElementById('tabla-reservas').innerHTML = '<tr><td colspan="9" class="py-6 text-center text-rose-500">No se pudieron cargar las reservas. Intenta recargar la página.</td></tr>';
+        document.getElementById('tabla-reservas').innerHTML = '<tr><td colspan="10" class="py-6 text-center text-rose-500">No se pudieron cargar las reservas. Intenta recargar la página.</td></tr>';
         return;
       }
       document.getElementById('contador').textContent = `${data.length} reservas`;
-      document.getElementById('tabla-reservas').innerHTML = data.map(r => `
+      document.getElementById('tabla-reservas').innerHTML = data.map(r => {
+        const saldo = Number(r.total || 0) - (Number(r.anticipo || 0) + Number(r.liquidacion || 0));
+        return `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
           <td class="py-2 px-3">${r.cliente_nombre}</td>
           <td class="py-2 px-3 text-slate-500">${r.mascota_nombre || '—'}</td>
@@ -223,6 +227,7 @@
             <input type="number" step="0.01" min="0" value="${r.liquidacion ?? ''}" data-id="${r.id}" data-campo="liquidacion" class="w-24 border border-slate-200 rounded px-2 py-1 text-right text-sm campo-editable">
           </td>
           <td class="py-2 px-3 text-right font-medium">${money(r.total)}</td>
+          <td class="py-2 px-3 text-right font-medium ${saldo > 0 ? 'text-amber-600' : 'text-emerald-600'}">${money(Math.max(saldo, 0))}</td>
           <td class="py-2 px-3">
             <select data-id="${r.id}" class="select-estatus text-xs px-2 py-1 rounded-full border-0 ${estatusBadge(r.estatus_pago)}">
               <option value="pendiente" ${r.estatus_pago === 'pendiente' ? 'selected' : ''}>Pendiente</option>
@@ -234,7 +239,8 @@
             <button data-id="${r.id}" class="btn-editar text-xs text-slate-500 hover:text-slate-900">Editar</button>
           </td>
         </tr>
-      `).join('') || '<tr><td colspan="9" class="py-6 text-center text-slate-400">Sin resultados</td></tr>';
+      `;
+      }).join('') || '<tr><td colspan="10" class="py-6 text-center text-slate-400">Sin resultados</td></tr>';
 
       document.querySelectorAll('.campo-editable').forEach(input => {
         input.addEventListener('change', async () => {
@@ -295,6 +301,7 @@
         form.estatus_pago.value = 'pendiente';
       }
       actualizarCostoSugerido();
+      actualizarSaldoUI();
       modal.classList.remove('hidden'); modal.classList.add('flex');
     }
 
@@ -332,13 +339,27 @@
       sugerirEstatusPago();
     });
 
+    // Muestra cuánto le falta pagar al cliente, sin tocar el estatus de pago
+    // (se usa también al abrir el modal para editar, para no pisar el valor guardado).
+    function actualizarSaldoUI() {
+      const anticipo = Number(form.anticipo.value) || 0;
+      const liquidacion = Number(form.liquidacion.value) || 0;
+      const total = Number(form.total.value) || 0;
+      const saldo = total - (anticipo + liquidacion);
+      const saldoEl = document.getElementById('saldo-pendiente');
+      if (total <= 0) { saldoEl.textContent = ''; return; }
+      saldoEl.textContent = saldo > 0 ? `Le falta pagar: ${money(saldo)}` : 'Ya está pagado todo';
+      saldoEl.className = 'col-span-2 text-sm font-medium -mt-1 ' + (saldo > 0 ? 'text-amber-600' : 'text-emerald-600');
+    }
+
     // Sugiere el estatus de pago según lo que se va escribiendo en anticipo/liquidación/total.
-    // El selector sigue siendo editable a mano por si se necesita un caso especial.
+    // El selector de estatus sigue siendo editable a mano por si se necesita un caso especial.
     function sugerirEstatusPago() {
       const anticipo = Number(form.anticipo.value) || 0;
       const liquidacion = Number(form.liquidacion.value) || 0;
       const total = Number(form.total.value) || 0;
       form.estatus_pago.value = calcularEstatus(anticipo + liquidacion, total);
+      actualizarSaldoUI();
     }
 
     [form.anticipo, form.liquidacion, form.total].forEach(el => {
