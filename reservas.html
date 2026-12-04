@@ -86,7 +86,7 @@
             <button type="button" id="btn-agregar-perro" class="text-xs bg-slate-100 text-slate-700 rounded-lg px-3 py-2 hover:bg-slate-200 whitespace-nowrap">+ Agregar perro</button>
           </div>
           <label class="block text-xs text-slate-500 mb-1">Mascota(s) en esta reserva</label>
-          <input name="mascota_nombre" placeholder="Ej. Luna y Toby" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <input name="mascota_nombre" autocomplete="off" placeholder="Ej. Luna y Toby" class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <div>
           <label class="block text-xs text-slate-500 mb-1">Fecha entrada</label>
@@ -116,7 +116,17 @@
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Teléfono del cliente</label>
-          <input name="telefono_cliente" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <div class="flex gap-2">
+            <select name="telefono_codigo" class="border border-slate-300 rounded-lg px-2 py-2 text-sm w-24 shrink-0">
+              <option value="+52" selected>🇲🇽 +52</option>
+              <option value="+1">🇺🇸 +1</option>
+              <option value="+34">🇪🇸 +34</option>
+              <option value="otro">Otro…</option>
+            </select>
+            <input id="telefono-codigo-otro" type="text" placeholder="+..." class="hidden w-20 border border-slate-300 rounded-lg px-2 py-2 text-sm shrink-0">
+            <input name="telefono_numero" type="tel" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="10 dígitos" class="flex-1 min-w-0 border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+          <p id="telefono-error" class="text-xs text-rose-500 mt-1 hidden">El teléfono debe tener exactamente 10 dígitos.</p>
         </div>
 
         <div class="col-span-2 bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-center justify-between">
@@ -336,7 +346,7 @@
           btn.addEventListener('click', async () => {
             form.cliente_nombre.value = btn.dataset.nombre;
             clienteIdSeleccionado = btn.dataset.id;
-            if (!form.telefono_cliente.value) form.telefono_cliente.value = btn.dataset.telefono;
+            if (!form.telefono_numero.value) aplicarTelefono(btn.dataset.telefono);
             if (!form.direccion.value) form.direccion.value = btn.dataset.direccion;
             mostrarNotaCliente('Cliente ya registrado ✓ (se usarán sus datos)');
             ocultarSugerencias();
@@ -350,6 +360,55 @@
       if (form.cliente_nombre.value.trim()) form.cliente_nombre.value = formatearNombre(form.cliente_nombre.value);
       setTimeout(ocultarSugerencias, 150);
     });
+
+    // --- Teléfono: código de país (+52 por default, con opción "Otro") + número de exactamente 10 dígitos ---
+    const selectCodigoTel = form.telefono_codigo;
+    const inputCodigoOtro = document.getElementById('telefono-codigo-otro');
+    const codigosConocidos = ['+52', '+1', '+34'];
+
+    selectCodigoTel.addEventListener('change', () => {
+      inputCodigoOtro.classList.toggle('hidden', selectCodigoTel.value !== 'otro');
+      if (selectCodigoTel.value === 'otro') inputCodigoOtro.focus();
+    });
+
+    form.telefono_numero.addEventListener('input', () => {
+      form.telefono_numero.value = form.telefono_numero.value.replace(/\D/g, '').slice(0, 10);
+    });
+
+    form.telefono_numero.addEventListener('blur', () => {
+      const v = form.telefono_numero.value.trim();
+      document.getElementById('telefono-error').classList.toggle('hidden', !v || v.length === 10);
+    });
+
+    function telefonoCompleto() {
+      const numero = form.telefono_numero.value.trim();
+      if (!numero) return '';
+      const codigo = selectCodigoTel.value === 'otro' ? (inputCodigoOtro.value.trim() || '+52') : selectCodigoTel.value;
+      return `${codigo} ${numero}`;
+    }
+
+    // Separa un teléfono guardado ("+52 8181234567") en código + número para los dos campos del formulario.
+    function aplicarTelefono(texto) {
+      inputCodigoOtro.classList.add('hidden');
+      inputCodigoOtro.value = '';
+      document.getElementById('telefono-error').classList.add('hidden');
+      const limpio = (texto || '').trim();
+      if (!limpio) { selectCodigoTel.value = '+52'; form.telefono_numero.value = ''; return; }
+      const m = limpio.match(/^(\+\d{1,3})\s*(\d+)/);
+      if (m) {
+        if (codigosConocidos.includes(m[1])) {
+          selectCodigoTel.value = m[1];
+        } else {
+          selectCodigoTel.value = 'otro';
+          inputCodigoOtro.value = m[1];
+          inputCodigoOtro.classList.remove('hidden');
+        }
+        form.telefono_numero.value = m[2].slice(0, 10);
+      } else {
+        selectCodigoTel.value = '+52';
+        form.telefono_numero.value = limpio.replace(/\D/g, '').slice(0, 10);
+      }
+    }
 
     // Busca un cliente que ya exista con ese nombre exacto, o lo crea si no existe.
     async function resolverClienteId(nombre, telefono, direccion) {
@@ -416,7 +475,7 @@
       const nombre = inputPerro.value.trim();
       if (!nombre) return;
       if (!form.cliente_nombre.value.trim()) { alert('Primero escribe el nombre del cliente.'); return; }
-      const clienteId = await resolverClienteId(form.cliente_nombre.value, form.telefono_cliente.value, form.direccion.value);
+      const clienteId = await resolverClienteId(form.cliente_nombre.value, telefonoCompleto(), form.direccion.value);
       if (!clienteId) { alert('No se pudo guardar el cliente.'); return; }
       clienteIdSeleccionado = clienteId;
       const { data: nuevoPerro, error: errPerro } = await supabase.from('mascotas').insert({ cliente_id: clienteId, nombre }).select('id, nombre').single();
@@ -445,7 +504,7 @@
         form.transporte_entrada.checked = !!reserva.transporte_entrada;
         form.transporte_salida.checked = !!reserva.transporte_salida;
         form.direccion.value = reserva.direccion || '';
-        form.telefono_cliente.value = reserva.telefono_cliente || '';
+        aplicarTelefono(reserva.telefono_cliente || '');
         form.anticipo.value = reserva.anticipo ?? '';
         form.liquidacion.value = reserva.liquidacion ?? '';
         form.total.value = reserva.total ?? '';
@@ -454,6 +513,7 @@
       } else {
         form.num_mascotas.value = 1;
         form.estatus_pago.value = 'pendiente';
+        aplicarTelefono('');
       }
       await cargarPerrosDeCliente(clienteIdSeleccionado);
       actualizarCostoSugerido();
@@ -525,8 +585,14 @@
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const numeroTel = form.telefono_numero.value.trim();
+      if (numeroTel && numeroTel.length !== 10) {
+        document.getElementById('telefono-error').classList.remove('hidden');
+        form.telefono_numero.focus();
+        return;
+      }
       const fd = new FormData(form);
-      const clienteId = await resolverClienteId(fd.get('cliente_nombre'), fd.get('telefono_cliente'), fd.get('direccion'));
+      const clienteId = await resolverClienteId(fd.get('cliente_nombre'), telefonoCompleto(), fd.get('direccion'));
       const payload = {
         cliente_id: clienteId,
         cliente_nombre: fd.get('cliente_nombre'),
@@ -536,7 +602,7 @@
         transporte_entrada: form.transporte_entrada.checked,
         transporte_salida: form.transporte_salida.checked,
         direccion: fd.get('direccion') || null,
-        telefono_cliente: fd.get('telefono_cliente') || null,
+        telefono_cliente: telefonoCompleto() || null,
         anticipo: fd.get('anticipo') ? Number(fd.get('anticipo')) : null,
         liquidacion: fd.get('liquidacion') ? Number(fd.get('liquidacion')) : null,
         total: Number(fd.get('total')),
