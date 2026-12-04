@@ -9,31 +9,67 @@
 <body class="bg-slate-50 min-h-screen">
   <div id="nav"></div>
 
-  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-    <div class="flex items-center justify-between flex-wrap gap-2">
-      <h1 class="text-lg font-semibold text-slate-900">Gastos</h1>
-      <button id="btn-nuevo" class="bg-slate-900 text-white text-sm font-medium rounded-lg px-4 py-2 hover:bg-slate-800">+ Nuevo gasto</button>
-    </div>
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-8">
 
-    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
-      <table class="w-full text-sm">
-        <thead class="bg-slate-50">
-          <tr class="text-left text-slate-500 border-b border-slate-200">
-            <th class="py-2 px-3">Fecha</th>
-            <th class="py-2 px-3">Categoría</th>
-            <th class="py-2 px-3">Descripción</th>
-            <th class="py-2 px-3 text-right">Monto</th>
-          </tr>
-        </thead>
-        <tbody id="tabla-gastos"></tbody>
-      </table>
-    </div>
+    <!-- Gastos recurrentes -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <h2 class="text-base font-semibold text-slate-900">Gastos recurrentes</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Cosas que pagas todos los meses (nómina, renta, etc.). Genera los del mes con un clic.</p>
+        </div>
+        <div class="flex gap-2">
+          <button id="btn-generar-mes" class="bg-emerald-600 text-white text-sm font-medium rounded-lg px-4 py-2 hover:bg-emerald-700">Generar gastos de este mes</button>
+          <button id="btn-nuevo-recurrente" class="border border-slate-300 text-sm font-medium rounded-lg px-4 py-2 hover:bg-slate-50">+ Agregar recurrente</button>
+        </div>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-slate-50">
+            <tr class="text-left text-slate-500 border-b border-slate-200">
+              <th class="py-2 px-3">Descripción</th>
+              <th class="py-2 px-3">Categoría</th>
+              <th class="py-2 px-3 text-right">Monto</th>
+              <th class="py-2 px-3">Activo</th>
+              <th class="py-2 px-3"></th>
+            </tr>
+          </thead>
+          <tbody id="tabla-recurrentes"></tbody>
+        </table>
+      </div>
+      <p id="msg-generar" class="text-xs text-emerald-600 hidden"></p>
+    </section>
+
+    <!-- Gastos del mes -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <h2 class="text-base font-semibold text-slate-900">Gastos</h2>
+        <button id="btn-nuevo" class="bg-slate-900 text-white text-sm font-medium rounded-lg px-4 py-2 hover:bg-slate-800">+ Nuevo gasto</button>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-slate-50">
+            <tr class="text-left text-slate-500 border-b border-slate-200">
+              <th class="py-2 px-3">Fecha</th>
+              <th class="py-2 px-3">Categoría</th>
+              <th class="py-2 px-3">Descripción</th>
+              <th class="py-2 px-3 text-right">Monto</th>
+              <th class="py-2 px-3"></th>
+            </tr>
+          </thead>
+          <tbody id="tabla-gastos"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
+  <!-- Modal nuevo/editar gasto -->
   <div id="modal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
     <div class="bg-white rounded-2xl shadow-lg w-full max-w-md p-6">
-      <h2 class="text-base font-semibold mb-4">Nuevo gasto</h2>
+      <h2 id="modal-titulo" class="text-base font-semibold mb-4">Nuevo gasto</h2>
       <form id="form-gasto" class="grid grid-cols-2 gap-3 text-sm">
+        <input type="hidden" name="id">
         <div>
           <label class="block text-xs text-slate-500 mb-1">Fecha</label>
           <input name="fecha" type="date" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
@@ -50,9 +86,46 @@
           <label class="block text-xs text-slate-500 mb-1">Monto</label>
           <input name="monto" type="number" step="0.01" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
-        <div class="col-span-2 flex justify-end gap-2 mt-2">
-          <button type="button" id="btn-cancelar" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
-          <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-slate-900 text-white hover:bg-slate-800">Guardar</button>
+        <div class="col-span-2 flex justify-between items-center mt-2">
+          <button type="button" id="btn-eliminar" class="hidden px-3 py-2 text-sm rounded-lg border border-red-300 text-red-600 hover:bg-red-50">Eliminar</button>
+          <div class="flex gap-2 ml-auto">
+            <button type="button" id="btn-cancelar" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
+            <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-slate-900 text-white hover:bg-slate-800">Guardar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal nuevo/editar recurrente -->
+  <div id="modal-recurrente" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl shadow-lg w-full max-w-md p-6">
+      <h2 id="modal-recurrente-titulo" class="text-base font-semibold mb-4">Nuevo gasto recurrente</h2>
+      <form id="form-recurrente" class="grid grid-cols-2 gap-3 text-sm">
+        <input type="hidden" name="id">
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Descripción</label>
+          <input name="descripcion" required class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="Ej. Nómina, Renta...">
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Categoría</label>
+          <select name="categoria_id" id="select-categoria-recurrente" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></select>
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Monto mensual</label>
+          <input name="monto" type="number" step="0.01" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div class="col-span-2 flex items-center gap-1.5 text-xs text-slate-600">
+          <label class="flex items-center gap-1.5">
+            <input name="activo" type="checkbox" checked> Activo (se genera cada mes)
+          </label>
+        </div>
+        <div class="col-span-2 flex justify-between items-center mt-2">
+          <button type="button" id="btn-eliminar-recurrente" class="hidden px-3 py-2 text-sm rounded-lg border border-red-300 text-red-600 hover:bg-red-50">Eliminar</button>
+          <div class="flex gap-2 ml-auto">
+            <button type="button" id="btn-cancelar-recurrente" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
+            <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-slate-900 text-white hover:bg-slate-800">Guardar</button>
+          </div>
         </div>
       </form>
     </div>
@@ -67,43 +140,207 @@
       renderNav('gastos');
       await cargarCategorias();
       await cargarGastos();
+      await cargarRecurrentes();
     }
 
     async function cargarCategorias() {
       const { data } = await supabase.from('categorias_gasto').select('*').order('nombre');
-      document.getElementById('select-categoria').innerHTML = (data || []).map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+      const opts = (data || []).map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+      document.getElementById('select-categoria').innerHTML = opts;
+      document.getElementById('select-categoria-recurrente').innerHTML = opts;
     }
 
     async function cargarGastos() {
       const { data, error } = await supabase
         .from('gastos')
-        .select('id, fecha, descripcion, monto, categorias_gasto(nombre)')
+        .select('id, fecha, descripcion, monto, categoria_id, recurrente_id, categorias_gasto(nombre)')
         .order('fecha', { ascending: false })
         .limit(200);
       if (error) { console.error(error); return; }
       document.getElementById('tabla-gastos').innerHTML = (data || []).map(g => `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
           <td class="py-2 px-3 text-slate-500">${fmtDate(g.fecha)}</td>
-          <td class="py-2 px-3"><span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">${g.categorias_gasto?.nombre || 'Sin categoría'}</span></td>
+          <td class="py-2 px-3">
+            <span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">${g.categorias_gasto?.nombre || 'Sin categoría'}</span>
+            ${g.recurrente_id ? '<span class="text-xs text-emerald-600 ml-1" title="Generado automático">↻</span>' : ''}
+          </td>
           <td class="py-2 px-3 text-slate-500">${g.descripcion || '—'}</td>
           <td class="py-2 px-3 text-right font-medium">${money(g.monto)}</td>
+          <td class="py-2 px-3 text-right">
+            <button data-id="${g.id}" class="btn-editar-gasto text-xs text-slate-500 hover:text-slate-900">Editar</button>
+          </td>
         </tr>
-      `).join('') || '<tr><td colspan="4" class="py-6 text-center text-slate-400">Sin gastos registrados</td></tr>';
+      `).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-400">Sin gastos registrados</td></tr>';
+
+      document.querySelectorAll('.btn-editar-gasto').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const { data: g } = await supabase.from('gastos').select('*').eq('id', btn.dataset.id).single();
+          if (g) abrirModalGasto(g);
+        });
+      });
     }
 
-    const modal = document.getElementById('modal');
-    document.getElementById('btn-nuevo').addEventListener('click', () => { modal.classList.remove('hidden'); modal.classList.add('flex'); });
-    document.getElementById('btn-cancelar').addEventListener('click', () => { modal.classList.add('hidden'); modal.classList.remove('flex'); });
+    async function cargarRecurrentes() {
+      const { data, error } = await supabase
+        .from('gastos_recurrentes')
+        .select('id, descripcion, monto, activo, categorias_gasto(nombre)')
+        .order('descripcion');
+      if (error) { console.error(error); return; }
+      document.getElementById('tabla-recurrentes').innerHTML = (data || []).map(r => `
+        <tr class="border-b border-slate-100 hover:bg-slate-50">
+          <td class="py-2 px-3">${r.descripcion}</td>
+          <td class="py-2 px-3"><span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">${r.categorias_gasto?.nombre || 'Sin categoría'}</span></td>
+          <td class="py-2 px-3 text-right font-medium">${money(r.monto)}</td>
+          <td class="py-2 px-3">${r.activo ? '<span class="text-emerald-600 text-xs">Sí</span>' : '<span class="text-slate-400 text-xs">No</span>'}</td>
+          <td class="py-2 px-3 text-right">
+            <button data-id="${r.id}" class="btn-editar-recurrente text-xs text-slate-500 hover:text-slate-900">Editar</button>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-400">Sin gastos recurrentes configurados</td></tr>';
 
-    document.getElementById('form-gasto').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const payload = Object.fromEntries(fd.entries());
-      payload.monto = Number(payload.monto);
-      const { error } = await supabase.from('gastos').insert(payload);
+      document.querySelectorAll('.btn-editar-recurrente').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const { data: r } = await supabase.from('gastos_recurrentes').select('*').eq('id', btn.dataset.id).single();
+          if (r) abrirModalRecurrente(r);
+        });
+      });
+    }
+
+    // ---- Modal gasto ----
+    const modal = document.getElementById('modal');
+    const formGasto = document.getElementById('form-gasto');
+
+    function abrirModalGasto(gasto) {
+      formGasto.reset();
+      document.getElementById('modal-titulo').textContent = gasto ? 'Editar gasto' : 'Nuevo gasto';
+      formGasto.id.value = gasto?.id || '';
+      document.getElementById('btn-eliminar').classList.toggle('hidden', !gasto);
+      if (gasto) {
+        formGasto.fecha.value = gasto.fecha || '';
+        formGasto.categoria_id.value = gasto.categoria_id || '';
+        formGasto.descripcion.value = gasto.descripcion || '';
+        formGasto.monto.value = gasto.monto ?? '';
+      }
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+    }
+    function cerrarModalGasto() { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+
+    document.getElementById('btn-nuevo').addEventListener('click', () => abrirModalGasto(null));
+    document.getElementById('btn-cancelar').addEventListener('click', cerrarModalGasto);
+
+    document.getElementById('btn-eliminar').addEventListener('click', async () => {
+      const id = formGasto.id.value;
+      if (!id || !confirm('¿Eliminar este gasto?')) return;
+      const { error } = await supabase.from('gastos').delete().eq('id', id);
       if (error) { alert(error.message); return; }
-      e.target.reset();
-      modal.classList.add('hidden'); modal.classList.remove('flex');
+      cerrarModalGasto();
+      cargarGastos();
+    });
+
+    formGasto.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(formGasto);
+      const payload = {
+        fecha: fd.get('fecha'),
+        categoria_id: fd.get('categoria_id'),
+        descripcion: fd.get('descripcion') || null,
+        monto: Number(fd.get('monto')),
+      };
+      const id = fd.get('id');
+      const { error } = id
+        ? await supabase.from('gastos').update(payload).eq('id', id)
+        : await supabase.from('gastos').insert(payload);
+      if (error) { alert(error.message); return; }
+      cerrarModalGasto();
+      cargarGastos();
+    });
+
+    // ---- Modal recurrente ----
+    const modalR = document.getElementById('modal-recurrente');
+    const formR = document.getElementById('form-recurrente');
+
+    function abrirModalRecurrente(rec) {
+      formR.reset();
+      document.getElementById('modal-recurrente-titulo').textContent = rec ? 'Editar gasto recurrente' : 'Nuevo gasto recurrente';
+      formR.id.value = rec?.id || '';
+      document.getElementById('btn-eliminar-recurrente').classList.toggle('hidden', !rec);
+      if (rec) {
+        formR.descripcion.value = rec.descripcion || '';
+        formR.categoria_id.value = rec.categoria_id || '';
+        formR.monto.value = rec.monto ?? '';
+        formR.activo.checked = rec.activo !== false;
+      } else {
+        formR.activo.checked = true;
+      }
+      modalR.classList.remove('hidden'); modalR.classList.add('flex');
+    }
+    function cerrarModalRecurrente() { modalR.classList.add('hidden'); modalR.classList.remove('flex'); }
+
+    document.getElementById('btn-nuevo-recurrente').addEventListener('click', () => abrirModalRecurrente(null));
+    document.getElementById('btn-cancelar-recurrente').addEventListener('click', cerrarModalRecurrente);
+
+    document.getElementById('btn-eliminar-recurrente').addEventListener('click', async () => {
+      const id = formR.id.value;
+      if (!id || !confirm('¿Eliminar este gasto recurrente? (los gastos ya generados de meses anteriores no se borran)')) return;
+      const { error } = await supabase.from('gastos_recurrentes').delete().eq('id', id);
+      if (error) { alert(error.message); return; }
+      cerrarModalRecurrente();
+      cargarRecurrentes();
+    });
+
+    formR.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(formR);
+      const payload = {
+        descripcion: fd.get('descripcion'),
+        categoria_id: fd.get('categoria_id'),
+        monto: Number(fd.get('monto')),
+        activo: formR.activo.checked,
+      };
+      const id = fd.get('id');
+      const { error } = id
+        ? await supabase.from('gastos_recurrentes').update(payload).eq('id', id)
+        : await supabase.from('gastos_recurrentes').insert(payload);
+      if (error) { alert(error.message); return; }
+      cerrarModalRecurrente();
+      cargarRecurrentes();
+    });
+
+    // ---- Generar gastos del mes ----
+    document.getElementById('btn-generar-mes').addEventListener('click', async () => {
+      const hoy = new Date();
+      const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1).toISOString().slice(0, 10);
+      const finMes = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1).toISOString().slice(0, 10);
+
+      const { data: recurrentes } = await supabase.from('gastos_recurrentes').select('*').eq('activo', true);
+      const { data: yaGenerados } = await supabase
+        .from('gastos')
+        .select('recurrente_id')
+        .gte('fecha', inicioMes)
+        .lt('fecha', finMes)
+        .not('recurrente_id', 'is', null);
+
+      const generadosSet = new Set((yaGenerados || []).map(g => g.recurrente_id));
+      const faltantes = (recurrentes || []).filter(r => !generadosSet.has(r.id));
+
+      const msg = document.getElementById('msg-generar');
+      if (faltantes.length === 0) {
+        msg.textContent = 'Ya estaban generados todos los gastos recurrentes de este mes.';
+        msg.classList.remove('hidden');
+        return;
+      }
+
+      const nuevos = faltantes.map(r => ({
+        fecha: inicioMes,
+        categoria_id: r.categoria_id,
+        descripcion: r.descripcion,
+        monto: r.monto,
+        recurrente_id: r.id,
+      }));
+      const { error } = await supabase.from('gastos').insert(nuevos);
+      if (error) { alert(error.message); return; }
+      msg.textContent = `Se generaron ${nuevos.length} gasto(s) de este mes: ${faltantes.map(f => f.descripcion).join(', ')}.`;
+      msg.classList.remove('hidden');
       cargarGastos();
     });
   </script>
