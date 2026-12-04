@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DogsOut Admin — Tarifas</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 min-h-screen">
+  <div id="nav"></div>
+
+  <main class="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div>
+      <h1 class="text-lg font-semibold text-slate-900">Tarifas</h1>
+      <p class="text-sm text-slate-500 mt-1">Estos precios se usan para sugerir el costo de las reservas nuevas. Cámbialos aquí y las próximas cotizaciones se ajustan solas — las reservas ya guardadas no cambian.</p>
+    </div>
+
+    <div id="lista-tarifas" class="space-y-4"></div>
+
+    <p id="msg" class="text-sm text-emerald-600 hidden">Guardado ✓</p>
+  </main>
+
+  <script type="module">
+    import { supabase, requireSession, money } from './assets/supabase-client.js';
+    import { renderNav } from './assets/nav.js';
+
+    const session = await requireSession();
+    if (session) {
+      renderNav('tarifas');
+      await cargarTarifas();
+    }
+
+    async function cargarTarifas() {
+      const { data, error } = await supabase.from('tarifas').select('*').order('clave');
+      if (error) { console.error(error); return; }
+      const cont = document.getElementById('lista-tarifas');
+      cont.innerHTML = (data || []).map(t => `
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4">
+          <div>
+            <p class="text-sm font-medium text-slate-800">${t.nombre}</p>
+            <p class="text-xs text-slate-500 mt-0.5">${t.descripcion || ''}</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="text-slate-400 text-sm">$</span>
+            <input data-id="${t.id}" data-clave="${t.clave}" type="number" step="0.01" value="${t.valor}"
+              class="w-28 border border-slate-300 rounded-lg px-3 py-2 text-sm text-right input-tarifa">
+          </div>
+        </div>
+      `).join('');
+
+      document.querySelectorAll('.input-tarifa').forEach(input => {
+        let timeout;
+        input.addEventListener('change', () => guardarTarifa(input));
+        input.addEventListener('input', () => {
+          clearTimeout(timeout);
+          timeout = setTimeout(() => guardarTarifa(input), 600);
+        });
+      });
+    }
+
+    async function guardarTarifa(input) {
+      const id = input.dataset.id;
+      const valor = Number(input.value);
+      if (!isFinite(valor)) return;
+      const { error } = await supabase.from('tarifas').update({ valor, updated_at: new Date().toISOString() }).eq('id', id);
+      const msg = document.getElementById('msg');
+      if (error) { alert(error.message); return; }
+      msg.classList.remove('hidden');
+      clearTimeout(window.__msgTimeout);
+      window.__msgTimeout = setTimeout(() => msg.classList.add('hidden'), 1500);
+    }
+  </script>
+</body>
+</html>
