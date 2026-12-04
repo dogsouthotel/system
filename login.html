@@ -4,20 +4,25 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>DogsOut Admin — Iniciar sesión</title>
+<link rel="icon" type="image/png" href="assets/img/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
+<style> body { font-family: 'Inter', sans-serif; } .font-display { font-family: 'Nunito', sans-serif; } </style>
 </head>
 <body class="bg-slate-100 min-h-screen flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl shadow-lg w-full max-w-sm p-8">
     <div class="text-center mb-6">
-      <div class="text-3xl mb-2">🐾</div>
-      <h1 class="text-xl font-semibold text-slate-900">DogsOut Admin</h1>
+      <img src="assets/img/logo.png" alt="DogsOut" class="h-16 w-16 mx-auto mb-2 rounded-full">
+      <h1 class="text-xl font-display font-extrabold text-[#3B5998]">DogsOut Admin</h1>
       <p class="text-sm text-slate-500 mt-1">Inicia sesión para continuar</p>
     </div>
 
     <form id="form-signin" class="space-y-3">
-      <input id="email" type="email" required placeholder="Correo" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
-      <input id="password" type="password" required placeholder="Contraseña" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
-      <button type="submit" class="w-full bg-slate-900 text-white rounded-lg py-2 text-sm font-medium hover:bg-slate-800">Entrar</button>
+      <input id="email" type="email" required placeholder="Correo" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#3B5998]">
+      <input id="password" type="password" required placeholder="Contraseña" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#3B5998]">
+      <button type="submit" class="w-full bg-[#3B5998] text-white rounded-lg py-2 text-sm font-medium hover:bg-[#2D4373]">Entrar</button>
     </form>
 
     <div class="text-center my-4 text-xs text-slate-400">¿No tienes cuenta todavía?</div>
