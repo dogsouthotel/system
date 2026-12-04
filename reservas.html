@@ -28,8 +28,8 @@
 
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap gap-3 items-end">
       <div>
-        <label class="block text-xs text-slate-500 mb-1">Buscar cliente</label>
-        <input id="f-cliente" type="text" placeholder="Nombre..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
+        <label class="block text-xs text-slate-500 mb-1">Buscar cliente o mascota</label>
+        <input id="f-cliente" type="text" placeholder="Nombre de cliente o mascota..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
       </div>
       <div>
         <label class="block text-xs text-slate-500 mb-1">Estatus de pago</label>
@@ -71,9 +71,11 @@
       <h2 id="modal-titulo" class="text-base font-semibold mb-4">Nueva reserva</h2>
       <form id="form-reserva" class="grid grid-cols-2 gap-3 text-sm">
         <input type="hidden" name="id">
-        <div class="col-span-2">
+        <div class="col-span-2 relative">
           <label class="block text-xs text-slate-500 mb-1">Cliente</label>
-          <input name="cliente_nombre" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <input name="cliente_nombre" required autocomplete="off" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <p id="cliente-nota" class="text-xs text-emerald-600 mt-1 hidden"></p>
+          <div id="cliente-sugerencias" class="hidden absolute z-10 left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-lg mt-1 max-h-48 overflow-y-auto"></div>
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Mascota(s)</label>
@@ -200,10 +202,10 @@
     }
 
     async function cargarReservas() {
-      const cliente = document.getElementById('f-cliente').value.trim();
+      const cliente = document.getElementById('f-cliente').value.trim().replace(/,/g, ' ');
       const estatus = document.getElementById('f-estatus').value;
       let q = supabase.from('reservas').select('*').order('fecha_entrada', { ascending: false, nullsFirst: false }).limit(200);
-      if (cliente) q = q.ilike('cliente_nombre', `%${cliente}%`);
+      if (cliente) q = q.or(`cliente_nombre.ilike.%${cliente}%,mascota_nombre.ilike.%${cliente}%`);
       if (estatus) q = q.eq('estatus_pago', estatus);
       const { data, error } = await q;
       if (error) {
@@ -276,9 +278,72 @@
 
     const modal = document.getElementById('modal');
     const form = document.getElementById('form-reserva');
+    const cajaSugerencias = document.getElementById('cliente-sugerencias');
+    const notaCliente = document.getElementById('cliente-nota');
+    let clienteIdSeleccionado = null;
+
+    function mostrarNotaCliente(texto) {
+      if (!texto) { notaCliente.classList.add('hidden'); return; }
+      notaCliente.textContent = texto;
+      notaCliente.classList.remove('hidden');
+    }
+
+    function ocultarSugerencias() {
+      cajaSugerencias.classList.add('hidden');
+      cajaSugerencias.innerHTML = '';
+    }
+
+    let timeoutBusquedaCliente;
+    form.cliente_nombre.addEventListener('input', () => {
+      clienteIdSeleccionado = null;
+      mostrarNotaCliente('');
+      const texto = form.cliente_nombre.value.trim();
+      clearTimeout(timeoutBusquedaCliente);
+      if (texto.length < 2) { ocultarSugerencias(); return; }
+      timeoutBusquedaCliente = setTimeout(async () => {
+        const { data } = await supabase.from('clientes').select('id, nombre, telefono, direccion').ilike('nombre', `%${texto}%`).limit(6);
+        if (!data || data.length === 0) { ocultarSugerencias(); return; }
+        cajaSugerencias.innerHTML = data.map(c => `
+          <button type="button" data-id="${c.id}" data-nombre="${c.nombre}" data-telefono="${c.telefono || ''}" data-direccion="${c.direccion || ''}"
+            class="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 border-b border-slate-50 last:border-0 sugerencia-cliente">
+            <span class="font-medium text-slate-800">${c.nombre}</span>
+            ${c.telefono ? `<span class="text-slate-400"> — ${c.telefono}</span>` : ''}
+          </button>
+        `).join('');
+        cajaSugerencias.classList.remove('hidden');
+        cajaSugerencias.querySelectorAll('.sugerencia-cliente').forEach(btn => {
+          btn.addEventListener('click', () => {
+            form.cliente_nombre.value = btn.dataset.nombre;
+            clienteIdSeleccionado = btn.dataset.id;
+            if (!form.telefono_cliente.value) form.telefono_cliente.value = btn.dataset.telefono;
+            if (!form.direccion.value) form.direccion.value = btn.dataset.direccion;
+            mostrarNotaCliente('Cliente ya registrado ✓ (se usarán sus datos)');
+            ocultarSugerencias();
+          });
+        });
+      }, 250);
+    });
+
+    form.cliente_nombre.addEventListener('blur', () => {
+      setTimeout(ocultarSugerencias, 150);
+    });
+
+    // Busca un cliente que ya exista con ese nombre exacto, o lo crea si no existe.
+    async function resolverClienteId(nombre, telefono, direccion) {
+      if (clienteIdSeleccionado) return clienteIdSeleccionado;
+      const nombreLimpio = nombre.trim();
+      const { data: existente } = await supabase.from('clientes').select('id').ilike('nombre', nombreLimpio).limit(1).maybeSingle();
+      if (existente) return existente.id;
+      const { data: nuevo, error } = await supabase.from('clientes').insert({ nombre: nombreLimpio, telefono: telefono || null, direccion: direccion || null }).select('id').single();
+      if (error) { console.error(error); return null; }
+      return nuevo.id;
+    }
 
     function abrirModal(reserva) {
       form.reset();
+      ocultarSugerencias();
+      mostrarNotaCliente('');
+      clienteIdSeleccionado = reserva?.cliente_id || null;
       document.getElementById('modal-titulo').textContent = reserva ? 'Editar reserva' : 'Nueva reserva';
       form.id.value = reserva?.id || '';
       if (reserva) {
@@ -370,7 +435,9 @@
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(form);
+      const clienteId = await resolverClienteId(fd.get('cliente_nombre'), fd.get('telefono_cliente'), fd.get('direccion'));
       const payload = {
+        cliente_id: clienteId,
         cliente_nombre: fd.get('cliente_nombre'),
         mascota_nombre: fd.get('mascota_nombre') || null,
         fecha_entrada: fd.get('fecha_entrada') || null,
