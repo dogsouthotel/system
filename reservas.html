@@ -98,16 +98,25 @@
         </div>
         <div>
           <label class="block text-xs text-slate-500 mb-1"># de perros</label>
-          <input name="num_mascotas" type="number" min="1" value="1" class="w-full border border-slate-300 rounded-lg px-3 py-2 campo-calculo">
+          <div class="w-full border border-slate-200 bg-slate-50 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700">
+            <span id="contador-perros-texto">1</span> <span class="font-normal text-slate-400">perro(s)</span>
+          </div>
+          <input type="hidden" name="num_mascotas" value="1">
         </div>
-        <div class="flex items-end gap-4 pb-2">
-          <label class="flex items-center gap-1.5 text-xs text-slate-600">
-            <input name="transporte_entrada" type="checkbox" class="campo-calculo"> Transporte entrada
+        <div class="col-span-2 grid grid-cols-2 gap-3">
+          <label class="cursor-pointer">
+            <input name="transporte_entrada" type="checkbox" class="peer sr-only campo-calculo">
+            <div class="flex flex-col items-center justify-center gap-0.5 px-3 py-4 rounded-xl border-2 border-slate-200 text-slate-600 bg-white text-sm font-semibold peer-checked:bg-emerald-500 peer-checked:border-emerald-500 peer-checked:text-white transition-colors text-center">
+              <span>🚗 Transporte entrada</span>
+              <span class="monto-transporte text-xs font-normal opacity-80"></span>
+            </div>
           </label>
-        </div>
-        <div class="col-span-2 flex items-center gap-1.5 text-xs text-slate-600 -mt-2">
-          <label class="flex items-center gap-1.5">
-            <input name="transporte_salida" type="checkbox" class="campo-calculo"> Transporte salida
+          <label class="cursor-pointer">
+            <input name="transporte_salida" type="checkbox" class="peer sr-only campo-calculo">
+            <div class="flex flex-col items-center justify-center gap-0.5 px-3 py-4 rounded-xl border-2 border-slate-200 text-slate-600 bg-white text-sm font-semibold peer-checked:bg-emerald-500 peer-checked:border-emerald-500 peer-checked:text-white transition-colors text-center">
+              <span>🏠 Transporte salida</span>
+              <span class="monto-transporte text-xs font-normal opacity-80"></span>
+            </div>
           </label>
         </div>
         <div class="col-span-2">
@@ -186,6 +195,7 @@
     async function cargarTarifas() {
       const { data } = await supabase.from('tarifas').select('clave, valor');
       (data || []).forEach(t => { tarifas[t.clave] = Number(t.valor); });
+      document.querySelectorAll('.monto-transporte').forEach(el => { el.textContent = `+${money(tarifas.costo_transporte_tramo)}`; });
     }
 
     function contarMascotas(texto) {
@@ -433,12 +443,18 @@
     }
 
     function actualizarMascotaDesdeCheckboxes() {
-      const marcados = Array.from(document.querySelectorAll('.check-perro:checked')).map(c => c.dataset.nombre);
+      const marcados = Array.from(document.querySelectorAll('.btn-perro[data-activo="1"]')).map(b => b.dataset.nombre);
       if (marcados.length > 0) {
         form.mascota_nombre.value = textoMascotas(marcados);
         form.num_mascotas.value = marcados.length;
-        actualizarCostoSugerido();
       }
+      actualizarCostoSugerido();
+    }
+
+    function estiloBotonPerro(btn) {
+      const activo = btn.dataset.activo === '1';
+      btn.className = 'btn-perro px-4 py-3 rounded-xl border-2 text-sm font-semibold transition-colors ' +
+        (activo ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300');
     }
 
     function renderizarPerros(perros) {
@@ -453,14 +469,22 @@
       const textoActual = (form.mascota_nombre.value || '').toLowerCase();
       cont.innerHTML = perros.map(p => {
         const marcado = textoActual.includes(p.nombre.toLowerCase());
-        return `
-          <label class="flex items-center gap-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 cursor-pointer">
-            <input type="checkbox" data-nombre="${p.nombre}" class="check-perro" ${marcado ? 'checked' : ''}>
-            ${p.nombre}
-          </label>
-        `;
+        return `<button type="button" data-nombre="${p.nombre}" data-activo="${marcado ? '1' : ''}">${p.nombre}</button>`;
       }).join('');
-      document.querySelectorAll('.check-perro').forEach(c => c.addEventListener('change', actualizarMascotaDesdeCheckboxes));
+      cont.querySelectorAll('button[data-nombre]').forEach(btn => {
+        estiloBotonPerro(btn);
+        btn.addEventListener('click', () => {
+          btn.dataset.activo = btn.dataset.activo === '1' ? '' : '1';
+          estiloBotonPerro(btn);
+          actualizarMascotaDesdeCheckboxes();
+        });
+      });
+      // El contador debe reflejar los botones marcados, no la estimación de texto libre.
+      const marcadosInicial = cont.querySelectorAll('button[data-activo="1"]').length;
+      if (marcadosInicial > 0) {
+        form.num_mascotas.value = marcadosInicial;
+        actualizarCostoSugerido();
+      }
     }
 
     async function cargarPerrosDeCliente(clienteId) {
@@ -483,8 +507,8 @@
       inputPerro.value = '';
       perrosClienteActual.push(nuevoPerro);
       renderizarPerros(perrosClienteActual);
-      const nuevoCheck = document.querySelector(`.check-perro[data-nombre="${CSS.escape(nuevoPerro.nombre)}"]`);
-      if (nuevoCheck) nuevoCheck.checked = true;
+      const nuevoBtn = document.querySelector(`#perros-cliente button[data-nombre="${CSS.escape(nuevoPerro.nombre)}"]`);
+      if (nuevoBtn) { nuevoBtn.dataset.activo = '1'; estiloBotonPerro(nuevoBtn); }
       actualizarMascotaDesdeCheckboxes();
     });
 
@@ -532,6 +556,7 @@
       const fe = form.fecha_entrada.value;
       const fs = form.fecha_salida.value;
       const numMascotas = Math.max(1, Number(form.num_mascotas.value) || 1);
+      document.getElementById('contador-perros-texto').textContent = numMascotas;
       let costo = 0;
       if (fe && fs) {
         const dias = Math.round((new Date(fs) - new Date(fe)) / 86400000);
