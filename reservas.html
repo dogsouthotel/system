@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DogsOut Admin — Reservas</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 min-h-screen">
+  <div id="nav"></div>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div class="flex items-center justify-between flex-wrap gap-2">
+      <h1 class="text-lg font-semibold text-slate-900">Reservas</h1>
+      <button id="btn-nueva" class="bg-slate-900 text-white text-sm font-medium rounded-lg px-4 py-2 hover:bg-slate-800">+ Nueva reserva</button>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap gap-3 items-end">
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Buscar cliente</label>
+        <input id="f-cliente" type="text" placeholder="Nombre..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Estatus de pago</label>
+        <select id="f-estatus" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
+          <option value="">Todos</option>
+          <option value="pagado">Pagado</option>
+          <option value="parcial">Parcial</option>
+          <option value="pendiente">Pendiente</option>
+        </select>
+      </div>
+      <button id="btn-filtrar" class="text-sm text-slate-600 border border-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-50">Filtrar</button>
+      <span id="contador" class="text-xs text-slate-400 ml-auto"></span>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-slate-50">
+          <tr class="text-left text-slate-500 border-b border-slate-200">
+            <th class="py-2 px-3">Cliente</th>
+            <th class="py-2 px-3">Mascota</th>
+            <th class="py-2 px-3">Entrada</th>
+            <th class="py-2 px-3">Salida</th>
+            <th class="py-2 px-3 text-right">Total</th>
+            <th class="py-2 px-3">Estatus</th>
+            <th class="py-2 px-3"></th>
+          </tr>
+        </thead>
+        <tbody id="tabla-reservas"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <!-- Modal nueva reserva -->
+  <div id="modal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl shadow-lg w-full max-w-lg p-6">
+      <h2 class="text-base font-semibold mb-4">Nueva reserva</h2>
+      <form id="form-reserva" class="grid grid-cols-2 gap-3 text-sm">
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Cliente</label>
+          <input name="cliente_nombre" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Mascota</label>
+          <input name="mascota_nombre" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Fecha entrada</label>
+          <input name="fecha_entrada" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Fecha salida</label>
+          <input name="fecha_salida" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Anticipo (50%)</label>
+          <input name="anticipo" type="number" step="0.01" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Liquidación</label>
+          <input name="liquidacion" type="number" step="0.01" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Total</label>
+          <input name="total" type="number" step="0.01" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Notas</label>
+          <textarea name="notas" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
+        </div>
+        <div class="col-span-2 flex justify-end gap-2 mt-2">
+          <button type="button" id="btn-cancelar" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
+          <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-slate-900 text-white hover:bg-slate-800">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module">
+    import { supabase, requireSession, money, fmtDate } from '/assets/supabase-client.js';
+    import { renderNav } from '/assets/nav.js';
+
+    const session = await requireSession();
+    if (session) {
+      renderNav('reservas');
+      await cargarReservas();
+    }
+
+    function estatusBadge(estatus) {
+      const map = { pagado: 'bg-emerald-100 text-emerald-700', parcial: 'bg-amber-100 text-amber-700', pendiente: 'bg-slate-100 text-slate-600' };
+      return `<span class="text-xs px-2 py-0.5 rounded-full ${map[estatus] || map.pendiente}">${estatus}</span>`;
+    }
+
+    async function cargarReservas() {
+      const cliente = document.getElementById('f-cliente').value.trim();
+      const estatus = document.getElementById('f-estatus').value;
+      let q = supabase.from('reservas').select('*').order('fecha_entrada', { ascending: false, nullsFirst: false }).limit(200);
+      if (cliente) q = q.ilike('cliente_nombre', `%${cliente}%`);
+      if (estatus) q = q.eq('estatus_pago', estatus);
+      const { data, error } = await q;
+      if (error) { console.error(error); return; }
+      document.getElementById('contador').textContent = `${data.length} reservas`;
+      document.getElementById('tabla-reservas').innerHTML = data.map(r => `
+        <tr class="border-b border-slate-100 hover:bg-slate-50">
+          <td class="py-2 px-3">${r.cliente_nombre}</td>
+          <td class="py-2 px-3 text-slate-500">${r.mascota_nombre || '—'}</td>
+          <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha_entrada)}</td>
+          <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha_salida)}</td>
+          <td class="py-2 px-3 text-right font-medium">${money(r.total)}</td>
+          <td class="py-2 px-3">${estatusBadge(r.estatus_pago)}</td>
+          <td class="py-2 px-3 text-right">
+            <button data-id="${r.id}" class="btn-pagado text-xs text-slate-500 hover:text-emerald-600" title="Marcar como pagado">${r.estatus_pago !== 'pagado' ? '✓ Marcar pagado' : ''}</button>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="7" class="py-6 text-center text-slate-400">Sin resultados</td></tr>';
+
+      document.querySelectorAll('.btn-pagado').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.id;
+          await supabase.from('reservas').update({ estatus_pago: 'pagado' }).eq('id', id);
+          cargarReservas();
+        });
+      });
+    }
+
+    document.getElementById('btn-filtrar').addEventListener('click', cargarReservas);
+    document.getElementById('f-cliente').addEventListener('keydown', e => { if (e.key === 'Enter') cargarReservas(); });
+
+    const modal = document.getElementById('modal');
+    document.getElementById('btn-nueva').addEventListener('click', () => { modal.classList.remove('hidden'); modal.classList.add('flex'); });
+    document.getElementById('btn-cancelar').addEventListener('click', () => { modal.classList.add('hidden'); modal.classList.remove('flex'); });
+
+    document.getElementById('form-reserva').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = Object.fromEntries(fd.entries());
+      ['anticipo','liquidacion','total'].forEach(k => { payload[k] = payload[k] ? Number(payload[k]) : null; });
+      ['fecha_entrada','fecha_salida'].forEach(k => { if (!payload[k]) payload[k] = null; });
+      const paid = (payload.anticipo||0) + (payload.liquidacion||0);
+      payload.estatus_pago = paid >= payload.total ? 'pagado' : (paid > 0 ? 'parcial' : 'pendiente');
+      const { error } = await supabase.from('reservas').insert(payload);
+      if (error) { alert(error.message); return; }
+      e.target.reset();
+      modal.classList.add('hidden'); modal.classList.remove('flex');
+      cargarReservas();
+    });
+  </script>
+</body>
+</html>

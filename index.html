@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DogsOut Admin — Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+</head>
+<body class="bg-slate-50 min-h-screen">
+  <div id="nav"></div>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div class="flex items-center justify-between">
+      <h1 class="text-lg font-semibold text-slate-900">Dashboard financiero</h1>
+      <span id="mes-actual" class="text-sm text-slate-500"></span>
+    </div>
+
+    <!-- KPI cards -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <p class="text-xs text-slate-500">Ingresos del mes</p>
+        <p id="kpi-ingresos" class="text-2xl font-semibold text-emerald-600 mt-1">—</p>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <p class="text-xs text-slate-500">Gastos del mes</p>
+        <p id="kpi-gastos" class="text-2xl font-semibold text-rose-600 mt-1">—</p>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <p class="text-xs text-slate-500">Utilidad del mes</p>
+        <p id="kpi-utilidad" class="text-2xl font-semibold text-slate-900 mt-1">—</p>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <p class="text-xs text-slate-500">Pagos pendientes</p>
+        <p id="kpi-pendientes" class="text-2xl font-semibold text-amber-600 mt-1">—</p>
+      </div>
+    </div>
+
+    <!-- Charts row -->
+    <div class="grid lg:grid-cols-3 gap-4">
+      <div class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <p class="text-sm font-medium text-slate-700 mb-2">Ingresos vs. Gastos por mes</p>
+        <canvas id="chart-tendencia" height="110"></canvas>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <p class="text-sm font-medium text-slate-700 mb-2">Gastos por categoría</p>
+        <canvas id="chart-categorias" height="200"></canvas>
+      </div>
+    </div>
+
+    <!-- Balance general -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+      <div class="flex items-center justify-between mb-3">
+        <p class="text-sm font-medium text-slate-700">Balance general</p>
+        <span id="balance-fecha" class="text-xs text-slate-400"></span>
+      </div>
+      <div class="grid sm:grid-cols-3 gap-4 text-sm">
+        <div>
+          <p class="text-slate-500 mb-1">Activos</p>
+          <ul id="balance-activos" class="space-y-1"></ul>
+        </div>
+        <div>
+          <p class="text-slate-500 mb-1">Pasivos</p>
+          <ul id="balance-pasivos" class="space-y-1"></ul>
+        </div>
+        <div>
+          <p class="text-slate-500 mb-1">Capital contable</p>
+          <ul id="balance-capital" class="space-y-1"></ul>
+        </div>
+      </div>
+      <p class="text-xs text-slate-400 mt-3">Balance base tomado de tu última conciliación manual, más la utilidad acumulada desde esa fecha según reservas y gastos registrados en esta app.</p>
+    </div>
+
+    <!-- Pagos pendientes -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+      <div class="flex items-center justify-between mb-3">
+        <p class="text-sm font-medium text-slate-700">Clientes con saldo pendiente</p>
+        <a href="/reservas.html" class="text-xs text-slate-500 hover:text-slate-900">Ver todas las reservas →</a>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-slate-500 border-b border-slate-200">
+              <th class="py-2 pr-4">Cliente</th>
+              <th class="py-2 pr-4">Mascota</th>
+              <th class="py-2 pr-4">Entrada</th>
+              <th class="py-2 pr-4 text-right">Total</th>
+              <th class="py-2 pr-4 text-right">Pagado</th>
+              <th class="py-2 pr-4 text-right">Saldo</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-pendientes"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { supabase, requireSession, money, fmtDate, fmtMes } from '/assets/supabase-client.js';
+    import { renderNav } from '/assets/nav.js';
+
+    const session = await requireSession();
+    if (session) {
+      renderNav('dashboard');
+      await loadDashboard();
+    }
+
+    async function loadDashboard() {
+      const now = new Date();
+      document.getElementById('mes-actual').textContent = now.toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
+      const mesActualISO = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0,10);
+
+      const { data: finanzas } = await supabase.from('vista_finanzas_mensual').select('*').order('mes');
+      const rows = finanzas || [];
+
+      const mesActualRow = rows.find(r => r.mes === mesActualISO);
+      document.getElementById('kpi-ingresos').textContent = money(mesActualRow?.ingresos);
+      document.getElementById('kpi-gastos').textContent = money(mesActualRow?.gastos);
+      const utilidad = (mesActualRow?.ingresos || 0) - (mesActualRow?.gastos || 0);
+      const utilEl = document.getElementById('kpi-utilidad');
+      utilEl.textContent = money(utilidad);
+      utilEl.className = 'text-2xl font-semibold mt-1 ' + (utilidad >= 0 ? 'text-emerald-600' : 'text-rose-600');
+
+      const { data: pendientes } = await supabase.from('vista_pagos_pendientes').select('*');
+      const pend = pendientes || [];
+      const totalSaldo = pend.reduce((s, r) => s + Number(r.saldo || 0), 0);
+      document.getElementById('kpi-pendientes').textContent = money(totalSaldo);
+
+      const tbody = document.getElementById('tabla-pendientes');
+      tbody.innerHTML = pend.slice(0, 10).map(r => `
+        <tr class="border-b border-slate-100">
+          <td class="py-2 pr-4">${r.cliente_nombre || '—'}</td>
+          <td class="py-2 pr-4 text-slate-500">${r.mascota_nombre || '—'}</td>
+          <td class="py-2 pr-4 text-slate-500">${fmtDate(r.fecha_entrada)}</td>
+          <td class="py-2 pr-4 text-right">${money(r.total)}</td>
+          <td class="py-2 pr-4 text-right text-slate-500">${money(r.pagado)}</td>
+          <td class="py-2 pr-4 text-right font-medium text-amber-600">${money(r.saldo)}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="py-4 text-center text-slate-400">Sin pagos pendientes 🎉</td></tr>';
+
+      // Trend chart (last 18 months)
+      const trend = rows.slice(-18);
+      new Chart(document.getElementById('chart-tendencia'), {
+        type: 'bar',
+        data: {
+          labels: trend.map(r => fmtMes(r.mes)),
+          datasets: [
+            { label: 'Ingresos', data: trend.map(r => r.ingresos), backgroundColor: '#10b981' },
+            { label: 'Gastos', data: trend.map(r => r.gastos), backgroundColor: '#f43f5e' },
+          ]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+      });
+
+      // Expenses by category
+      const { data: cats } = await supabase.from('vista_gastos_por_categoria').select('*');
+      new Chart(document.getElementById('chart-categorias'), {
+        type: 'doughnut',
+        data: {
+          labels: (cats||[]).map(c => c.categoria),
+          datasets: [{ data: (cats||[]).map(c => c.total), backgroundColor: ['#6366f1','#f59e0b','#10b981','#ef4444','#8b5cf6','#06b6d4'] }]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+      });
+
+      // Balance general
+      const { data: capital } = await supabase.from('movimientos_capital').select('*').order('fecha', { ascending: false });
+      const cap = capital || [];
+      if (cap.length) {
+        document.getElementById('balance-fecha').textContent = 'Base: ' + fmtDate(cap[0].fecha);
+        const activos = cap.filter(c => c.tipo === 'activo');
+        const pasivos = cap.filter(c => c.tipo === 'pasivo');
+        const aportes = cap.filter(c => c.tipo === 'aportacion_capital');
+
+        const totalActivos = activos.reduce((s,c)=>s+Number(c.monto),0);
+        const totalPasivos = pasivos.reduce((s,c)=>s+Number(c.monto),0);
+        const totalAportes = aportes.reduce((s,c)=>s+Number(c.monto),0);
+
+        // utilidad acumulada desde la fecha base del snapshot
+        const fechaBase = cap[0].fecha;
+        const utilidadAcumulada = rows.filter(r => r.mes >= fechaBase).reduce((s,r)=> s + (Number(r.ingresos)-Number(r.gastos)), 0);
+
+        document.getElementById('balance-activos').innerHTML =
+          activos.map(c => `<li class="flex justify-between"><span class="text-slate-600">${c.categoria}</span><span>${money(c.monto)}</span></li>`).join('') +
+          `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(totalActivos)}</span></li>`;
+
+        document.getElementById('balance-pasivos').innerHTML =
+          pasivos.map(c => `<li class="flex justify-between"><span class="text-slate-600">${c.categoria}</span><span>${money(c.monto)}</span></li>`).join('') +
+          `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(totalPasivos)}</span></li>`;
+
+        document.getElementById('balance-capital').innerHTML =
+          `<li class="flex justify-between"><span class="text-slate-600">Capital social</span><span>${money(totalAportes)}</span></li>` +
+          `<li class="flex justify-between"><span class="text-slate-600">Utilidad acumulada desde base</span><span>${money(utilidadAcumulada)}</span></li>` +
+          `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(totalAportes + utilidadAcumulada)}</span></li>`;
+      }
+    }
+  </script>
+</body>
+</html>
