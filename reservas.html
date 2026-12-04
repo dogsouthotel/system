@@ -190,6 +190,12 @@
       return texto.trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s-])([a-záéíóúñ])/g, (m, sep, letra) => sep + letra.toUpperCase());
     }
 
+    // Quita acentos/mayúsculas/espacios extra para comparar nombres sin crear clientes duplicados
+    // por pequeñas diferencias de escritura (ej. "tía Ruth" vs "Tia Ruth").
+    function normalizarNombre(texto) {
+      return (texto || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+    }
+
     function estatusBadge(estatus) {
       const map = { pagado: 'bg-emerald-100 text-emerald-700', parcial: 'bg-amber-100 text-amber-700', pendiente: 'bg-slate-100 text-slate-600' };
       return map[estatus] || map.pendiente;
@@ -314,8 +320,10 @@
       clearTimeout(timeoutBusquedaCliente);
       if (texto.length < 2) { ocultarSugerencias(); return; }
       timeoutBusquedaCliente = setTimeout(async () => {
-        const { data } = await supabase.from('clientes').select('id, nombre, telefono, direccion').ilike('nombre', `%${texto}%`).limit(6);
-        if (!data || data.length === 0) { ocultarSugerencias(); return; }
+        const { data: todos } = await supabase.from('clientes').select('id, nombre, telefono, direccion');
+        const textoNorm = normalizarNombre(texto);
+        const data = (todos || []).filter(c => normalizarNombre(c.nombre).includes(textoNorm)).slice(0, 6);
+        if (data.length === 0) { ocultarSugerencias(); return; }
         cajaSugerencias.innerHTML = data.map(c => `
           <button type="button" data-id="${c.id}" data-nombre="${c.nombre}" data-telefono="${c.telefono || ''}" data-direccion="${c.direccion || ''}"
             class="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 border-b border-slate-50 last:border-0 sugerencia-cliente">
@@ -347,7 +355,9 @@
     async function resolverClienteId(nombre, telefono, direccion) {
       if (clienteIdSeleccionado) return clienteIdSeleccionado;
       const nombreLimpio = formatearNombre(nombre);
-      const { data: existente } = await supabase.from('clientes').select('id').ilike('nombre', nombreLimpio).limit(1).maybeSingle();
+      const nombreNorm = normalizarNombre(nombreLimpio);
+      const { data: todos } = await supabase.from('clientes').select('id, nombre');
+      const existente = (todos || []).find(c => normalizarNombre(c.nombre) === nombreNorm);
       if (existente) return existente.id;
       const { data: nuevo, error } = await supabase.from('clientes').insert({ nombre: nombreLimpio, telefono: telefono || null, direccion: direccion || null }).select('id').single();
       if (error) { console.error(error); return null; }
