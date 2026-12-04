@@ -21,12 +21,12 @@
   </main>
 
   <script type="module">
-    import { supabase, requireSession, money } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
-    const session = await requireSession();
-    if (session) {
-      renderNav('tarifas');
+    const acceso = await requireAccess(['admin']);
+    if (acceso) {
+      await renderNav('tarifas');
       await cargarTarifas();
     }
 

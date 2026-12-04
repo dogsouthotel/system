@@ -1,15 +1,25 @@
-import { supabase, signOut } from './supabase-client.js';
+import { supabase, signOut, getPerfil } from './supabase-client.js';
 
-export function renderNav(active) {
-  const links = [
+export async function renderNav(active) {
+  const el = document.getElementById('nav');
+  if (!el) return;
+
+  const perfil = await getPerfil();
+  const rol = perfil?.rol || 'sin_asignar';
+
+  const linksAdmin = [
     { href: 'index.html', label: 'Dashboard', key: 'dashboard' },
     { href: 'reservas.html', label: 'Reservas', key: 'reservas' },
     { href: 'gastos.html', label: 'Gastos', key: 'gastos' },
     { href: 'transporte.html', label: 'Transporte', key: 'transporte' },
     { href: 'tarifas.html', label: 'Tarifas', key: 'tarifas' },
+    { href: 'usuarios.html', label: 'Usuarios', key: 'usuarios' },
   ];
-  const el = document.getElementById('nav');
-  if (!el) return;
+  const linksTransporte = [
+    { href: 'transporte.html', label: 'Transporte', key: 'transporte' },
+  ];
+  const links = rol === 'admin' ? linksAdmin : (rol === 'transporte' ? linksTransporte : []);
+
   el.innerHTML = `
     <nav class="bg-slate-900 text-white">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between h-14">

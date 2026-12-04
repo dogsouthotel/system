@@ -132,12 +132,12 @@
   </div>
 
   <script type="module">
-    import { supabase, requireSession, money, fmtDate } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
-    const session = await requireSession();
-    if (session) {
-      renderNav('gastos');
+    const acceso = await requireAccess(['admin']);
+    if (acceso) {
+      await renderNav('gastos');
       await cargarCategorias();
       await cargarGastos();
       await cargarRecurrentes();

@@ -139,14 +139,14 @@
   </div>
 
   <script type="module">
-    import { supabase, requireSession, money, fmtDate } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
-    const session = await requireSession();
+    const acceso = await requireAccess(['admin']);
     let tarifas = { precio_noche_base: 500, precio_noche_adicional: 250, costo_transporte_tramo: 500 };
 
-    if (session) {
-      renderNav('reservas');
+    if (acceso) {
+      await renderNav('reservas');
       await cargarTarifas();
       await cargarReservas();
     }

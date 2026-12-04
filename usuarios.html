@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DogsOut Admin — Usuarios</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 min-h-screen">
+  <div id="nav"></div>
+
+  <main class="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div>
+      <h1 class="text-lg font-semibold text-slate-900">Usuarios y permisos</h1>
+      <p class="text-sm text-slate-500 mt-1">
+        Aquí controlas qué puede ver cada persona que se registra en la página.
+        <strong>Admin</strong> ve todo. <strong>Transporte</strong> solo ve el calendario de llegadas/salidas, sin montos ni finanzas.
+        <strong>Sin asignar</strong> es alguien que ya creó su cuenta pero todavía no le das acceso a nada.
+      </p>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-slate-50">
+          <tr class="text-left text-slate-500 border-b border-slate-200">
+            <th class="py-2 px-3">Correo</th>
+            <th class="py-2 px-3">Registrado</th>
+            <th class="py-2 px-3">Rol</th>
+          </tr>
+        </thead>
+        <tbody id="tabla-usuarios"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script type="module">
+    import { supabase, requireAccess, fmtDate } from './assets/supabase-client.js';
+    import { renderNav } from './assets/nav.js';
+
+    const acceso = await requireAccess(['admin']);
+    if (acceso) {
+      await renderNav('usuarios');
+      await cargarUsuarios();
+    }
+
+    async function cargarUsuarios() {
+      const { data, error } = await supabase.from('perfiles').select('*').order('created_at');
+      if (error) { console.error(error); return; }
+      document.getElementById('tabla-usuarios').innerHTML = (data || []).map(u => `
+        <tr class="border-b border-slate-100 hover:bg-slate-50">
+          <td class="py-2 px-3">${u.email || '—'}</td>
+          <td class="py-2 px-3 text-slate-500">${fmtDate((u.created_at || '').slice(0,10))}</td>
+          <td class="py-2 px-3">
+            <select data-id="${u.id}" class="select-rol text-xs border border-slate-300 rounded-lg px-2 py-1.5">
+              <option value="sin_asignar" ${u.rol === 'sin_asignar' ? 'selected' : ''}>Sin asignar</option>
+              <option value="admin" ${u.rol === 'admin' ? 'selected' : ''}>Admin</option>
+              <option value="transporte" ${u.rol === 'transporte' ? 'selected' : ''}>Transporte</option>
+            </select>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="3" class="py-6 text-center text-slate-400">Sin usuarios</td></tr>';
+
+      document.querySelectorAll('.select-rol').forEach(sel => {
+        sel.addEventListener('change', async () => {
+          const { error } = await supabase.from('perfiles').update({ rol: sel.value }).eq('id', sel.dataset.id);
+          if (error) { alert(error.message); return; }
+        });
+      });
+    }
+  </script>
+</body>
+</html>

@@ -43,12 +43,12 @@
   </main>
 
   <script type="module">
-    import { supabase, requireSession } from './assets/supabase-client.js';
+    import { supabase, requireAccess } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
-    const session = await requireSession();
-    if (session) {
-      renderNav('transporte');
+    const acceso = await requireAccess(['admin', 'transporte']);
+    if (acceso) {
+      await renderNav('transporte');
       document.getElementById('f-fecha').value = new Date().toISOString().slice(0, 10);
       await cargar();
     }
@@ -108,8 +108,8 @@
 
       const camposReserva = 'id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, transporte_entrada, transporte_salida, direccion, telefono_cliente, notas';
       const [{ data: entradas }, { data: salidas }] = await Promise.all([
-        supabase.from('reservas').select(camposReserva).gte('fecha_entrada', desde).lte('fecha_entrada', hasta).order('fecha_entrada'),
-        supabase.from('reservas').select(camposReserva).gte('fecha_salida', desde).lte('fecha_salida', hasta).order('fecha_salida'),
+        supabase.from('vista_transporte_calendario').select(camposReserva).gte('fecha_entrada', desde).lte('fecha_entrada', hasta).order('fecha_entrada'),
+        supabase.from('vista_transporte_calendario').select(camposReserva).gte('fecha_salida', desde).lte('fecha_salida', hasta).order('fecha_salida'),
       ]);
 
       renderDias(desde, hasta, entradas || [], salidas || []);

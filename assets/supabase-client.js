@@ -19,6 +19,31 @@ export async function signOut() {
   window.location.href = 'login.html';
 }
 
+export async function getPerfil() {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data } = await supabase.from('perfiles').select('*').eq('id', user.id).maybeSingle();
+  return data || { id: user.id, email: user.email, rol: 'sin_asignar' };
+}
+
+// Exige sesión + que el rol del usuario esté en rolesPermitidos.
+// Si no tiene sesión, manda a login. Si tiene sesión pero el rol no alcanza,
+// lo manda a su pantalla por defecto (o a sin-acceso.html si no tiene rol).
+export async function requireAccess(rolesPermitidos) {
+  const session = await requireSession();
+  if (!session) return null;
+  const perfil = await getPerfil();
+  if (perfil && rolesPermitidos.includes(perfil.rol)) {
+    return { session, perfil };
+  }
+  if (perfil && perfil.rol === 'transporte') {
+    window.location.href = 'transporte.html';
+  } else {
+    window.location.href = 'sin-acceso.html';
+  }
+  return null;
+}
+
 export function money(n) {
   const v = Number(n || 0);
   return v.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });

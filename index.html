@@ -48,6 +48,30 @@
       </div>
     </div>
 
+    <!-- Resumen trimestral -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+      <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+        <p class="text-sm font-medium text-slate-700">Resumen por trimestre</p>
+        <div class="flex items-center gap-1 bg-slate-100 rounded-lg p-1 text-xs">
+          <button id="btn-trim-normal" class="px-3 py-1.5 rounded-md font-medium">Normal (Ene-Mar, Abr-Jun...)</button>
+          <button id="btn-trim-custom" class="px-3 py-1.5 rounded-md font-medium">Desde Febrero (Feb-Abr, May-Jul...)</button>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-slate-500 border-b border-slate-200">
+              <th class="py-2 pr-4">Trimestre</th>
+              <th class="py-2 pr-4 text-right">Ingresos</th>
+              <th class="py-2 pr-4 text-right">Gastos</th>
+              <th class="py-2 pr-4 text-right">Utilidad</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-trimestres"></tbody>
+        </table>
+      </div>
+    </div>
+
     <!-- Balance general -->
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
       <div class="flex items-center justify-between mb-3">
@@ -96,14 +120,17 @@
   </main>
 
   <script type="module">
-    import { supabase, requireSession, money, fmtDate, fmtMes } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, fmtMes } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
-    const session = await requireSession();
-    if (session) {
-      renderNav('dashboard');
+    const acceso = await requireAccess(['admin']);
+    if (acceso) {
+      await renderNav('dashboard');
       await loadDashboard();
     }
+
+    let filasFinanzas = [];
+    let modoTrimestre = 'normal';
 
     async function loadDashboard() {
       const now = new Date();
@@ -112,6 +139,8 @@
 
       const { data: finanzas } = await supabase.from('vista_finanzas_mensual').select('*').order('mes');
       const rows = finanzas || [];
+      filasFinanzas = rows;
+      renderTrimestres();
 
       const mesActualRow = rows.find(r => r.mes === mesActualISO);
       document.getElementById('kpi-ingresos').textContent = money(mesActualRow?.ingresos);
@@ -194,6 +223,57 @@
           `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(totalAportes + utilidadAcumulada)}</span></li>`;
       }
     }
+
+    function calcularTrimestres(rows, modo) {
+      const grupos = {};
+      rows.forEach(r => {
+        const dt = new Date(r.mes + 'T00:00:00');
+        const anio = dt.getFullYear();
+        const mesIdx = dt.getMonth(); // 0=Ene ... 11=Dic
+        let clave, etiqueta, ordenAnio, ordenTrim;
+        if (modo === 'normal') {
+          const trimNum = Math.floor(mesIdx / 3) + 1;
+          const rangos = ['Ene-Mar', 'Abr-Jun', 'Jul-Sep', 'Oct-Dic'];
+          clave = `${anio}-N${trimNum}`;
+          etiqueta = `T${trimNum} ${anio} (${rangos[trimNum - 1]})`;
+          ordenAnio = anio; ordenTrim = trimNum;
+        } else {
+          const shifted = (mesIdx + 11) % 12; // Feb(1)->0 ... Ene(0)->11
+          const trimNum = Math.floor(shifted / 3) + 1;
+          const anioClave = mesIdx === 0 ? anio - 1 : anio; // enero cierra el ciclo del año anterior
+          const rangos = ['Feb-Abr', 'May-Jul', 'Ago-Oct', 'Nov-Ene'];
+          const etiquetaAnio = trimNum === 4 ? `${anioClave}/${String(anioClave + 1).slice(-2)}` : String(anioClave);
+          clave = `${anioClave}-C${trimNum}`;
+          etiqueta = `T${trimNum} ${etiquetaAnio} (${rangos[trimNum - 1]})`;
+          ordenAnio = anioClave; ordenTrim = trimNum;
+        }
+        if (!grupos[clave]) grupos[clave] = { clave, etiqueta, ingresos: 0, gastos: 0, ordenAnio, ordenTrim };
+        grupos[clave].ingresos += Number(r.ingresos || 0);
+        grupos[clave].gastos += Number(r.gastos || 0);
+      });
+      return Object.values(grupos).sort((a, b) => a.ordenAnio - b.ordenAnio || a.ordenTrim - b.ordenTrim);
+    }
+
+    function renderTrimestres() {
+      const filas = calcularTrimestres(filasFinanzas, modoTrimestre).slice(-8);
+      document.getElementById('tabla-trimestres').innerHTML = filas.map(f => {
+        const utilidad = f.ingresos - f.gastos;
+        return `
+          <tr class="border-b border-slate-100">
+            <td class="py-2 pr-4 font-medium text-slate-700">${f.etiqueta}</td>
+            <td class="py-2 pr-4 text-right text-emerald-600">${money(f.ingresos)}</td>
+            <td class="py-2 pr-4 text-right text-rose-600">${money(f.gastos)}</td>
+            <td class="py-2 pr-4 text-right font-medium ${utilidad >= 0 ? 'text-slate-900' : 'text-rose-600'}">${money(utilidad)}</td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="4" class="py-4 text-center text-slate-400">Sin datos todavía</td></tr>';
+
+      document.getElementById('btn-trim-normal').className = 'px-3 py-1.5 rounded-md font-medium ' + (modoTrimestre === 'normal' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500');
+      document.getElementById('btn-trim-custom').className = 'px-3 py-1.5 rounded-md font-medium ' + (modoTrimestre === 'custom' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500');
+    }
+
+    document.getElementById('btn-trim-normal').addEventListener('click', () => { modoTrimestre = 'normal'; renderTrimestres(); });
+    document.getElementById('btn-trim-custom').addEventListener('click', () => { modoTrimestre = 'custom'; renderTrimestres(); });
   </script>
 </body>
 </html>
