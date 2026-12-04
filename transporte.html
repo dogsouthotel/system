@@ -57,10 +57,15 @@
     import { supabase, requireAccess } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
+    function hoyLocal() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
     const acceso = await requireAccess(['admin', 'transporte']);
     if (acceso) {
       await renderNav('transporte');
-      document.getElementById('f-fecha').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('f-fecha').value = hoyLocal();
       await cargar();
     }
 
@@ -68,7 +73,7 @@
     document.getElementById('f-fecha').addEventListener('change', cargar);
     document.getElementById('f-solo-transporte').addEventListener('change', cargar);
     document.getElementById('btn-hoy').addEventListener('click', () => {
-      document.getElementById('f-fecha').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('f-fecha').value = hoyLocal();
       cargar();
     });
     document.getElementById('btn-prev').addEventListener('click', () => mover(-1));
@@ -118,10 +123,16 @@
       }
 
       const camposReserva = 'id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, transporte_entrada, transporte_salida, direccion, telefono_cliente, notas';
-      const [{ data: entradas }, { data: salidas }] = await Promise.all([
+      const [{ data: entradas, error: err1 }, { data: salidas, error: err2 }] = await Promise.all([
         supabase.from('vista_transporte_calendario').select(camposReserva).gte('fecha_entrada', desde).lte('fecha_entrada', hasta).order('fecha_entrada'),
         supabase.from('vista_transporte_calendario').select(camposReserva).gte('fecha_salida', desde).lte('fecha_salida', hasta).order('fecha_salida'),
       ]);
+
+      if (err1 || err2) {
+        console.error(err1 || err2);
+        document.getElementById('contenedor').innerHTML = '<p class="text-center text-rose-500 py-10">No se pudo cargar el calendario. Intenta recargar la página.</p>';
+        return;
+      }
 
       renderDias(desde, hasta, entradas || [], salidas || []);
     }

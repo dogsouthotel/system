@@ -55,14 +55,20 @@
     }
 
     async function cargarUsuarios() {
+      const { data: { user } } = await supabase.auth.getUser();
+      const miId = user?.id;
       const { data, error } = await supabase.from('perfiles').select('*').order('created_at');
-      if (error) { console.error(error); return; }
+      if (error) {
+        console.error(error);
+        document.getElementById('tabla-usuarios').innerHTML = '<tr><td colspan="3" class="py-6 text-center text-rose-500">No se pudieron cargar los usuarios. Intenta recargar la página.</td></tr>';
+        return;
+      }
       document.getElementById('tabla-usuarios').innerHTML = (data || []).map(u => `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
-          <td class="py-2 px-3">${u.email || '—'}</td>
+          <td class="py-2 px-3">${u.email || '—'}${u.id === miId ? ' <span class="text-xs text-slate-400">(tú)</span>' : ''}</td>
           <td class="py-2 px-3 text-slate-500">${fmtDate((u.created_at || '').slice(0,10))}</td>
           <td class="py-2 px-3">
-            <select data-id="${u.id}" class="select-rol text-xs border border-slate-300 rounded-lg px-2 py-1.5">
+            <select data-id="${u.id}" data-rol-anterior="${u.rol}" class="select-rol text-xs border border-slate-300 rounded-lg px-2 py-1.5">
               <option value="sin_asignar" ${u.rol === 'sin_asignar' ? 'selected' : ''}>Sin asignar</option>
               <option value="admin" ${u.rol === 'admin' ? 'selected' : ''}>Admin</option>
               <option value="transporte" ${u.rol === 'transporte' ? 'selected' : ''}>Transporte</option>
@@ -73,8 +79,14 @@
 
       document.querySelectorAll('.select-rol').forEach(sel => {
         sel.addEventListener('change', async () => {
+          const esMiPropiaCuenta = sel.dataset.id === miId;
+          if (esMiPropiaCuenta && sel.value !== 'admin') {
+            const confirmar = confirm('Te vas a quitar tu propio acceso de administrador. Si lo haces y no hay otro admin, nadie más podrá devolvértelo desde aquí. ¿Seguro que quieres continuar?');
+            if (!confirmar) { sel.value = sel.dataset.rolAnterior; return; }
+          }
           const { error } = await supabase.from('perfiles').update({ rol: sel.value }).eq('id', sel.dataset.id);
-          if (error) { alert(error.message); return; }
+          if (error) { alert(error.message); sel.value = sel.dataset.rolAnterior; return; }
+          sel.dataset.rolAnterior = sel.value;
         });
       });
     }

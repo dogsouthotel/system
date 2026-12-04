@@ -80,11 +80,11 @@
         </div>
         <div>
           <label class="block text-xs text-slate-500 mb-1">Fecha entrada</label>
-          <input name="fecha_entrada" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2 campo-calculo">
+          <input name="fecha_entrada" type="date" required class="w-full border border-slate-300 rounded-lg px-3 py-2 campo-calculo">
         </div>
         <div>
           <label class="block text-xs text-slate-500 mb-1">Fecha salida</label>
-          <input name="fecha_salida" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2 campo-calculo">
+          <input name="fecha_salida" type="date" required class="w-full border border-slate-300 rounded-lg px-3 py-2 campo-calculo">
         </div>
         <div>
           <label class="block text-xs text-slate-500 mb-1"># de perros</label>
@@ -119,15 +119,15 @@
 
         <div>
           <label class="block text-xs text-slate-500 mb-1">Anticipo (50%)</label>
-          <input name="anticipo" type="number" step="0.01" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <input name="anticipo" type="number" step="0.01" min="0" class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <div>
           <label class="block text-xs text-slate-500 mb-1">Liquidación</label>
-          <input name="liquidacion" type="number" step="0.01" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <input name="liquidacion" type="number" step="0.01" min="0" class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Total</label>
-          <input name="total" type="number" step="0.01" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <input name="total" type="number" step="0.01" min="0" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Estatus de pago</label>
@@ -186,7 +186,11 @@
       if (cliente) q = q.ilike('cliente_nombre', `%${cliente}%`);
       if (estatus) q = q.eq('estatus_pago', estatus);
       const { data, error } = await q;
-      if (error) { console.error(error); return; }
+      if (error) {
+        console.error(error);
+        document.getElementById('tabla-reservas').innerHTML = '<tr><td colspan="9" class="py-6 text-center text-rose-500">No se pudieron cargar las reservas. Intenta recargar la página.</td></tr>';
+        return;
+      }
       document.getElementById('contador').textContent = `${data.length} reservas`;
       document.getElementById('tabla-reservas').innerHTML = data.map(r => `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
@@ -195,10 +199,10 @@
           <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha_entrada)}</td>
           <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha_salida)}</td>
           <td class="py-2 px-3 text-right">
-            <input type="number" step="0.01" value="${r.anticipo ?? ''}" data-id="${r.id}" data-campo="anticipo" class="w-24 border border-slate-200 rounded px-2 py-1 text-right text-sm campo-editable">
+            <input type="number" step="0.01" min="0" value="${r.anticipo ?? ''}" data-id="${r.id}" data-campo="anticipo" class="w-24 border border-slate-200 rounded px-2 py-1 text-right text-sm campo-editable">
           </td>
           <td class="py-2 px-3 text-right">
-            <input type="number" step="0.01" value="${r.liquidacion ?? ''}" data-id="${r.id}" data-campo="liquidacion" class="w-24 border border-slate-200 rounded px-2 py-1 text-right text-sm campo-editable">
+            <input type="number" step="0.01" min="0" value="${r.liquidacion ?? ''}" data-id="${r.id}" data-campo="liquidacion" class="w-24 border border-slate-200 rounded px-2 py-1 text-right text-sm campo-editable">
           </td>
           <td class="py-2 px-3 text-right font-medium">${money(r.total)}</td>
           <td class="py-2 px-3">

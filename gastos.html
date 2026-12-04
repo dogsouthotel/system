@@ -95,7 +95,7 @@
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Monto</label>
-          <input name="monto" type="number" step="0.01" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <input name="monto" type="number" step="0.01" min="0" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <div class="col-span-2 flex justify-between items-center mt-2">
           <button type="button" id="btn-eliminar" class="hidden px-3 py-2 text-sm rounded-lg border border-red-300 text-red-600 hover:bg-red-50">Eliminar</button>
@@ -124,7 +124,7 @@
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Monto mensual</label>
-          <input name="monto" type="number" step="0.01" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <input name="monto" type="number" step="0.01" min="0" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <div class="col-span-2 flex items-center gap-1.5 text-xs text-slate-600">
           <label class="flex items-center gap-1.5">
@@ -156,7 +156,8 @@
 
     async function cargarCategorias() {
       const { data } = await supabase.from('categorias_gasto').select('*').order('nombre');
-      const opts = (data || []).map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+      const opts = '<option value="" disabled selected>Selecciona una categoría...</option>' +
+        (data || []).map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
       document.getElementById('select-categoria').innerHTML = opts;
       document.getElementById('select-categoria-recurrente').innerHTML = opts;
     }
@@ -167,7 +168,11 @@
         .select('id, fecha, descripcion, monto, categoria_id, recurrente_id, categorias_gasto(nombre)')
         .order('fecha', { ascending: false })
         .limit(200);
-      if (error) { console.error(error); return; }
+      if (error) {
+        console.error(error);
+        document.getElementById('tabla-gastos').innerHTML = '<tr><td colspan="5" class="py-6 text-center text-rose-500">No se pudieron cargar los gastos. Intenta recargar la página.</td></tr>';
+        return;
+      }
       document.getElementById('tabla-gastos').innerHTML = (data || []).map(g => `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
           <td class="py-2 px-3 text-slate-500">${fmtDate(g.fecha)}</td>
@@ -196,7 +201,11 @@
         .from('gastos_recurrentes')
         .select('id, descripcion, monto, activo, categorias_gasto(nombre)')
         .order('descripcion');
-      if (error) { console.error(error); return; }
+      if (error) {
+        console.error(error);
+        document.getElementById('tabla-recurrentes').innerHTML = '<tr><td colspan="5" class="py-6 text-center text-rose-500">No se pudieron cargar los gastos recurrentes. Intenta recargar la página.</td></tr>';
+        return;
+      }
       document.getElementById('tabla-recurrentes').innerHTML = (data || []).map(r => `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
           <td class="py-2 px-3">${r.descripcion}</td>
