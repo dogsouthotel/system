@@ -33,7 +33,7 @@
   </div>
 
   <script type="module">
-    import { supabase } from './assets/supabase-client.js';
+    import { supabase, getPerfil } from './assets/supabase-client.js';
 
     const msg = document.getElementById('msg');
     function showMsg(text, isError) {
@@ -41,9 +41,17 @@
       msg.className = 'text-sm text-center mt-4 ' + (isError ? 'text-red-600' : 'text-green-600');
     }
 
-    // Already signed in? go straight to dashboard.
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) window.location.href = 'index.html';
+    function destinoPorRol(rol) {
+      if (rol === 'transporte') return 'transporte.html';
+      if (rol === 'admin') return 'index.html';
+      return 'sin-acceso.html';
+    }
+
+    // Already signed in? go straight to where this account belongs.
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!session) return;
+      const perfil = await getPerfil();
+      window.location.href = destinoPorRol(perfil?.rol);
     });
 
     document.getElementById('form-signin').addEventListener('submit', async (e) => {
@@ -53,7 +61,8 @@
       showMsg('Entrando...', false);
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) { showMsg(error.message, true); return; }
-      window.location.href = 'index.html';
+      const perfil = await getPerfil();
+      window.location.href = destinoPorRol(perfil?.rol);
     });
 
     document.getElementById('btn-signup').addEventListener('click', async () => {
@@ -65,7 +74,8 @@
       const { data, error } = await supabase.auth.signUp({ email, password });
       if (error) { showMsg(error.message, true); return; }
       if (data.session) {
-        window.location.href = 'index.html';
+        const perfil = await getPerfil();
+        window.location.href = destinoPorRol(perfil?.rol);
       } else {
         showMsg('Cuenta creada. Revisa tu correo para confirmar, o inicia sesión si la confirmación no es requerida.', false);
       }

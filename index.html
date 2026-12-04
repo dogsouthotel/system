@@ -128,14 +128,14 @@
     import { supabase, requireAccess, money, fmtDate, fmtMes } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
+    let filasFinanzas = [];
+    let modoTrimestre = 'normal';
+
     const acceso = await requireAccess(['admin']);
     if (acceso) {
       await renderNav('dashboard');
       await loadDashboard();
     }
-
-    let filasFinanzas = [];
-    let modoTrimestre = 'normal';
 
     async function loadDashboard() {
       const now = new Date();

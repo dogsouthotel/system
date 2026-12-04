@@ -161,6 +161,13 @@
       (data || []).forEach(t => { tarifas[t.clave] = Number(t.valor); });
     }
 
+    function contarMascotas(texto) {
+      if (!texto || !texto.trim()) return 1;
+      const limpio = texto.replace(/[,()]+/g, ' ').replace(/\b(y|e)\b/gi, ' ');
+      const partes = limpio.split(/\s+/).filter(Boolean);
+      return partes.length || 1;
+    }
+
     function estatusBadge(estatus) {
       const map = { pagado: 'bg-emerald-100 text-emerald-700', parcial: 'bg-amber-100 text-amber-700', pendiente: 'bg-slate-100 text-slate-600' };
       return map[estatus] || map.pendiente;
@@ -242,6 +249,7 @@
       if (reserva) {
         form.cliente_nombre.value = reserva.cliente_nombre || '';
         form.mascota_nombre.value = reserva.mascota_nombre || '';
+        form.num_mascotas.value = contarMascotas(reserva.mascota_nombre);
         form.fecha_entrada.value = reserva.fecha_entrada || '';
         form.fecha_salida.value = reserva.fecha_salida || '';
         form.transporte_entrada.checked = !!reserva.transporte_entrada;
