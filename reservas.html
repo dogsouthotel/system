@@ -78,7 +78,14 @@
           <div id="cliente-sugerencias" class="hidden absolute z-10 left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-lg mt-1 max-h-48 overflow-y-auto"></div>
         </div>
         <div class="col-span-2">
-          <label class="block text-xs text-slate-500 mb-1">Mascota(s)</label>
+          <label class="block text-xs text-slate-500 mb-1">Perros de este cliente</label>
+          <div id="perros-cliente" class="flex flex-wrap gap-2 mb-1.5"></div>
+          <p id="perros-nota" class="text-xs text-slate-400 mb-2"></p>
+          <div class="flex gap-2 mb-3">
+            <input id="nuevo-perro-nombre" type="text" placeholder="Nombre de un perro nuevo..." class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <button type="button" id="btn-agregar-perro" class="text-xs bg-slate-100 text-slate-700 rounded-lg px-3 py-2 hover:bg-slate-200 whitespace-nowrap">+ Agregar perro</button>
+          </div>
+          <label class="block text-xs text-slate-500 mb-1">Mascota(s) en esta reserva</label>
           <input name="mascota_nombre" placeholder="Ej. Luna y Toby" class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <div>
@@ -176,6 +183,11 @@
       const limpio = texto.replace(/[,()]+/g, ' ').replace(/\b(y|e)\b/gi, ' ');
       const partes = limpio.split(/\s+/).filter(Boolean);
       return partes.length || 1;
+    }
+
+    // Da formato de "Nombre Propio" al nombre del cliente (primera letra de cada palabra en mayúscula).
+    function formatearNombre(texto) {
+      return texto.trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s-])([a-záéíóúñ])/g, (m, sep, letra) => sep + letra.toUpperCase());
     }
 
     function estatusBadge(estatus) {
@@ -297,6 +309,7 @@
     form.cliente_nombre.addEventListener('input', () => {
       clienteIdSeleccionado = null;
       mostrarNotaCliente('');
+      cargarPerrosDeCliente(null);
       const texto = form.cliente_nombre.value.trim();
       clearTimeout(timeoutBusquedaCliente);
       if (texto.length < 2) { ocultarSugerencias(); return; }
@@ -312,26 +325,28 @@
         `).join('');
         cajaSugerencias.classList.remove('hidden');
         cajaSugerencias.querySelectorAll('.sugerencia-cliente').forEach(btn => {
-          btn.addEventListener('click', () => {
+          btn.addEventListener('click', async () => {
             form.cliente_nombre.value = btn.dataset.nombre;
             clienteIdSeleccionado = btn.dataset.id;
             if (!form.telefono_cliente.value) form.telefono_cliente.value = btn.dataset.telefono;
             if (!form.direccion.value) form.direccion.value = btn.dataset.direccion;
             mostrarNotaCliente('Cliente ya registrado ✓ (se usarán sus datos)');
             ocultarSugerencias();
+            await cargarPerrosDeCliente(clienteIdSeleccionado);
           });
         });
       }, 250);
     });
 
     form.cliente_nombre.addEventListener('blur', () => {
+      if (form.cliente_nombre.value.trim()) form.cliente_nombre.value = formatearNombre(form.cliente_nombre.value);
       setTimeout(ocultarSugerencias, 150);
     });
 
     // Busca un cliente que ya exista con ese nombre exacto, o lo crea si no existe.
     async function resolverClienteId(nombre, telefono, direccion) {
       if (clienteIdSeleccionado) return clienteIdSeleccionado;
-      const nombreLimpio = nombre.trim();
+      const nombreLimpio = formatearNombre(nombre);
       const { data: existente } = await supabase.from('clientes').select('id').ilike('nombre', nombreLimpio).limit(1).maybeSingle();
       if (existente) return existente.id;
       const { data: nuevo, error } = await supabase.from('clientes').insert({ nombre: nombreLimpio, telefono: telefono || null, direccion: direccion || null }).select('id').single();
@@ -339,7 +354,72 @@
       return nuevo.id;
     }
 
-    function abrirModal(reserva) {
+    // --- Perros registrados del cliente, con casillas para marcar cuáles vienen en esta reserva ---
+    let perrosClienteActual = [];
+
+    function textoMascotas(nombres) {
+      if (nombres.length === 0) return '';
+      if (nombres.length === 1) return nombres[0];
+      return nombres.slice(0, -1).join(', ') + ' y ' + nombres[nombres.length - 1];
+    }
+
+    function actualizarMascotaDesdeCheckboxes() {
+      const marcados = Array.from(document.querySelectorAll('.check-perro:checked')).map(c => c.dataset.nombre);
+      if (marcados.length > 0) {
+        form.mascota_nombre.value = textoMascotas(marcados);
+        form.num_mascotas.value = marcados.length;
+        actualizarCostoSugerido();
+      }
+    }
+
+    function renderizarPerros(perros) {
+      const cont = document.getElementById('perros-cliente');
+      const nota = document.getElementById('perros-nota');
+      if (!perros || perros.length === 0) {
+        cont.innerHTML = '';
+        nota.textContent = clienteIdSeleccionado ? 'Este cliente todavía no tiene perros registrados. Agrega uno abajo.' : 'Escribe o elige un cliente para ver sus perros.';
+        return;
+      }
+      nota.textContent = '';
+      const textoActual = (form.mascota_nombre.value || '').toLowerCase();
+      cont.innerHTML = perros.map(p => {
+        const marcado = textoActual.includes(p.nombre.toLowerCase());
+        return `
+          <label class="flex items-center gap-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 cursor-pointer">
+            <input type="checkbox" data-nombre="${p.nombre}" class="check-perro" ${marcado ? 'checked' : ''}>
+            ${p.nombre}
+          </label>
+        `;
+      }).join('');
+      document.querySelectorAll('.check-perro').forEach(c => c.addEventListener('change', actualizarMascotaDesdeCheckboxes));
+    }
+
+    async function cargarPerrosDeCliente(clienteId) {
+      if (!clienteId) { perrosClienteActual = []; renderizarPerros([]); return; }
+      const { data } = await supabase.from('mascotas').select('id, nombre').eq('cliente_id', clienteId).order('nombre');
+      perrosClienteActual = data || [];
+      renderizarPerros(perrosClienteActual);
+    }
+
+    document.getElementById('btn-agregar-perro').addEventListener('click', async () => {
+      const inputPerro = document.getElementById('nuevo-perro-nombre');
+      const nombre = inputPerro.value.trim();
+      if (!nombre) return;
+      if (!form.cliente_nombre.value.trim()) { alert('Primero escribe el nombre del cliente.'); return; }
+      const clienteId = await resolverClienteId(form.cliente_nombre.value, form.telefono_cliente.value, form.direccion.value);
+      if (!clienteId) { alert('No se pudo guardar el cliente.'); return; }
+      clienteIdSeleccionado = clienteId;
+      const { data: nuevoPerro, error: errPerro } = await supabase.from('mascotas').insert({ cliente_id: clienteId, nombre }).select('id, nombre').single();
+      if (errPerro) { alert(errPerro.message); return; }
+      inputPerro.value = '';
+      perrosClienteActual.push(nuevoPerro);
+      renderizarPerros(perrosClienteActual);
+      const nuevoCheck = document.querySelector(`.check-perro[data-nombre="${CSS.escape(nuevoPerro.nombre)}"]`);
+      if (nuevoCheck) nuevoCheck.checked = true;
+      actualizarMascotaDesdeCheckboxes();
+    });
+
+    async function abrirModal(reserva) {
       form.reset();
       ocultarSugerencias();
       mostrarNotaCliente('');
@@ -365,6 +445,7 @@
         form.num_mascotas.value = 1;
         form.estatus_pago.value = 'pendiente';
       }
+      await cargarPerrosDeCliente(clienteIdSeleccionado);
       actualizarCostoSugerido();
       actualizarSaldoUI();
       modal.classList.remove('hidden'); modal.classList.add('flex');
