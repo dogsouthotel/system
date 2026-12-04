@@ -3,8 +3,8 @@ import { supabase, signOut } from './supabase-client.js';
 export function renderNav(active) {
   const links = [
     { href: 'index.html', label: 'Dashboard', key: 'dashboard' },
-    { href: '/reservas.html', label: 'Reservas', key: 'reservas' },
-    { href: '/gastos.html', label: 'Gastos', key: 'gastos' },
+    { href: 'reservas.html', label: 'Reservas', key: 'reservas' },
+    { href: 'gastos.html', label: 'Gastos', key: 'gastos' },
   ];
   const el = document.getElementById('nav');
   if (!el) return;
