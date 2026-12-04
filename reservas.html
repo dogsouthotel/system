@@ -121,7 +121,12 @@
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Dirección (para el transporte)</label>
-          <input name="direccion" class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="Calle, colonia, referencias...">
+          <div class="grid grid-cols-3 gap-2">
+            <input id="direccion-calle" placeholder="Calle" class="col-span-2 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <input id="direccion-numero" placeholder="Número" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <input id="direccion-colonia" placeholder="Colonia" class="col-span-2 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <input id="direccion-cp" placeholder="Código postal" inputmode="numeric" maxlength="5" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+          </div>
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Teléfono del cliente</label>
@@ -146,26 +151,21 @@
           <button type="button" id="btn-usar-sugerido" class="text-xs bg-slate-900 text-white rounded-lg px-3 py-1.5 hover:bg-slate-800">Usar este total</button>
         </div>
 
-        <div>
+        <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Anticipo (50%)</label>
           <input name="anticipo" type="number" step="0.01" min="0" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <p class="text-xs text-slate-400 mt-1">La liquidación se cobra y se registra al final, directamente en la lista de reservas.</p>
         </div>
-        <div>
-          <label class="block text-xs text-slate-500 mb-1">Liquidación</label>
-          <input name="liquidacion" type="number" step="0.01" min="0" class="w-full border border-slate-300 rounded-lg px-3 py-2">
-        </div>
+        <input type="hidden" name="liquidacion" value="">
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Total</label>
           <input name="total" type="number" step="0.01" min="0" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <p id="saldo-pendiente" class="col-span-2 text-sm font-medium text-amber-600 -mt-1"></p>
         <div class="col-span-2">
-          <label class="block text-xs text-slate-500 mb-1">Estatus de pago</label>
-          <select name="estatus_pago" class="w-full border border-slate-300 rounded-lg px-3 py-2">
-            <option value="pendiente">Pendiente</option>
-            <option value="parcial">Parcial</option>
-            <option value="pagado">Pagado</option>
-          </select>
+          <label class="block text-xs text-slate-500 mb-1">Estatus de pago (automático)</label>
+          <span id="estatus-pago-badge" class="inline-block text-xs font-medium px-3 py-1.5 rounded-full"></span>
+          <input type="hidden" name="estatus_pago" value="pendiente">
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Notas</label>
@@ -331,39 +331,57 @@
       cajaSugerencias.innerHTML = '';
     }
 
+    // Muestra la lista de clientes tipo "buscador de WhatsApp": con el campo vacío aparecen
+    // todos los clientes, y al escribir se filtra por nombre de cliente o nombre de perro.
+    async function mostrarListaClientes(texto) {
+      const [{ data: clientes }, { data: perros }] = await Promise.all([
+        supabase.from('clientes').select('id, nombre, telefono, direccion').order('nombre'),
+        supabase.from('mascotas').select('cliente_id, nombre'),
+      ]);
+      const textoNorm = normalizarNombre(texto);
+      let resultados;
+      if (!textoNorm) {
+        resultados = (clientes || []).slice(0, 40).map(c => ({ cliente: c, perro: null }));
+      } else {
+        resultados = (clientes || []).map(c => {
+          if (normalizarNombre(c.nombre).includes(textoNorm)) return { cliente: c, perro: null };
+          const perroCoincide = (perros || []).find(p => p.cliente_id === c.id && normalizarNombre(p.nombre).includes(textoNorm));
+          if (perroCoincide) return { cliente: c, perro: perroCoincide.nombre };
+          return null;
+        }).filter(Boolean).slice(0, 40);
+      }
+      if (resultados.length === 0) { ocultarSugerencias(); return; }
+      cajaSugerencias.innerHTML = resultados.map(({ cliente: c, perro }) => `
+        <button type="button" data-id="${c.id}" data-nombre="${c.nombre}" data-telefono="${c.telefono || ''}" data-direccion="${c.direccion || ''}"
+          class="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 border-b border-slate-50 last:border-0 sugerencia-cliente">
+          <span class="font-medium text-slate-800">${c.nombre}</span>
+          ${perro ? `<span class="text-slate-400"> — perro: ${perro}</span>` : (c.telefono ? `<span class="text-slate-400"> — ${c.telefono}</span>` : '')}
+        </button>
+      `).join('');
+      cajaSugerencias.classList.remove('hidden');
+      cajaSugerencias.querySelectorAll('.sugerencia-cliente').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          form.cliente_nombre.value = btn.dataset.nombre;
+          clienteIdSeleccionado = btn.dataset.id;
+          if (!form.telefono_numero.value) aplicarTelefono(btn.dataset.telefono);
+          aplicarDireccion(btn.dataset.direccion);
+          mostrarNotaCliente('Cliente ya registrado ✓ (se usarán sus datos)');
+          ocultarSugerencias();
+          await cargarPerrosDeCliente(clienteIdSeleccionado);
+        });
+      });
+    }
+
     let timeoutBusquedaCliente;
+    form.cliente_nombre.addEventListener('focus', () => {
+      if (!clienteIdSeleccionado) mostrarListaClientes(form.cliente_nombre.value.trim());
+    });
     form.cliente_nombre.addEventListener('input', () => {
       clienteIdSeleccionado = null;
       mostrarNotaCliente('');
       cargarPerrosDeCliente(null);
-      const texto = form.cliente_nombre.value.trim();
       clearTimeout(timeoutBusquedaCliente);
-      if (texto.length < 2) { ocultarSugerencias(); return; }
-      timeoutBusquedaCliente = setTimeout(async () => {
-        const { data: todos } = await supabase.from('clientes').select('id, nombre, telefono, direccion');
-        const textoNorm = normalizarNombre(texto);
-        const data = (todos || []).filter(c => normalizarNombre(c.nombre).includes(textoNorm)).slice(0, 6);
-        if (data.length === 0) { ocultarSugerencias(); return; }
-        cajaSugerencias.innerHTML = data.map(c => `
-          <button type="button" data-id="${c.id}" data-nombre="${c.nombre}" data-telefono="${c.telefono || ''}" data-direccion="${c.direccion || ''}"
-            class="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 border-b border-slate-50 last:border-0 sugerencia-cliente">
-            <span class="font-medium text-slate-800">${c.nombre}</span>
-            ${c.telefono ? `<span class="text-slate-400"> — ${c.telefono}</span>` : ''}
-          </button>
-        `).join('');
-        cajaSugerencias.classList.remove('hidden');
-        cajaSugerencias.querySelectorAll('.sugerencia-cliente').forEach(btn => {
-          btn.addEventListener('click', async () => {
-            form.cliente_nombre.value = btn.dataset.nombre;
-            clienteIdSeleccionado = btn.dataset.id;
-            if (!form.telefono_numero.value) aplicarTelefono(btn.dataset.telefono);
-            if (!form.direccion.value) form.direccion.value = btn.dataset.direccion;
-            mostrarNotaCliente('Cliente ya registrado ✓ (se usarán sus datos)');
-            ocultarSugerencias();
-            await cargarPerrosDeCliente(clienteIdSeleccionado);
-          });
-        });
-      }, 250);
+      timeoutBusquedaCliente = setTimeout(() => mostrarListaClientes(form.cliente_nombre.value.trim()), 200);
     });
 
     form.cliente_nombre.addEventListener('blur', () => {
@@ -417,6 +435,46 @@
       } else {
         selectCodigoTel.value = '+52';
         form.telefono_numero.value = limpio.replace(/\D/g, '').slice(0, 10);
+      }
+    }
+
+    // --- Dirección: campos separados (calle, número, colonia, código postal) combinados en un solo texto para guardar ---
+    const campoCalle = document.getElementById('direccion-calle');
+    const campoNumero = document.getElementById('direccion-numero');
+    const campoColonia = document.getElementById('direccion-colonia');
+    const campoCp = document.getElementById('direccion-cp');
+
+    campoCp.addEventListener('input', () => { campoCp.value = campoCp.value.replace(/\D/g, '').slice(0, 5); });
+
+    function direccionCompleta() {
+      const calle = campoCalle.value.trim();
+      const numero = campoNumero.value.trim();
+      const colonia = campoColonia.value.trim();
+      const cp = campoCp.value.trim();
+      const partes = [];
+      if (calle || numero) partes.push([calle, numero].filter(Boolean).join(' '));
+      if (colonia) partes.push(colonia);
+      if (cp) partes.push(`CP ${cp}`);
+      return partes.join(', ');
+    }
+
+    // Reparte un texto de dirección guardado en los campos separados. Si no tiene un formato
+    // reconocible (direcciones viejas en texto libre), lo deja completo en "Calle" para no perder nada.
+    function aplicarDireccion(texto) {
+      campoCalle.value = ''; campoNumero.value = ''; campoColonia.value = ''; campoCp.value = '';
+      const limpio = (texto || '').trim();
+      if (!limpio) return;
+      const partes = limpio.split(',').map(s => s.trim()).filter(Boolean);
+      const m = partes[0].match(/^(.*\D)\s+(\d+\w*)$/);
+      if (m) { campoCalle.value = m[1].trim(); campoNumero.value = m[2].trim(); }
+      else { campoCalle.value = partes[0]; }
+      const resto = partes.slice(1);
+      const cpIdx = resto.findIndex(p => /^CP\s*\d+/i.test(p));
+      if (cpIdx !== -1) {
+        campoCp.value = (resto[cpIdx].match(/\d+/) || [''])[0];
+        campoColonia.value = resto.filter((_, i) => i !== cpIdx).join(', ');
+      } else {
+        campoColonia.value = resto.join(', ');
       }
     }
 
@@ -499,7 +557,7 @@
       const nombre = inputPerro.value.trim();
       if (!nombre) return;
       if (!form.cliente_nombre.value.trim()) { alert('Primero escribe el nombre del cliente.'); return; }
-      const clienteId = await resolverClienteId(form.cliente_nombre.value, telefonoCompleto(), form.direccion.value);
+      const clienteId = await resolverClienteId(form.cliente_nombre.value, telefonoCompleto(), direccionCompleta());
       if (!clienteId) { alert('No se pudo guardar el cliente.'); return; }
       clienteIdSeleccionado = clienteId;
       const { data: nuevoPerro, error: errPerro } = await supabase.from('mascotas').insert({ cliente_id: clienteId, nombre }).select('id, nombre').single();
@@ -527,7 +585,7 @@
         form.fecha_salida.value = reserva.fecha_salida || '';
         form.transporte_entrada.checked = !!reserva.transporte_entrada;
         form.transporte_salida.checked = !!reserva.transporte_salida;
-        form.direccion.value = reserva.direccion || '';
+        aplicarDireccion(reserva.direccion || '');
         aplicarTelefono(reserva.telefono_cliente || '');
         form.anticipo.value = reserva.anticipo ?? '';
         form.liquidacion.value = reserva.liquidacion ?? '';
@@ -538,7 +596,9 @@
         form.num_mascotas.value = 1;
         form.estatus_pago.value = 'pendiente';
         aplicarTelefono('');
+        aplicarDireccion('');
       }
+      actualizarBadgeEstatus();
       await cargarPerrosDeCliente(clienteIdSeleccionado);
       actualizarCostoSugerido();
       actualizarSaldoUI();
@@ -593,13 +653,22 @@
       saldoEl.className = 'col-span-2 text-sm font-medium -mt-1 ' + (saldo > 0 ? 'text-amber-600' : 'text-emerald-600');
     }
 
-    // Sugiere el estatus de pago según lo que se va escribiendo en anticipo/liquidación/total.
-    // El selector de estatus sigue siendo editable a mano por si se necesita un caso especial.
+    // El estatus de pago es automático: se calcula de anticipo/liquidación/total y se muestra
+    // como una etiqueta de solo lectura (ya no hay selector manual para evitar errores humanos).
+    function actualizarBadgeEstatus() {
+      const etiquetas = { pendiente: 'Pendiente', parcial: 'Parcial', pagado: 'Pagado' };
+      const estatus = form.estatus_pago.value || 'pendiente';
+      const el = document.getElementById('estatus-pago-badge');
+      el.textContent = etiquetas[estatus] || 'Pendiente';
+      el.className = 'inline-block text-xs font-medium px-3 py-1.5 rounded-full ' + estatusBadge(estatus);
+    }
+
     function sugerirEstatusPago() {
       const anticipo = Number(form.anticipo.value) || 0;
       const liquidacion = Number(form.liquidacion.value) || 0;
       const total = Number(form.total.value) || 0;
       form.estatus_pago.value = calcularEstatus(anticipo + liquidacion, total);
+      actualizarBadgeEstatus();
       actualizarSaldoUI();
     }
 
@@ -617,7 +686,8 @@
         return;
       }
       const fd = new FormData(form);
-      const clienteId = await resolverClienteId(fd.get('cliente_nombre'), telefonoCompleto(), fd.get('direccion'));
+      const direccion = direccionCompleta();
+      const clienteId = await resolverClienteId(fd.get('cliente_nombre'), telefonoCompleto(), direccion);
       const payload = {
         cliente_id: clienteId,
         cliente_nombre: fd.get('cliente_nombre'),
@@ -626,7 +696,7 @@
         fecha_salida: fd.get('fecha_salida') || null,
         transporte_entrada: form.transporte_entrada.checked,
         transporte_salida: form.transporte_salida.checked,
-        direccion: fd.get('direccion') || null,
+        direccion: direccion || null,
         telefono_cliente: telefonoCompleto() || null,
         anticipo: fd.get('anticipo') ? Number(fd.get('anticipo')) : null,
         liquidacion: fd.get('liquidacion') ? Number(fd.get('liquidacion')) : null,
