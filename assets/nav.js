@@ -5,6 +5,7 @@ export function renderNav(active) {
     { href: 'index.html', label: 'Dashboard', key: 'dashboard' },
     { href: 'reservas.html', label: 'Reservas', key: 'reservas' },
     { href: 'gastos.html', label: 'Gastos', key: 'gastos' },
+    { href: 'transporte.html', label: 'Transporte', key: 'transporte' },
     { href: 'tarifas.html', label: 'Tarifas', key: 'tarifas' },
   ];
   const el = document.getElementById('nav');

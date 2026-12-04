@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DogsOut Admin — Transporte</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 min-h-screen">
+  <div id="nav"></div>
+
+  <main class="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+    <div>
+      <h1 class="text-lg font-semibold text-slate-900">Transporte</h1>
+      <p class="text-sm text-slate-500 mt-1">Quién llega, quién se va, y a quién hay que ir a recoger o llevar.</p>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-end gap-3">
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Ver por</label>
+        <select id="modo" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+          <option value="dia">Día</option>
+          <option value="semana">Semana</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Fecha</label>
+        <input id="f-fecha" type="date" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+      </div>
+      <label class="flex items-center gap-1.5 text-xs text-slate-600 pb-2">
+        <input id="f-solo-transporte" type="checkbox"> Solo los que necesitan transporte
+      </label>
+      <div class="flex gap-1 ml-auto pb-0.5">
+        <button id="btn-prev" class="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-600">‹</button>
+        <button id="btn-hoy" class="px-3 h-8 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs text-slate-600">Hoy</button>
+        <button id="btn-next" class="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-600">›</button>
+      </div>
+    </div>
+
+    <p id="rango-label" class="text-sm font-medium text-slate-600"></p>
+
+    <div id="contenedor" class="space-y-4"></div>
+  </main>
+
+  <script type="module">
+    import { supabase, requireSession } from './assets/supabase-client.js';
+    import { renderNav } from './assets/nav.js';
+
+    const session = await requireSession();
+    if (session) {
+      renderNav('transporte');
+      document.getElementById('f-fecha').value = new Date().toISOString().slice(0, 10);
+      await cargar();
+    }
+
+    document.getElementById('modo').addEventListener('change', cargar);
+    document.getElementById('f-fecha').addEventListener('change', cargar);
+    document.getElementById('f-solo-transporte').addEventListener('change', cargar);
+    document.getElementById('btn-hoy').addEventListener('click', () => {
+      document.getElementById('f-fecha').value = new Date().toISOString().slice(0, 10);
+      cargar();
+    });
+    document.getElementById('btn-prev').addEventListener('click', () => mover(-1));
+    document.getElementById('btn-next').addEventListener('click', () => mover(1));
+
+    function mover(direccion) {
+      const modo = document.getElementById('modo').value;
+      const dias = modo === 'dia' ? 1 : 7;
+      const input = document.getElementById('f-fecha');
+      const d = new Date(input.value + 'T00:00:00');
+      d.setDate(d.getDate() + dias * direccion);
+      input.value = d.toISOString().slice(0, 10);
+      cargar();
+    }
+
+    function getWeekRange(dateStr) {
+      const d = new Date(dateStr + 'T00:00:00');
+      const dow = d.getDay(); // 0 = domingo
+      const diffToMonday = dow === 0 ? -6 : 1 - dow;
+      const monday = new Date(d);
+      monday.setDate(d.getDate() + diffToMonday);
+      const sunday = new Date(monday);
+      sunday.setDate(monday.getDate() + 6);
+      return [monday.toISOString().slice(0, 10), sunday.toISOString().slice(0, 10)];
+    }
+
+    function fmtDiaLargo(iso) {
+      const d = new Date(iso + 'T00:00:00');
+      const texto = d.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
+      return texto.charAt(0).toUpperCase() + texto.slice(1);
+    }
+    function fmtCorto(iso) {
+      const d = new Date(iso + 'T00:00:00');
+      return d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
+    }
+
+    async function cargar() {
+      const modo = document.getElementById('modo').value;
+      const fecha = document.getElementById('f-fecha').value;
+      let desde, hasta;
+      if (modo === 'dia') {
+        desde = fecha; hasta = fecha;
+        document.getElementById('rango-label').textContent = fmtDiaLargo(fecha);
+      } else {
+        [desde, hasta] = getWeekRange(fecha);
+        document.getElementById('rango-label').textContent = `Semana del ${fmtCorto(desde)} al ${fmtCorto(hasta)}`;
+      }
+
+      const camposReserva = 'id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, transporte_entrada, transporte_salida, direccion, telefono_cliente, notas';
+      const [{ data: entradas }, { data: salidas }] = await Promise.all([
+        supabase.from('reservas').select(camposReserva).gte('fecha_entrada', desde).lte('fecha_entrada', hasta).order('fecha_entrada'),
+        supabase.from('reservas').select(camposReserva).gte('fecha_salida', desde).lte('fecha_salida', hasta).order('fecha_salida'),
+      ]);
+
+      renderDias(desde, hasta, entradas || [], salidas || []);
+    }
+
+    function filaReserva(r, tipo) {
+      const necesitaTransporte = tipo === 'entrada' ? r.transporte_entrada : r.transporte_salida;
+      return `
+        <div class="flex items-start justify-between gap-3 text-sm border-b border-slate-50 py-2 last:border-0">
+          <div>
+            <p class="font-medium text-slate-800">${r.cliente_nombre}<span class="text-slate-400 font-normal"> — ${r.mascota_nombre || 'sin nombre'}</span></p>
+            ${r.direccion ? `<p class="text-xs text-slate-500 mt-0.5">📍 ${r.direccion}</p>` : ''}
+            ${r.telefono_cliente ? `<p class="text-xs text-slate-500">📞 ${r.telefono_cliente}</p>` : ''}
+            ${r.notas ? `<p class="text-xs text-slate-400 italic mt-0.5">${r.notas}</p>` : ''}
+          </div>
+          <span class="shrink-0 text-xs px-2 py-1 rounded-full ${necesitaTransporte ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-500'}">
+            ${necesitaTransporte ? (tipo === 'entrada' ? 'Ir por él' : 'Llevarlo') : 'Cliente lo trae/recoge'}
+          </span>
+        </div>
+      `;
+    }
+
+    function renderDias(desde, hasta, entradas, salidas) {
+      const soloTransporte = document.getElementById('f-solo-transporte').checked;
+      const dias = [];
+      let cur = new Date(desde + 'T00:00:00');
+      const fin = new Date(hasta + 'T00:00:00');
+      while (cur <= fin) {
+        dias.push(cur.toISOString().slice(0, 10));
+        cur.setDate(cur.getDate() + 1);
+      }
+
+      const bloques = dias.map(diaStr => {
+        let ents = entradas.filter(r => r.fecha_entrada === diaStr);
+        let sals = salidas.filter(r => r.fecha_salida === diaStr);
+        if (soloTransporte) {
+          ents = ents.filter(r => r.transporte_entrada);
+          sals = sals.filter(r => r.transporte_salida);
+        }
+        if (ents.length === 0 && sals.length === 0) return '';
+        return `
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+            <p class="text-sm font-semibold text-slate-800 mb-2">${fmtDiaLargo(diaStr)}</p>
+            ${ents.length ? `
+              <p class="text-xs font-medium text-emerald-700 mt-2 mb-1">🚗 Llegan (${ents.length})</p>
+              <div>${ents.map(r => filaReserva(r, 'entrada')).join('')}</div>
+            ` : ''}
+            ${sals.length ? `
+              <p class="text-xs font-medium text-amber-700 mt-3 mb-1">🏠 Se van (${sals.length})</p>
+              <div>${sals.map(r => filaReserva(r, 'salida')).join('')}</div>
+            ` : ''}
+          </div>
+        `;
+      }).filter(Boolean).join('');
+
+      document.getElementById('contenedor').innerHTML = bloques ||
+        '<p class="text-center text-slate-400 py-10">Sin llegadas ni salidas en este rango</p>';
+    }
+  </script>
+</body>
+</html>

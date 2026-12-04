@@ -89,6 +89,14 @@
             <input name="transporte_salida" type="checkbox" class="campo-calculo"> Transporte salida
           </label>
         </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Dirección (para el transporte)</label>
+          <input name="direccion" class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="Calle, colonia, referencias...">
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Teléfono del cliente</label>
+          <input name="telefono_cliente" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
 
         <div class="col-span-2 bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-center justify-between">
           <div>
@@ -233,6 +241,8 @@
         form.fecha_salida.value = reserva.fecha_salida || '';
         form.transporte_entrada.checked = !!reserva.transporte_entrada;
         form.transporte_salida.checked = !!reserva.transporte_salida;
+        form.direccion.value = reserva.direccion || '';
+        form.telefono_cliente.value = reserva.telefono_cliente || '';
         form.anticipo.value = reserva.anticipo ?? '';
         form.liquidacion.value = reserva.liquidacion ?? '';
         form.total.value = reserva.total ?? '';
@@ -289,6 +299,8 @@
         fecha_salida: fd.get('fecha_salida') || null,
         transporte_entrada: form.transporte_entrada.checked,
         transporte_salida: form.transporte_salida.checked,
+        direccion: fd.get('direccion') || null,
+        telefono_cliente: fd.get('telefono_cliente') || null,
         anticipo: fd.get('anticipo') ? Number(fd.get('anticipo')) : null,
         liquidacion: fd.get('liquidacion') ? Number(fd.get('liquidacion')) : null,
         total: Number(fd.get('total')),
