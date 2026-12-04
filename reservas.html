@@ -97,8 +97,8 @@
   </div>
 
   <script type="module">
-    import { supabase, requireSession, money, fmtDate } from 'assets/supabase-client.js';
-    import { renderNav } from 'assets/nav.js';
+    import { supabase, requireSession, money, fmtDate } from './assets/supabase-client.js';
+    import { renderNav } from './assets/nav.js';
 
     const session = await requireSession();
     if (session) {
