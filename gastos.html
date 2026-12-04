@@ -58,6 +58,20 @@
         <button id="btn-nuevo" class="bg-slate-900 text-white text-sm font-medium rounded-lg px-4 py-2 hover:bg-slate-800">+ Nuevo gasto</button>
       </div>
 
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap gap-3 items-end">
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Mes</label>
+          <input id="f-mes" type="month" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Categoría</label>
+          <select id="f-categoria" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm"></select>
+        </div>
+        <button id="btn-filtrar-gastos" class="text-sm text-slate-600 border border-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-50">Filtrar</button>
+        <button id="btn-limpiar-gastos" class="text-sm text-slate-500 hover:text-slate-900 px-2 py-1.5">Limpiar</button>
+        <span id="contador-gastos" class="text-xs text-slate-400 ml-auto"></span>
+      </div>
+
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
         <table class="w-full text-sm">
           <thead class="bg-slate-50">
@@ -71,6 +85,12 @@
           </thead>
           <tbody id="tabla-gastos"></tbody>
         </table>
+      </div>
+
+      <div class="flex items-center justify-between text-sm text-slate-500">
+        <button id="btn-pag-prev" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">‹ Anterior</button>
+        <span id="pag-info"></span>
+        <button id="btn-pag-next" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">Siguiente ›</button>
       </div>
     </section>
   </main>
@@ -146,6 +166,10 @@
     import { supabase, requireAccess, money, fmtDate } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
+    const PAGE_SIZE = 50;
+    let paginaGastos = 0;
+    let categoriasData = [];
+
     const acceso = await requireAccess(['admin']);
     if (acceso) {
       await renderNav('gastos');
@@ -156,23 +180,49 @@
 
     async function cargarCategorias() {
       const { data } = await supabase.from('categorias_gasto').select('*').order('nombre');
-      const opts = '<option value="" disabled selected>Selecciona una categoría...</option>' +
-        (data || []).map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
-      document.getElementById('select-categoria').innerHTML = opts;
-      document.getElementById('select-categoria-recurrente').innerHTML = opts;
+      categoriasData = data || [];
+      const optsModal = '<option value="" disabled selected>Selecciona una categoría...</option>' +
+        categoriasData.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+      document.getElementById('select-categoria').innerHTML = optsModal;
+      document.getElementById('select-categoria-recurrente').innerHTML = optsModal;
+      document.getElementById('f-categoria').innerHTML = '<option value="">Todas las categorías</option>' +
+        categoriasData.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
     }
 
     async function cargarGastos() {
-      const { data, error } = await supabase
+      const mes = document.getElementById('f-mes').value; // "YYYY-MM" o ""
+      const categoriaId = document.getElementById('f-categoria').value;
+
+      let q = supabase
         .from('gastos')
-        .select('id, fecha, descripcion, monto, categoria_id, recurrente_id, categorias_gasto(nombre)')
-        .order('fecha', { ascending: false })
-        .limit(200);
+        .select('id, fecha, descripcion, monto, categoria_id, recurrente_id, categorias_gasto(nombre)', { count: 'exact' })
+        .order('fecha', { ascending: false });
+
+      if (mes) {
+        const [anio, mesNum] = mes.split('-').map(Number);
+        const desde = `${mes}-01`;
+        const hastaDate = new Date(anio, mesNum, 1);
+        const hasta = `${hastaDate.getFullYear()}-${String(hastaDate.getMonth() + 1).padStart(2, '0')}-01`;
+        q = q.gte('fecha', desde).lt('fecha', hasta);
+      }
+      if (categoriaId) q = q.eq('categoria_id', categoriaId);
+
+      const desdeIdx = paginaGastos * PAGE_SIZE;
+      q = q.range(desdeIdx, desdeIdx + PAGE_SIZE - 1);
+
+      const { data, error, count } = await q;
       if (error) {
         console.error(error);
         document.getElementById('tabla-gastos').innerHTML = '<tr><td colspan="5" class="py-6 text-center text-rose-500">No se pudieron cargar los gastos. Intenta recargar la página.</td></tr>';
         return;
       }
+
+      document.getElementById('contador-gastos').textContent = `${count ?? data.length} gasto(s)`;
+      const totalPaginas = Math.max(1, Math.ceil((count || 0) / PAGE_SIZE));
+      document.getElementById('pag-info').textContent = `Página ${paginaGastos + 1} de ${totalPaginas}`;
+      document.getElementById('btn-pag-prev').disabled = paginaGastos === 0;
+      document.getElementById('btn-pag-next').disabled = paginaGastos >= totalPaginas - 1;
+
       document.getElementById('tabla-gastos').innerHTML = (data || []).map(g => `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
           <td class="py-2 px-3 text-slate-500">${fmtDate(g.fecha)}</td>
@@ -186,7 +236,7 @@
             <button data-id="${g.id}" class="btn-editar-gasto text-xs text-slate-500 hover:text-slate-900">Editar</button>
           </td>
         </tr>
-      `).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-400">Sin gastos registrados</td></tr>';
+      `).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-400">Sin gastos en este filtro</td></tr>';
 
       document.querySelectorAll('.btn-editar-gasto').forEach(btn => {
         btn.addEventListener('click', async () => {
@@ -195,6 +245,16 @@
         });
       });
     }
+
+    document.getElementById('btn-filtrar-gastos').addEventListener('click', () => { paginaGastos = 0; cargarGastos(); });
+    document.getElementById('btn-limpiar-gastos').addEventListener('click', () => {
+      document.getElementById('f-mes').value = '';
+      document.getElementById('f-categoria').value = '';
+      paginaGastos = 0;
+      cargarGastos();
+    });
+    document.getElementById('btn-pag-prev').addEventListener('click', () => { if (paginaGastos > 0) { paginaGastos--; cargarGastos(); } });
+    document.getElementById('btn-pag-next').addEventListener('click', () => { paginaGastos++; cargarGastos(); });
 
     async function cargarRecurrentes() {
       const { data, error } = await supabase
@@ -254,6 +314,7 @@
       const { error } = await supabase.from('gastos').delete().eq('id', id);
       if (error) { alert(error.message); return; }
       cerrarModalGasto();
+      paginaGastos = 0;
       cargarGastos();
     });
 
@@ -272,6 +333,7 @@
         : await supabase.from('gastos').insert(payload);
       if (error) { alert(error.message); return; }
       cerrarModalGasto();
+      paginaGastos = 0;
       cargarGastos();
     });
 
@@ -361,6 +423,7 @@
       if (error) { alert(error.message); return; }
       msg.textContent = `Se generaron ${nuevos.length} gasto(s) de este mes: ${faltantes.map(f => f.descripcion).join(', ')}.`;
       msg.classList.remove('hidden');
+      paginaGastos = 0;
       cargarGastos();
     });
   </script>

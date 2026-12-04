@@ -179,6 +179,24 @@
       return map[estatus] || map.pendiente;
     }
 
+    function calcularEstatus(pagado, total) {
+      if (pagado <= 0) return 'pendiente';
+      if (total > 0 && pagado >= total) return 'pagado';
+      return 'parcial';
+    }
+
+    // Después de editar anticipo/liquidación, ajusta el estatus de pago
+    // automáticamente según lo que ya se cobró vs. el total de la reserva.
+    async function sincronizarEstatusPago(id) {
+      const { data: r } = await supabase.from('reservas').select('anticipo, liquidacion, total, estatus_pago').eq('id', id).single();
+      if (!r) return;
+      const pagado = Number(r.anticipo || 0) + Number(r.liquidacion || 0);
+      const nuevoEstatus = calcularEstatus(pagado, Number(r.total || 0));
+      if (nuevoEstatus !== r.estatus_pago) {
+        await supabase.from('reservas').update({ estatus_pago: nuevoEstatus }).eq('id', id);
+      }
+    }
+
     async function cargarReservas() {
       const cliente = document.getElementById('f-cliente').value.trim();
       const estatus = document.getElementById('f-estatus').value;
@@ -225,6 +243,7 @@
           const valor = input.value === '' ? null : Number(input.value);
           const { error } = await supabase.from('reservas').update({ [campo]: valor }).eq('id', id);
           if (error) { alert(error.message); return; }
+          await sincronizarEstatusPago(id);
           cargarReservas();
         });
       });
@@ -310,6 +329,21 @@
 
     document.getElementById('btn-usar-sugerido').addEventListener('click', () => {
       form.total.value = document.getElementById('btn-usar-sugerido').dataset.valor || 0;
+      sugerirEstatusPago();
+    });
+
+    // Sugiere el estatus de pago según lo que se va escribiendo en anticipo/liquidación/total.
+    // El selector sigue siendo editable a mano por si se necesita un caso especial.
+    function sugerirEstatusPago() {
+      const anticipo = Number(form.anticipo.value) || 0;
+      const liquidacion = Number(form.liquidacion.value) || 0;
+      const total = Number(form.total.value) || 0;
+      form.estatus_pago.value = calcularEstatus(anticipo + liquidacion, total);
+    }
+
+    [form.anticipo, form.liquidacion, form.total].forEach(el => {
+      el.addEventListener('input', sugerirEstatusPago);
+      el.addEventListener('change', sugerirEstatusPago);
     });
 
     form.addEventListener('submit', async (e) => {
