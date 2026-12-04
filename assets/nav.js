@@ -2,7 +2,7 @@ import { supabase, signOut } from './supabase-client.js';
 
 export function renderNav(active) {
   const links = [
-    { href: '/index.html', label: 'Dashboard', key: 'dashboard' },
+    { href: 'index.html', label: 'Dashboard', key: 'dashboard' },
     { href: '/reservas.html', label: 'Reservas', key: 'reservas' },
     { href: '/gastos.html', label: 'Gastos', key: 'gastos' },
   ];

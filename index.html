@@ -75,7 +75,7 @@
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
       <div class="flex items-center justify-between mb-3">
         <p class="text-sm font-medium text-slate-700">Clientes con saldo pendiente</p>
-        <a href="/reservas.html" class="text-xs text-slate-500 hover:text-slate-900">Ver todas las reservas →</a>
+        <a href="reservas.html" class="text-xs text-slate-500 hover:text-slate-900">Ver todas las reservas →</a>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
@@ -96,8 +96,8 @@
   </main>
 
   <script type="module">
-    import { supabase, requireSession, money, fmtDate, fmtMes } from '/assets/supabase-client.js';
-    import { renderNav } from '/assets/nav.js';
+    import { supabase, requireSession, money, fmtDate, fmtMes } from 'assets/supabase-client.js';
+    import { renderNav } from 'assets/nav.js';
 
     const session = await requireSession();
     if (session) {

@@ -28,7 +28,7 @@
   </div>
 
   <script type="module">
-    import { supabase } from '/assets/supabase-client.js';
+    import { supabase } from 'assets/supabase-client.js';
 
     const msg = document.getElementById('msg');
     function showMsg(text, isError) {
@@ -38,7 +38,7 @@
 
     // Already signed in? go straight to dashboard.
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) window.location.href = '/index.html';
+      if (session) window.location.href = 'index.html';
     });
 
     document.getElementById('form-signin').addEventListener('submit', async (e) => {
@@ -48,7 +48,7 @@
       showMsg('Entrando...', false);
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) { showMsg(error.message, true); return; }
-      window.location.href = '/index.html';
+      window.location.href = 'index.html';
     });
 
     document.getElementById('btn-signup').addEventListener('click', async () => {
@@ -60,7 +60,7 @@
       const { data, error } = await supabase.auth.signUp({ email, password });
       if (error) { showMsg(error.message, true); return; }
       if (data.session) {
-        window.location.href = '/index.html';
+        window.location.href = 'index.html';
       } else {
         showMsg('Cuenta creada. Revisa tu correo para confirmar, o inicia sesión si la confirmación no es requerida.', false);
       }
