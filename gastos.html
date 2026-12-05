@@ -20,7 +20,15 @@
 <body class="bg-slate-50 min-h-screen">
   <div id="nav"></div>
 
-  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-8">
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <div class="flex gap-1 border-b border-slate-200">
+      <button data-tab="gastos" class="btn-tab px-4 py-2 text-sm font-medium border-b-2">Gastos</button>
+      <button data-tab="activos" class="btn-tab px-4 py-2 text-sm font-medium border-b-2">Activos y pasivos</button>
+      <button data-tab="capital" class="btn-tab px-4 py-2 text-sm font-medium border-b-2">Capital de socios</button>
+    </div>
+
+    <div id="tab-gastos" class="space-y-8">
 
     <!-- Gastos recurrentes -->
     <section class="space-y-3">
@@ -93,6 +101,89 @@
         <button id="btn-pag-next" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">Siguiente ›</button>
       </div>
     </section>
+    </div>
+
+    <!-- Activos y pasivos -->
+    <div id="tab-activos" class="hidden space-y-4">
+      <div>
+        <h2 class="text-base font-semibold text-slate-900">Activos y pasivos</h2>
+        <p class="text-xs text-slate-500 mt-0.5">Lo que tiene el negocio (vehículos, equipo, efectivo, inversiones...) y lo que debe. El capital contable se calcula solo: Activos − Pasivos.</p>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+          <p class="text-xs text-slate-500">Total activos</p>
+          <p id="total-activos" class="text-lg font-semibold text-slate-900">$0</p>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+          <p class="text-xs text-slate-500">Total pasivos</p>
+          <p id="total-pasivos" class="text-lg font-semibold text-slate-900">$0</p>
+        </div>
+        <div class="bg-slate-900 rounded-xl shadow-sm p-4">
+          <p class="text-xs text-slate-300">Capital contable (Activos − Pasivos)</p>
+          <p id="total-capital-contable" class="text-lg font-semibold text-white">$0</p>
+        </div>
+      </div>
+      <div class="flex justify-end">
+        <button id="btn-nuevo-activo" class="bg-slate-900 text-white text-sm font-medium rounded-lg px-4 py-2 hover:bg-slate-800">+ Agregar activo o pasivo</button>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-slate-50">
+            <tr class="text-left text-slate-500 border-b border-slate-200">
+              <th class="py-2 px-3">Fecha</th>
+              <th class="py-2 px-3">Tipo</th>
+              <th class="py-2 px-3">Categoría</th>
+              <th class="py-2 px-3">Concepto</th>
+              <th class="py-2 px-3">Aportado por</th>
+              <th class="py-2 px-3 text-right">Monto</th>
+              <th class="py-2 px-3"></th>
+            </tr>
+          </thead>
+          <tbody id="tabla-activos"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Capital de socios -->
+    <div id="tab-capital" class="hidden space-y-4">
+      <div>
+        <h2 class="text-base font-semibold text-slate-900">Capital de socios</h2>
+        <p class="text-xs text-slate-500 mt-0.5">Aportaciones y retiros de dinero de cada socio. Si un socio aporta un activo en vez de efectivo (por ejemplo una camioneta), regístralo también aquí como una aportación por ese valor.</p>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+          <p class="text-xs text-slate-500">Total aportado</p>
+          <p id="total-aportado" class="text-lg font-semibold text-emerald-600">$0</p>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+          <p class="text-xs text-slate-500">Total retirado</p>
+          <p id="total-retirado" class="text-lg font-semibold text-amber-600">$0</p>
+        </div>
+        <div class="bg-slate-900 rounded-xl shadow-sm p-4">
+          <p class="text-xs text-slate-300">Capital neto aportado (socios)</p>
+          <p id="total-neto-socios" class="text-lg font-semibold text-white">$0</p>
+        </div>
+      </div>
+      <div id="resumen-socios" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto"></div>
+      <div class="flex justify-end">
+        <button id="btn-nuevo-capital" class="bg-slate-900 text-white text-sm font-medium rounded-lg px-4 py-2 hover:bg-slate-800">+ Registrar aportación o retiro</button>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-slate-50">
+            <tr class="text-left text-slate-500 border-b border-slate-200">
+              <th class="py-2 px-3">Fecha</th>
+              <th class="py-2 px-3">Socio</th>
+              <th class="py-2 px-3">Tipo</th>
+              <th class="py-2 px-3">Concepto</th>
+              <th class="py-2 px-3 text-right">Monto</th>
+              <th class="py-2 px-3"></th>
+            </tr>
+          </thead>
+          <tbody id="tabla-capital"></tbody>
+        </table>
+      </div>
+    </div>
   </main>
 
   <!-- Modal nuevo/editar gasto -->
@@ -162,6 +253,92 @@
     </div>
   </div>
 
+  <!-- Modal nuevo/editar activo o pasivo -->
+  <div id="modal-activo" class="fixed inset-0 bg-black/40 hidden items-start justify-center p-4 z-50 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-lg w-full max-w-md p-6 my-8 mx-auto">
+      <h2 id="modal-activo-titulo" class="text-base font-semibold mb-4">Nuevo activo</h2>
+      <form id="form-activo" class="grid grid-cols-2 gap-3 text-sm">
+        <input type="hidden" name="id">
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Tipo</label>
+          <select name="tipo" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+            <option value="activo">Activo (lo tiene el negocio)</option>
+            <option value="pasivo">Pasivo (una deuda del negocio)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Fecha</label>
+          <input name="fecha" type="date" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Categoría</label>
+          <input name="categoria" placeholder="Ej. Vehículo, Equipo..." class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Concepto / descripción</label>
+          <input name="concepto" class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="Ej. Camioneta para transporte">
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Monto</label>
+          <input name="monto" type="number" step="0.01" min="0" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Aportado por (opcional, si un socio lo aportó en vez de la empresa)</label>
+          <input name="socio" list="lista-socios" placeholder="Nombre del socio, o déjalo vacío si lo pagó la empresa" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div class="col-span-2 flex justify-between items-center mt-2">
+          <button type="button" id="btn-eliminar-activo" class="hidden px-3 py-2 text-sm rounded-lg border border-red-300 text-red-600 hover:bg-red-50">Eliminar</button>
+          <div class="flex gap-2 ml-auto">
+            <button type="button" id="btn-cancelar-activo" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
+            <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-slate-900 text-white hover:bg-slate-800">Guardar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal nuevo/editar movimiento de capital (aportación / retiro) -->
+  <div id="modal-capital" class="fixed inset-0 bg-black/40 hidden items-start justify-center p-4 z-50 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-lg w-full max-w-md p-6 my-8 mx-auto">
+      <h2 id="modal-capital-titulo" class="text-base font-semibold mb-4">Nuevo movimiento</h2>
+      <form id="form-capital" class="grid grid-cols-2 gap-3 text-sm">
+        <input type="hidden" name="id">
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Tipo</label>
+          <select name="tipo" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+            <option value="aportacion_capital">Aportación (el socio mete dinero)</option>
+            <option value="retiro_capital">Retiro (el socio saca dinero)</option>
+          </select>
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Socio</label>
+          <input name="socio" list="lista-socios" required class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="Nombre del socio">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Fecha</label>
+          <input name="fecha" type="date" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Monto</label>
+          <input name="monto" type="number" step="0.01" min="0" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Concepto (opcional)</label>
+          <input name="concepto" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div class="col-span-2 flex justify-between items-center mt-2">
+          <button type="button" id="btn-eliminar-capital" class="hidden px-3 py-2 text-sm rounded-lg border border-red-300 text-red-600 hover:bg-red-50">Eliminar</button>
+          <div class="flex gap-2 ml-auto">
+            <button type="button" id="btn-cancelar-capital" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
+            <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-slate-900 text-white hover:bg-slate-800">Guardar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <datalist id="lista-socios"></datalist>
+
   <script type="module">
     import { supabase, requireAccess, money, fmtDate } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
@@ -176,6 +353,27 @@
       await cargarCategorias();
       await cargarGastos();
       await cargarRecurrentes();
+      configurarTabs();
+    }
+
+    // ---- Pestañas: Gastos / Activos y pasivos / Capital de socios ----
+    function configurarTabs() {
+      const tabs = { gastos: document.getElementById('tab-gastos'), activos: document.getElementById('tab-activos'), capital: document.getElementById('tab-capital') };
+      function mostrarTab(nombre) {
+        Object.entries(tabs).forEach(([key, el]) => el.classList.toggle('hidden', key !== nombre));
+        document.querySelectorAll('.btn-tab').forEach(btn => {
+          const activo = btn.dataset.tab === nombre;
+          btn.className = 'btn-tab px-4 py-2 text-sm font-medium border-b-2 ' + (activo ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800');
+        });
+      }
+      document.querySelectorAll('.btn-tab').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          mostrarTab(btn.dataset.tab);
+          if (btn.dataset.tab === 'activos') await cargarActivos();
+          if (btn.dataset.tab === 'capital') await cargarCapital();
+        });
+      });
+      mostrarTab('gastos');
     }
 
     async function cargarCategorias() {
@@ -426,6 +624,235 @@
       paginaGastos = 0;
       cargarGastos();
     });
+
+    // ---- Lista de socios (para el datalist de autocompletado) ----
+    async function actualizarListaSocios() {
+      const { data } = await supabase.from('movimientos_capital').select('socio').not('socio', 'is', null);
+      const nombres = [...new Set((data || []).map(r => r.socio).filter(Boolean))].sort();
+      document.getElementById('lista-socios').innerHTML = nombres.map(n => `<option value="${n}">`).join('');
+    }
+
+    // ---- Activos y pasivos ----
+    const modalActivo = document.getElementById('modal-activo');
+    const formActivo = document.getElementById('form-activo');
+
+    async function cargarActivos() {
+      await actualizarListaSocios();
+      const { data, error } = await supabase.from('movimientos_capital').select('*').in('tipo', ['activo', 'pasivo']).order('fecha', { ascending: false });
+      if (error) {
+        console.error(error);
+        document.getElementById('tabla-activos').innerHTML = '<tr><td colspan="7" class="py-6 text-center text-rose-500">No se pudieron cargar los activos. Intenta recargar la página.</td></tr>';
+        return;
+      }
+      const totalActivos = (data || []).filter(r => r.tipo === 'activo').reduce((s, r) => s + Number(r.monto || 0), 0);
+      const totalPasivos = (data || []).filter(r => r.tipo === 'pasivo').reduce((s, r) => s + Number(r.monto || 0), 0);
+      document.getElementById('total-activos').textContent = money(totalActivos);
+      document.getElementById('total-pasivos').textContent = money(totalPasivos);
+      document.getElementById('total-capital-contable').textContent = money(totalActivos - totalPasivos);
+
+      document.getElementById('tabla-activos').innerHTML = (data || []).map(r => `
+        <tr class="border-b border-slate-100 hover:bg-slate-50">
+          <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha)}</td>
+          <td class="py-2 px-3">
+            <span class="text-xs px-2 py-0.5 rounded-full ${r.tipo === 'activo' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${r.tipo === 'activo' ? 'Activo' : 'Pasivo'}</span>
+          </td>
+          <td class="py-2 px-3 text-slate-500">${r.categoria || '—'}</td>
+          <td class="py-2 px-3 text-slate-500">${r.concepto || '—'}</td>
+          <td class="py-2 px-3 text-slate-500">${r.socio || '—'}</td>
+          <td class="py-2 px-3 text-right font-medium">${money(r.monto)}</td>
+          <td class="py-2 px-3 text-right">
+            <button data-id="${r.id}" class="btn-editar-activo text-xs text-slate-500 hover:text-slate-900">Editar</button>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="7" class="py-6 text-center text-slate-400">Sin activos ni pasivos registrados</td></tr>';
+
+      document.querySelectorAll('.btn-editar-activo').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const { data: r } = await supabase.from('movimientos_capital').select('*').eq('id', btn.dataset.id).single();
+          if (r) abrirModalActivo(r);
+        });
+      });
+    }
+
+    function abrirModalActivo(registro) {
+      formActivo.reset();
+      document.getElementById('modal-activo-titulo').textContent = registro ? 'Editar activo/pasivo' : 'Nuevo activo o pasivo';
+      formActivo.id.value = registro?.id || '';
+      document.getElementById('btn-eliminar-activo').classList.toggle('hidden', !registro);
+      if (registro) {
+        formActivo.tipo.value = registro.tipo;
+        formActivo.fecha.value = registro.fecha || '';
+        formActivo.categoria.value = registro.categoria || '';
+        formActivo.concepto.value = registro.concepto || '';
+        formActivo.monto.value = registro.monto ?? '';
+        formActivo.socio.value = registro.socio || '';
+      } else {
+        formActivo.fecha.value = hoyLocal();
+      }
+      modalActivo.classList.remove('hidden'); modalActivo.classList.add('flex');
+    }
+    function cerrarModalActivo() { modalActivo.classList.add('hidden'); modalActivo.classList.remove('flex'); }
+
+    document.getElementById('btn-nuevo-activo').addEventListener('click', () => abrirModalActivo(null));
+    document.getElementById('btn-cancelar-activo').addEventListener('click', cerrarModalActivo);
+
+    document.getElementById('btn-eliminar-activo').addEventListener('click', async () => {
+      const id = formActivo.id.value;
+      if (!id || !confirm('¿Eliminar este registro?')) return;
+      const { error } = await supabase.from('movimientos_capital').delete().eq('id', id);
+      if (error) { alert(error.message); return; }
+      cerrarModalActivo();
+      cargarActivos();
+    });
+
+    formActivo.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(formActivo);
+      const payload = {
+        tipo: fd.get('tipo'),
+        fecha: fd.get('fecha'),
+        categoria: fd.get('categoria') || null,
+        concepto: fd.get('concepto') || null,
+        monto: Number(fd.get('monto')),
+        socio: fd.get('socio') || null,
+      };
+      const id = fd.get('id');
+      const { error } = id
+        ? await supabase.from('movimientos_capital').update(payload).eq('id', id)
+        : await supabase.from('movimientos_capital').insert(payload);
+      if (error) { alert(error.message); return; }
+      cerrarModalActivo();
+      cargarActivos();
+    });
+
+    // ---- Capital de socios ----
+    const modalCapital = document.getElementById('modal-capital');
+    const formCapital = document.getElementById('form-capital');
+
+    async function cargarCapital() {
+      await actualizarListaSocios();
+      const { data, error } = await supabase.from('movimientos_capital').select('*').in('tipo', ['aportacion_capital', 'retiro_capital']).order('fecha', { ascending: false });
+      if (error) {
+        console.error(error);
+        document.getElementById('tabla-capital').innerHTML = '<tr><td colspan="6" class="py-6 text-center text-rose-500">No se pudieron cargar los movimientos de capital. Intenta recargar la página.</td></tr>';
+        return;
+      }
+      const aportaciones = (data || []).filter(r => r.tipo === 'aportacion_capital');
+      const retiros = (data || []).filter(r => r.tipo === 'retiro_capital');
+      const totalAportado = aportaciones.reduce((s, r) => s + Number(r.monto || 0), 0);
+      const totalRetirado = retiros.reduce((s, r) => s + Number(r.monto || 0), 0);
+      document.getElementById('total-aportado').textContent = money(totalAportado);
+      document.getElementById('total-retirado').textContent = money(totalRetirado);
+      document.getElementById('total-neto-socios').textContent = money(totalAportado - totalRetirado);
+
+      const socios = new Map();
+      (data || []).forEach(r => {
+        const nombre = r.socio || 'Sin nombre';
+        if (!socios.has(nombre)) socios.set(nombre, { aportado: 0, retirado: 0 });
+        const s = socios.get(nombre);
+        if (r.tipo === 'aportacion_capital') s.aportado += Number(r.monto || 0);
+        else s.retirado += Number(r.monto || 0);
+      });
+      const filasResumen = [...socios.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+      document.getElementById('resumen-socios').innerHTML = `
+        <table class="w-full text-sm">
+          <thead class="bg-slate-50">
+            <tr class="text-left text-slate-500 border-b border-slate-200">
+              <th class="py-2 px-3">Socio</th>
+              <th class="py-2 px-3 text-right">Aportado</th>
+              <th class="py-2 px-3 text-right">Retirado</th>
+              <th class="py-2 px-3 text-right">Neto</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filasResumen.map(([nombre, s]) => `
+              <tr class="border-b border-slate-100">
+                <td class="py-2 px-3 font-medium text-slate-800">${nombre}</td>
+                <td class="py-2 px-3 text-right text-emerald-600">${money(s.aportado)}</td>
+                <td class="py-2 px-3 text-right text-amber-600">${money(s.retirado)}</td>
+                <td class="py-2 px-3 text-right font-medium">${money(s.aportado - s.retirado)}</td>
+              </tr>
+            `).join('') || '<tr><td colspan="4" class="py-6 text-center text-slate-400">Sin socios registrados</td></tr>'}
+          </tbody>
+        </table>
+      `;
+
+      document.getElementById('tabla-capital').innerHTML = (data || []).map(r => `
+        <tr class="border-b border-slate-100 hover:bg-slate-50">
+          <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha)}</td>
+          <td class="py-2 px-3 font-medium text-slate-800">${r.socio || '—'}</td>
+          <td class="py-2 px-3">
+            <span class="text-xs px-2 py-0.5 rounded-full ${r.tipo === 'aportacion_capital' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${r.tipo === 'aportacion_capital' ? 'Aportación' : 'Retiro'}</span>
+          </td>
+          <td class="py-2 px-3 text-slate-500">${r.concepto || '—'}</td>
+          <td class="py-2 px-3 text-right font-medium">${money(r.monto)}</td>
+          <td class="py-2 px-3 text-right">
+            <button data-id="${r.id}" class="btn-editar-capital text-xs text-slate-500 hover:text-slate-900">Editar</button>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="py-6 text-center text-slate-400">Sin movimientos de capital registrados</td></tr>';
+
+      document.querySelectorAll('.btn-editar-capital').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const { data: r } = await supabase.from('movimientos_capital').select('*').eq('id', btn.dataset.id).single();
+          if (r) abrirModalCapital(r);
+        });
+      });
+    }
+
+    function abrirModalCapital(registro) {
+      formCapital.reset();
+      document.getElementById('modal-capital-titulo').textContent = registro ? 'Editar movimiento' : 'Nueva aportación o retiro';
+      formCapital.id.value = registro?.id || '';
+      document.getElementById('btn-eliminar-capital').classList.toggle('hidden', !registro);
+      if (registro) {
+        formCapital.tipo.value = registro.tipo;
+        formCapital.socio.value = registro.socio || '';
+        formCapital.fecha.value = registro.fecha || '';
+        formCapital.monto.value = registro.monto ?? '';
+        formCapital.concepto.value = registro.concepto || '';
+      } else {
+        formCapital.fecha.value = hoyLocal();
+      }
+      modalCapital.classList.remove('hidden'); modalCapital.classList.add('flex');
+    }
+    function cerrarModalCapital() { modalCapital.classList.add('hidden'); modalCapital.classList.remove('flex'); }
+
+    document.getElementById('btn-nuevo-capital').addEventListener('click', () => abrirModalCapital(null));
+    document.getElementById('btn-cancelar-capital').addEventListener('click', cerrarModalCapital);
+
+    document.getElementById('btn-eliminar-capital').addEventListener('click', async () => {
+      const id = formCapital.id.value;
+      if (!id || !confirm('¿Eliminar este movimiento?')) return;
+      const { error } = await supabase.from('movimientos_capital').delete().eq('id', id);
+      if (error) { alert(error.message); return; }
+      cerrarModalCapital();
+      cargarCapital();
+    });
+
+    formCapital.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(formCapital);
+      const payload = {
+        tipo: fd.get('tipo'),
+        socio: fd.get('socio'),
+        fecha: fd.get('fecha'),
+        monto: Number(fd.get('monto')),
+        concepto: fd.get('concepto') || null,
+      };
+      const id = fd.get('id');
+      const { error } = id
+        ? await supabase.from('movimientos_capital').update(payload).eq('id', id)
+        : await supabase.from('movimientos_capital').insert(payload);
+      if (error) { alert(error.message); return; }
+      cerrarModalCapital();
+      cargarCapital();
+    });
+
+    function hoyLocal() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
   </script>
 </body>
 </html>
