@@ -26,6 +26,12 @@
       <button id="btn-nueva" class="bg-slate-900 text-white text-sm font-medium rounded-lg px-4 py-2 hover:bg-slate-800">+ Nueva reserva</button>
     </div>
 
+    <div class="flex flex-wrap gap-2">
+      <button data-vista="todas" class="chip-vista text-xs font-medium px-3 py-1.5 rounded-full border transition-colors">Todas</button>
+      <button data-vista="activas" class="chip-vista text-xs font-medium px-3 py-1.5 rounded-full border transition-colors">🏠 Activas ahora</button>
+      <button data-vista="proximas" class="chip-vista text-xs font-medium px-3 py-1.5 rounded-full border transition-colors">🔜 Próximas a llegar</button>
+    </div>
+
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap gap-3 items-end">
       <div>
         <label class="block text-xs text-slate-500 mb-1">Buscar cliente o mascota</label>
@@ -38,6 +44,23 @@
           <option value="pagado">Pagado</option>
           <option value="parcial">Parcial</option>
           <option value="pendiente">Pendiente</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Entrada desde</label>
+        <input id="f-desde" type="date" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Entrada hasta</label>
+        <input id="f-hasta" type="date" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Ordenar por</label>
+        <select id="f-orden" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
+          <option value="entrada_desc">Entrada: recientes primero</option>
+          <option value="entrada_asc">Entrada: próximas primero</option>
+          <option value="salida_asc">Salida: próximas primero</option>
+          <option value="creado_desc">Agregadas hace poco</option>
         </select>
       </div>
       <button id="btn-filtrar" class="text-sm text-slate-600 border border-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-50">Filtrar</button>
@@ -193,6 +216,12 @@
     let tarifas = { precio_noche_base: 500, precio_noche_adicional: 250, costo_transporte_tramo: 500 };
     const PAGE_SIZE = 50;
     let paginaReservas = 0;
+    let vistaActiva = 'todas';
+
+    function hoyLocal() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
 
     if (acceso) {
       await renderNav('reservas');
@@ -250,9 +279,26 @@
     async function cargarReservas() {
       const cliente = document.getElementById('f-cliente').value.trim().replace(/,/g, ' ');
       const estatus = document.getElementById('f-estatus').value;
-      let q = supabase.from('reservas').select('*', { count: 'exact' }).order('fecha_entrada', { ascending: false, nullsFirst: false });
+      const desdeFecha = document.getElementById('f-desde').value;
+      const hastaFecha = document.getElementById('f-hasta').value;
+      const orden = document.getElementById('f-orden').value;
+      const hoy = hoyLocal();
+
+      let q = supabase.from('reservas').select('*', { count: 'exact' });
       if (cliente) q = q.or(`cliente_nombre.ilike.%${cliente}%,mascota_nombre.ilike.%${cliente}%`);
       if (estatus) q = q.eq('estatus_pago', estatus);
+      if (desdeFecha) q = q.gte('fecha_entrada', desdeFecha);
+      if (hastaFecha) q = q.lte('fecha_entrada', hastaFecha);
+      if (vistaActiva === 'activas') {
+        q = q.lte('fecha_entrada', hoy).gte('fecha_salida', hoy);
+      } else if (vistaActiva === 'proximas') {
+        q = q.gt('fecha_entrada', hoy);
+      }
+      if (orden === 'entrada_asc') q = q.order('fecha_entrada', { ascending: true, nullsFirst: false });
+      else if (orden === 'salida_asc') q = q.order('fecha_salida', { ascending: true, nullsFirst: false });
+      else if (orden === 'creado_desc') q = q.order('created_at', { ascending: false });
+      else q = q.order('fecha_entrada', { ascending: false, nullsFirst: false });
+
       const desdeIdx = paginaReservas * PAGE_SIZE;
       q = q.range(desdeIdx, desdeIdx + PAGE_SIZE - 1);
       const { data, error, count } = await q;
@@ -268,9 +314,13 @@
       document.getElementById('btn-pag-next').disabled = paginaReservas >= totalPaginas - 1;
       document.getElementById('tabla-reservas').innerHTML = data.map(r => {
         const saldo = Number(r.total || 0) - (Number(r.anticipo || 0) + Number(r.liquidacion || 0));
+        const activa = r.fecha_entrada && r.fecha_salida && r.fecha_entrada <= hoy && r.fecha_salida >= hoy;
         return `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
-          <td class="py-2 px-3">${escapeHtml(r.cliente_nombre)}</td>
+          <td class="py-2 px-3">
+            ${escapeHtml(r.cliente_nombre)}
+            ${activa ? '<span class="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">🏠 en curso</span>' : ''}
+          </td>
           <td class="py-2 px-3 text-slate-500">${escapeHtml(r.mascota_nombre) || '—'}</td>
           <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha_entrada)}</td>
           <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha_salida)}</td>
@@ -328,8 +378,31 @@
     document.getElementById('btn-filtrar').addEventListener('click', () => { paginaReservas = 0; cargarReservas(); });
     document.getElementById('f-cliente').addEventListener('keydown', e => { if (e.key === 'Enter') { paginaReservas = 0; cargarReservas(); } });
     document.getElementById('f-estatus').addEventListener('change', () => { paginaReservas = 0; cargarReservas(); });
+    document.getElementById('f-desde').addEventListener('change', () => { paginaReservas = 0; cargarReservas(); });
+    document.getElementById('f-hasta').addEventListener('change', () => { paginaReservas = 0; cargarReservas(); });
+    document.getElementById('f-orden').addEventListener('change', () => { paginaReservas = 0; cargarReservas(); });
     document.getElementById('btn-pag-prev').addEventListener('click', () => { if (paginaReservas > 0) { paginaReservas--; cargarReservas(); } });
     document.getElementById('btn-pag-next').addEventListener('click', () => { paginaReservas++; cargarReservas(); });
+
+    // Chips de vista rápida: filtran por fecha relativa a hoy y sugieren un
+    // orden que tenga sentido para esa vista (sin impedir cambiarlo después).
+    function estiloChipVista(btn) {
+      const activo = btn.dataset.vista === vistaActiva;
+      btn.className = 'chip-vista text-xs font-medium px-3 py-1.5 rounded-full border transition-colors ' +
+        (activo ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300');
+    }
+    document.querySelectorAll('.chip-vista').forEach(btn => {
+      estiloChipVista(btn);
+      btn.addEventListener('click', () => {
+        vistaActiva = btn.dataset.vista;
+        document.querySelectorAll('.chip-vista').forEach(estiloChipVista);
+        const selOrden = document.getElementById('f-orden');
+        if (vistaActiva === 'proximas') selOrden.value = 'entrada_asc';
+        else if (vistaActiva === 'activas') selOrden.value = 'salida_asc';
+        paginaReservas = 0;
+        cargarReservas();
+      });
+    });
 
     const modal = document.getElementById('modal');
     const form = document.getElementById('form-reserva');

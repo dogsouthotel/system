@@ -32,6 +32,7 @@
         <select id="modo" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
           <option value="dia">Día</option>
           <option value="semana">Semana</option>
+          <option value="mes">Mes</option>
         </select>
       </div>
       <div>
@@ -81,10 +82,14 @@
 
     function mover(direccion) {
       const modo = document.getElementById('modo').value;
-      const dias = modo === 'dia' ? 1 : 7;
       const input = document.getElementById('f-fecha');
       const d = new Date(input.value + 'T00:00:00');
-      d.setDate(d.getDate() + dias * direccion);
+      if (modo === 'mes') {
+        d.setMonth(d.getMonth() + direccion);
+      } else {
+        const dias = modo === 'dia' ? 1 : 7;
+        d.setDate(d.getDate() + dias * direccion);
+      }
       input.value = d.toISOString().slice(0, 10);
       cargar();
     }
@@ -100,6 +105,13 @@
       return [monday.toISOString().slice(0, 10), sunday.toISOString().slice(0, 10)];
     }
 
+    function getMonthRange(dateStr) {
+      const d = new Date(dateStr + 'T00:00:00');
+      const primero = new Date(d.getFullYear(), d.getMonth(), 1);
+      const ultimo = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+      return [primero.toISOString().slice(0, 10), ultimo.toISOString().slice(0, 10)];
+    }
+
     function fmtDiaLargo(iso) {
       const d = new Date(iso + 'T00:00:00');
       const texto = d.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -109,6 +121,11 @@
       const d = new Date(iso + 'T00:00:00');
       return d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
     }
+    function fmtMesLargo(iso) {
+      const d = new Date(iso + 'T00:00:00');
+      const texto = d.toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
+      return texto.charAt(0).toUpperCase() + texto.slice(1);
+    }
 
     async function cargar() {
       const modo = document.getElementById('modo').value;
@@ -117,12 +134,15 @@
       if (modo === 'dia') {
         desde = fecha; hasta = fecha;
         document.getElementById('rango-label').textContent = fmtDiaLargo(fecha);
-      } else {
+      } else if (modo === 'semana') {
         [desde, hasta] = getWeekRange(fecha);
         document.getElementById('rango-label').textContent = `Semana del ${fmtCorto(desde)} al ${fmtCorto(hasta)}`;
+      } else {
+        [desde, hasta] = getMonthRange(fecha);
+        document.getElementById('rango-label').textContent = fmtMesLargo(fecha);
       }
 
-      const camposReserva = 'id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, transporte_entrada, transporte_salida, direccion, telefono_cliente, notas';
+      const camposReserva = 'id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, transporte_entrada, transporte_salida, direccion, telefono_cliente, notas, total, anticipo, liquidacion, estatus_pago';
       const [{ data: entradas, error: err1 }, { data: salidas, error: err2 }] = await Promise.all([
         supabase.from('vista_transporte_calendario').select(camposReserva).gte('fecha_entrada', desde).lte('fecha_entrada', hasta).order('fecha_entrada'),
         supabase.from('vista_transporte_calendario').select(camposReserva).gte('fecha_salida', desde).lte('fecha_salida', hasta).order('fecha_salida'),
@@ -137,15 +157,42 @@
       renderDias(desde, hasta, entradas || [], salidas || []);
     }
 
+    function estatusBadge(estatus) {
+      const map = {
+        pagado: { clase: 'bg-emerald-100 text-emerald-700', texto: 'Pagado' },
+        parcial: { clase: 'bg-amber-100 text-amber-700', texto: 'Parcial' },
+        pendiente: { clase: 'bg-slate-100 text-slate-600', texto: 'Pendiente' },
+      };
+      return map[estatus] || map.pendiente;
+    }
+
+    function fmtCortoConAnio(iso) {
+      if (!iso) return null;
+      const d = new Date(iso + 'T00:00:00');
+      return d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
     function filaReserva(r, tipo) {
       const necesitaTransporte = tipo === 'entrada' ? r.transporte_entrada : r.transporte_salida;
+      const saldo = Number(r.total || 0) - (Number(r.anticipo || 0) + Number(r.liquidacion || 0));
+      const badge = estatusBadge(r.estatus_pago);
+      // La fecha complementaria le da contexto a quien hace el transporte: si llega hoy, cuándo
+      // se va; si se va hoy, cuándo había llegado (útil para saber cuánto tiempo estuvo).
+      const fechaComplementaria = tipo === 'entrada'
+        ? (r.fecha_salida ? `Sale: ${fmtCortoConAnio(r.fecha_salida)}` : null)
+        : (r.fecha_entrada ? `Llegó: ${fmtCortoConAnio(r.fecha_entrada)}` : null);
       return `
         <div class="flex items-start justify-between gap-3 text-sm border-b border-slate-50 py-2 last:border-0">
           <div>
             <p class="font-medium text-slate-800">${escapeHtml(r.cliente_nombre)}<span class="text-slate-400 font-normal"> — ${escapeHtml(r.mascota_nombre) || 'sin nombre'}</span></p>
+            ${fechaComplementaria ? `<p class="text-xs text-slate-400 mt-0.5">${fechaComplementaria}</p>` : ''}
             ${r.direccion ? `<p class="text-xs text-slate-500 mt-0.5">📍 ${escapeHtml(r.direccion)}</p>` : ''}
             ${r.telefono_cliente ? `<p class="text-xs text-slate-500">📞 ${escapeHtml(r.telefono_cliente)}</p>` : ''}
             ${r.notas ? `<p class="text-xs text-slate-400 italic mt-0.5">${escapeHtml(r.notas)}</p>` : ''}
+            <div class="flex items-center gap-1.5 mt-1">
+              <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${badge.clase}">${badge.texto}</span>
+              ${saldo > 0 ? `<span class="text-[10px] text-amber-600">Le falta pagar $${saldo.toLocaleString('es-MX', { maximumFractionDigits: 0 })}</span>` : ''}
+            </div>
           </div>
           <span class="shrink-0 text-xs px-2 py-1 rounded-full ${necesitaTransporte ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-500'}">
             ${necesitaTransporte ? (tipo === 'entrada' ? 'Ir por él' : 'Llevarlo') : 'Cliente lo trae/recoge'}
