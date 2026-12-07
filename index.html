@@ -137,7 +137,7 @@
     let filasFinanzas = [];
     let modoTrimestre = 'normal';
 
-    const acceso = await requireAccess(['admin']);
+    const acceso = await requireAccess('dashboard');
     if (acceso) {
       await renderNav('dashboard');
       await loadDashboard();

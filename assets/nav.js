@@ -5,9 +5,10 @@ export async function renderNav(active) {
   if (!el) return;
 
   const perfil = await getPerfil();
-  const rol = perfil?.rol || 'sin_asignar';
+  const esAdmin = perfil?.rol === 'admin';
+  const permitidas = perfil?.paginas_permitidas || [];
 
-  const linksAdmin = [
+  const TODOS_LINKS = [
     { href: 'index.html', label: 'Dashboard', key: 'dashboard' },
     { href: 'reservas.html', label: 'Reservas', key: 'reservas' },
     { href: 'gastos.html', label: 'Gastos', key: 'gastos' },
@@ -15,10 +16,7 @@ export async function renderNav(active) {
     { href: 'tarifas.html', label: 'Tarifas', key: 'tarifas' },
     { href: 'usuarios.html', label: 'Usuarios', key: 'usuarios' },
   ];
-  const linksTransporte = [
-    { href: 'transporte.html', label: 'Transporte', key: 'transporte' },
-  ];
-  const links = rol === 'admin' ? linksAdmin : (rol === 'transporte' ? linksTransporte : []);
+  const links = esAdmin ? TODOS_LINKS : TODOS_LINKS.filter(l => l.key !== 'usuarios' && permitidas.includes(l.key));
 
   el.innerHTML = `
     <nav class="bg-[#3B5998] text-white">

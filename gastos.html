@@ -347,7 +347,7 @@
     let paginaGastos = 0;
     let categoriasData = [];
 
-    const acceso = await requireAccess(['admin']);
+    const acceso = await requireAccess('gastos');
     if (acceso) {
       await renderNav('gastos');
       await cargarCategorias();

@@ -183,7 +183,7 @@
     import { supabase, requireAccess, money, fmtDate } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
-    const acceso = await requireAccess(['admin']);
+    const acceso = await requireAccess('reservas');
     let tarifas = { precio_noche_base: 500, precio_noche_adicional: 250, costo_transporte_tramo: 500 };
 
     if (acceso) {

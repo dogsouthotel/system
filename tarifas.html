@@ -35,7 +35,7 @@
     import { supabase, requireAccess, money } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
-    const acceso = await requireAccess(['admin']);
+    const acceso = await requireAccess('tarifas');
     if (acceso) {
       await renderNav('tarifas');
       await cargarTarifas();

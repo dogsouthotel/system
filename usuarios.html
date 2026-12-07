@@ -15,40 +15,43 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
-<style> body { font-family: 'Inter', sans-serif; } .font-display { font-family: 'Nunito', sans-serif; } </style>
+<style>
+  body { font-family: 'Inter', sans-serif; }
+  .font-display { font-family: 'Nunito', sans-serif; }
+  .toggle-admin { transition: background-color .15s ease; }
+  .toggle-admin-dot { transition: transform .15s ease; }
+  .pill { transition: all .12s ease; }
+</style>
 </head>
 <body class="bg-slate-50 min-h-screen">
   <div id="nav"></div>
 
-  <main class="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+  <main class="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-5">
     <div>
       <h1 class="text-lg font-semibold text-slate-900">Usuarios y permisos</h1>
       <p class="text-sm text-slate-500 mt-1">
-        Aquí controlas qué puede ver cada persona que se registra en la página.
-        <strong>Admin</strong> ve todo. <strong>Transporte</strong> solo ve el calendario de llegadas/salidas, sin montos ni finanzas.
-        <strong>Sin asignar</strong> es alguien que ya creó su cuenta pero todavía no le das acceso a nada.
+        Aquí decides qué puede ver y usar cada persona que se registra en la página.
+        Prende <strong>Administrador</strong> para que alguien vea y controle todo, igual que tú.
+        Si no, marca a mano cuáles de las pestañas de abajo puede entrar a usar.
       </p>
     </div>
 
-    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
-      <table class="w-full text-sm">
-        <thead class="bg-slate-50">
-          <tr class="text-left text-slate-500 border-b border-slate-200">
-            <th class="py-2 px-3">Correo</th>
-            <th class="py-2 px-3">Registrado</th>
-            <th class="py-2 px-3">Rol</th>
-          </tr>
-        </thead>
-        <tbody id="tabla-usuarios"></tbody>
-      </table>
-    </div>
+    <div id="lista-usuarios" class="space-y-3"></div>
   </main>
 
   <script type="module">
-    import { supabase, requireAccess, fmtDate } from './assets/supabase-client.js';
+    import { supabase, requireAdmin, fmtDate } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
-    const acceso = await requireAccess(['admin']);
+    const PAGINAS = [
+      { key: 'dashboard', label: 'Dashboard', emoji: '📊', color: 'bg-blue-50 border-blue-300 text-blue-700' },
+      { key: 'reservas', label: 'Reservas', emoji: '🐾', color: 'bg-emerald-50 border-emerald-300 text-emerald-700' },
+      { key: 'gastos', label: 'Gastos', emoji: '💰', color: 'bg-rose-50 border-rose-300 text-rose-700' },
+      { key: 'transporte', label: 'Transporte', emoji: '🚐', color: 'bg-sky-50 border-sky-300 text-sky-700' },
+      { key: 'tarifas', label: 'Tarifas', emoji: '🏷️', color: 'bg-violet-50 border-violet-300 text-violet-700' },
+    ];
+
+    const acceso = await requireAdmin();
     if (acceso) {
       await renderNav('usuarios');
       await cargarUsuarios();
@@ -58,37 +61,90 @@
       const { data: { user } } = await supabase.auth.getUser();
       const miId = user?.id;
       const { data, error } = await supabase.from('perfiles').select('*').order('created_at');
+      const cont = document.getElementById('lista-usuarios');
       if (error) {
         console.error(error);
-        document.getElementById('tabla-usuarios').innerHTML = '<tr><td colspan="3" class="py-6 text-center text-rose-500">No se pudieron cargar los usuarios. Intenta recargar la página.</td></tr>';
+        cont.innerHTML = '<p class="text-center text-rose-500 text-sm py-6">No se pudieron cargar los usuarios. Intenta recargar la página.</p>';
         return;
       }
-      document.getElementById('tabla-usuarios').innerHTML = (data || []).map(u => `
-        <tr class="border-b border-slate-100 hover:bg-slate-50">
-          <td class="py-2 px-3">${u.email || '—'}${u.id === miId ? ' <span class="text-xs text-slate-400">(tú)</span>' : ''}</td>
-          <td class="py-2 px-3 text-slate-500">${fmtDate((u.created_at || '').slice(0,10))}</td>
-          <td class="py-2 px-3">
-            <select data-id="${u.id}" data-rol-anterior="${u.rol}" class="select-rol text-xs border border-slate-300 rounded-lg px-2 py-1.5">
-              <option value="sin_asignar" ${u.rol === 'sin_asignar' ? 'selected' : ''}>Sin asignar</option>
-              <option value="admin" ${u.rol === 'admin' ? 'selected' : ''}>Admin</option>
-              <option value="transporte" ${u.rol === 'transporte' ? 'selected' : ''}>Transporte</option>
-            </select>
-          </td>
-        </tr>
-      `).join('') || '<tr><td colspan="3" class="py-6 text-center text-slate-400">Sin usuarios</td></tr>';
+      if (!data || !data.length) {
+        cont.innerHTML = '<p class="text-center text-slate-400 text-sm py-6">Sin usuarios</p>';
+        return;
+      }
 
-      document.querySelectorAll('.select-rol').forEach(sel => {
-        sel.addEventListener('change', async () => {
-          const esMiPropiaCuenta = sel.dataset.id === miId;
-          if (esMiPropiaCuenta && sel.value !== 'admin') {
+      cont.innerHTML = data.map(u => tarjetaUsuario(u, miId)).join('');
+
+      data.forEach(u => {
+        const esMiPropiaCuenta = u.id === miId;
+
+        const toggleAdmin = document.getElementById(`admin-${u.id}`);
+        toggleAdmin.addEventListener('click', async () => {
+          const esAdminAhora = u.rol === 'admin';
+          if (esAdminAhora && esMiPropiaCuenta) {
             const confirmar = confirm('Te vas a quitar tu propio acceso de administrador. Si lo haces y no hay otro admin, nadie más podrá devolvértelo desde aquí. ¿Seguro que quieres continuar?');
-            if (!confirmar) { sel.value = sel.dataset.rolAnterior; return; }
+            if (!confirmar) return;
           }
-          const { error } = await supabase.from('perfiles').update({ rol: sel.value }).eq('id', sel.dataset.id);
-          if (error) { alert(error.message); sel.value = sel.dataset.rolAnterior; return; }
-          sel.dataset.rolAnterior = sel.value;
+          const nuevoRol = esAdminAhora ? 'sin_asignar' : 'admin';
+          const { error } = await supabase.from('perfiles').update({ rol: nuevoRol }).eq('id', u.id);
+          if (error) { alert(error.message); return; }
+          u.rol = nuevoRol;
+          await cargarUsuarios();
+        });
+
+        PAGINAS.forEach(p => {
+          const pill = document.getElementById(`pagina-${p.key}-${u.id}`);
+          if (!pill) return;
+          pill.addEventListener('click', async () => {
+            const actuales = u.paginas_permitidas || [];
+            const yaLaTiene = actuales.includes(p.key);
+            const nuevas = yaLaTiene ? actuales.filter(x => x !== p.key) : [...actuales, p.key];
+            const { error } = await supabase.from('perfiles').update({ paginas_permitidas: nuevas }).eq('id', u.id);
+            if (error) { alert(error.message); return; }
+            u.paginas_permitidas = nuevas;
+            await cargarUsuarios();
+          });
         });
       });
+    }
+
+    function tarjetaUsuario(u, miId) {
+      const esAdmin = u.rol === 'admin';
+      const permitidas = u.paginas_permitidas || [];
+      return `
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <p class="text-sm font-medium text-slate-900">${u.email || '—'}${u.id === miId ? ' <span class="text-xs text-slate-400 font-normal">(tú)</span>' : ''}</p>
+              <p class="text-xs text-slate-400">Registrado el ${fmtDate((u.created_at || '').slice(0,10))}</p>
+            </div>
+            <button id="admin-${u.id}" class="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full border ${esAdmin ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'}">
+              <span class="toggle-admin w-9 h-5 rounded-full flex items-center px-0.5 ${esAdmin ? 'bg-amber-400 justify-end' : 'bg-slate-300 justify-start'}">
+                <span class="toggle-admin-dot w-4 h-4 rounded-full bg-white shadow"></span>
+              </span>
+              <span class="text-xs font-semibold ${esAdmin ? 'text-amber-700' : 'text-slate-500'}">⭐ Administrador</span>
+            </button>
+          </div>
+
+          ${esAdmin ? `
+            <p class="text-xs text-slate-400 bg-slate-50 rounded-lg px-3 py-2">Como administrador, ya ve y puede usar todas las pestañas automáticamente.</p>
+          ` : `
+            <div>
+              <p class="text-xs text-slate-500 mb-1.5">Puede entrar a:</p>
+              <div class="flex flex-wrap gap-1.5">
+                ${PAGINAS.map(p => {
+                  const activa = permitidas.includes(p.key);
+                  return `
+                    <button id="pagina-${p.key}-${u.id}" class="pill text-xs font-medium px-3 py-1.5 rounded-full border ${activa ? p.color : 'bg-white border-slate-200 text-slate-400 hover:border-slate-300'}">
+                      ${p.emoji} ${p.label}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              ${!permitidas.length ? '<p class="text-xs text-slate-400 mt-2">Sin pestañas asignadas todavía — esta persona no puede ver nada aún.</p>' : ''}
+            </div>
+          `}
+        </div>
+      `;
     }
   </script>
 </body>

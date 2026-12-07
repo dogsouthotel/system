@@ -23,24 +23,49 @@ export async function getPerfil() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
   const { data } = await supabase.from('perfiles').select('*').eq('id', user.id).maybeSingle();
-  return data || { id: user.id, email: user.email, rol: 'sin_asignar' };
+  return data || { id: user.id, email: user.email, rol: 'sin_asignar', paginas_permitidas: [] };
 }
 
-// Exige sesión + que el rol del usuario esté en rolesPermitidos.
-// Si no tiene sesión, manda a login. Si tiene sesión pero el rol no alcanza,
-// lo manda a su pantalla por defecto (o a sin-acceso.html si no tiene rol).
-export async function requireAccess(rolesPermitidos) {
+export function esAdmin(perfil) {
+  return perfil?.rol === 'admin';
+}
+
+export function tienePagina(perfil, pagina) {
+  return esAdmin(perfil) || (perfil?.paginas_permitidas || []).includes(pagina);
+}
+
+// Mapa de cada pagina a su URL, usado para mandar al usuario a algo que sí pueda ver.
+const URL_PAGINA = {
+  dashboard: 'index.html', reservas: 'reservas.html', gastos: 'gastos.html',
+  transporte: 'transporte.html', tarifas: 'tarifas.html',
+};
+
+// Exige sesión + que el perfil tenga acceso a esta pagina (admin siempre pasa).
+// Si no tiene sesión, manda a login. Si no tiene acceso a esta pagina pero sí a
+// otra, lo manda ahí; si no tiene acceso a ninguna, a sin-acceso.html.
+export async function requireAccess(pagina) {
   const session = await requireSession();
   if (!session) return null;
   const perfil = await getPerfil();
-  if (perfil && rolesPermitidos.includes(perfil.rol)) {
+  if (perfil && tienePagina(perfil, pagina)) {
     return { session, perfil };
   }
-  if (perfil && perfil.rol === 'transporte') {
-    window.location.href = 'transporte.html';
-  } else {
-    window.location.href = 'sin-acceso.html';
+  const otraPagina = (perfil?.paginas_permitidas || [])[0];
+  window.location.href = otraPagina ? (URL_PAGINA[otraPagina] || 'sin-acceso.html') : 'sin-acceso.html';
+  return null;
+}
+
+// Exige sesión + rol admin exacto. Para pantallas que solo el admin controla
+// (como Usuarios), sin importar qué paginas tenga asignadas un no-admin.
+export async function requireAdmin() {
+  const session = await requireSession();
+  if (!session) return null;
+  const perfil = await getPerfil();
+  if (perfil && esAdmin(perfil)) {
+    return { session, perfil };
   }
+  const otraPagina = (perfil?.paginas_permitidas || [])[0];
+  window.location.href = otraPagina ? (URL_PAGINA[otraPagina] || 'sin-acceso.html') : 'sin-acceso.html';
   return null;
 }
 
