@@ -276,6 +276,40 @@
       }
     }
 
+    // Botones de "Editar"/"Eliminar" de cada fila. Eliminar es en dos pasos: el primer clic solo
+    // muestra una confirmación en la misma celda; hay que dar clic otra vez en "Sí, borrar" para
+    // que se borre de verdad. Así nadie borra una reserva por accidente con un solo clic.
+    function botonesAccionesFila(id) {
+      return `
+        <button data-id="${id}" class="btn-editar text-xs text-slate-500 hover:text-slate-900">Editar</button>
+        <button data-id="${id}" class="btn-eliminar text-xs text-rose-500 hover:text-rose-700 ml-3">Eliminar</button>
+      `;
+    }
+
+    function activarBotonesAccionesFila(celda) {
+      const id = celda.dataset.celdaAcciones;
+      celda.querySelector('.btn-editar').addEventListener('click', async () => {
+        const { data: r } = await supabase.from('reservas').select('*').eq('id', id).single();
+        if (r) abrirModal(r);
+      });
+      celda.querySelector('.btn-eliminar').addEventListener('click', () => {
+        celda.innerHTML = `
+          <span class="text-xs text-rose-600">¿Seguro?</span>
+          <button class="btn-confirmar-eliminar text-xs font-semibold text-rose-600 hover:text-rose-800 ml-2">Sí, borrar</button>
+          <button class="btn-cancelar-eliminar text-xs text-slate-400 hover:text-slate-600 ml-2">Cancelar</button>
+        `;
+        celda.querySelector('.btn-confirmar-eliminar').addEventListener('click', async () => {
+          const { error } = await supabase.from('reservas').delete().eq('id', id);
+          if (error) { alert(error.message); return; }
+          cargarReservas();
+        });
+        celda.querySelector('.btn-cancelar-eliminar').addEventListener('click', () => {
+          celda.innerHTML = botonesAccionesFila(id);
+          activarBotonesAccionesFila(celda);
+        });
+      });
+    }
+
     async function cargarReservas() {
       const cliente = document.getElementById('f-cliente').value.trim().replace(/,/g, ' ');
       const estatus = document.getElementById('f-estatus').value;
@@ -339,12 +373,14 @@
               <option value="pagado" ${r.estatus_pago === 'pagado' ? 'selected' : ''}>Pagado</option>
             </select>
           </td>
-          <td class="py-2 px-3 text-right">
-            <button data-id="${r.id}" class="btn-editar text-xs text-slate-500 hover:text-slate-900">Editar</button>
+          <td class="py-2 px-3 text-right whitespace-nowrap" data-celda-acciones="${r.id}">
+            ${botonesAccionesFila(r.id)}
           </td>
         </tr>
       `;
       }).join('') || '<tr><td colspan="10" class="py-6 text-center text-slate-400">Sin resultados</td></tr>';
+
+      document.querySelectorAll('[data-celda-acciones]').forEach(celda => activarBotonesAccionesFila(celda));
 
       document.querySelectorAll('.campo-editable').forEach(input => {
         input.addEventListener('change', async () => {
@@ -367,12 +403,6 @@
         });
       });
 
-      document.querySelectorAll('.btn-editar').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const { data: r } = await supabase.from('reservas').select('*').eq('id', btn.dataset.id).single();
-          if (r) abrirModal(r);
-        });
-      });
     }
 
     document.getElementById('btn-filtrar').addEventListener('click', () => { paginaReservas = 0; cargarReservas(); });
@@ -635,14 +665,45 @@
       cont.innerHTML = perros.map(p => {
         const marcado = textoActual.includes(p.nombre.toLowerCase());
         const nombreEscapado = escapeHtml(p.nombre);
-        return `<button type="button" data-nombre="${nombreEscapado}" data-activo="${marcado ? '1' : ''}">${nombreEscapado}</button>`;
+        return `
+          <span class="relative inline-flex" data-perro-wrap="${p.id}">
+            <button type="button" data-nombre="${nombreEscapado}" data-activo="${marcado ? '1' : ''}">${nombreEscapado}</button>
+            <button type="button" data-id="${p.id}" data-nombre="${nombreEscapado}" title="Eliminar a este perro"
+              class="btn-borrar-perro absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] leading-4 flex items-center justify-center hover:bg-rose-600">×</button>
+          </span>
+        `;
       }).join('');
-      cont.querySelectorAll('button[data-nombre]').forEach(btn => {
+      cont.querySelectorAll('button[data-nombre]:not(.btn-borrar-perro)').forEach(btn => {
         estiloBotonPerro(btn);
         btn.addEventListener('click', () => {
           btn.dataset.activo = btn.dataset.activo === '1' ? '' : '1';
           estiloBotonPerro(btn);
           actualizarMascotaDesdeCheckboxes();
+        });
+      });
+      cont.querySelectorAll('.btn-borrar-perro').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          // Eliminar un perro es en dos pasos: primero se muestra la confirmación en el mismo
+          // lugar del chip, y hasta el segundo clic en "Sí" se borra de verdad.
+          const wrap = btn.closest('[data-perro-wrap]');
+          wrap.innerHTML = `
+            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border-2 border-rose-200 bg-rose-50 text-xs">
+              <span class="text-rose-600">¿Borrar a ${btn.dataset.nombre}?</span>
+              <button type="button" class="btn-confirmar-borrar-perro font-semibold text-rose-600 hover:text-rose-800">Sí</button>
+              <button type="button" class="btn-cancelar-borrar-perro text-slate-400 hover:text-slate-600">No</button>
+            </span>
+          `;
+          wrap.querySelector('.btn-confirmar-borrar-perro').addEventListener('click', async () => {
+            const { error } = await supabase.from('mascotas').delete().eq('id', btn.dataset.id);
+            if (error) { alert(error.message); return; }
+            perrosClienteActual = perrosClienteActual.filter(p => p.id !== btn.dataset.id);
+            renderizarPerros(perrosClienteActual);
+            actualizarMascotaDesdeCheckboxes();
+          });
+          wrap.querySelector('.btn-cancelar-borrar-perro').addEventListener('click', () => {
+            renderizarPerros(perrosClienteActual);
+          });
         });
       });
       // El contador debe reflejar los botones marcados, no la estimación de texto libre.
@@ -673,7 +734,7 @@
       inputPerro.value = '';
       perrosClienteActual.push(nuevoPerro);
       renderizarPerros(perrosClienteActual);
-      const nuevoBtn = document.querySelector(`#perros-cliente button[data-nombre="${CSS.escape(nuevoPerro.nombre)}"]`);
+      const nuevoBtn = document.querySelector(`#perros-cliente button[data-nombre="${CSS.escape(nuevoPerro.nombre)}"]:not(.btn-borrar-perro)`);
       if (nuevoBtn) { nuevoBtn.dataset.activo = '1'; estiloBotonPerro(nuevoBtn); }
       actualizarMascotaDesdeCheckboxes();
     });
