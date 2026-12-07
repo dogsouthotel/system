@@ -159,7 +159,9 @@
           </div>
         </div>
         <div class="col-span-2">
-          <label class="block text-xs text-slate-500 mb-1">Teléfono del cliente</label>
+          <label class="block text-xs text-slate-500 mb-1">Teléfono(s) del cliente</label>
+          <div id="telefonos-cliente" class="flex flex-wrap gap-2 mb-1.5"></div>
+          <p id="telefonos-nota" class="text-xs text-slate-400 mb-2"></p>
           <div class="flex gap-2">
             <select name="telefono_codigo" class="border border-slate-300 rounded-lg px-2 py-2 text-sm w-24 shrink-0">
               <option value="+52" selected>🇲🇽 +52</option>
@@ -169,6 +171,7 @@
             </select>
             <input id="telefono-codigo-otro" type="text" placeholder="+..." class="hidden w-20 border border-slate-300 rounded-lg px-2 py-2 text-sm shrink-0">
             <input name="telefono_numero" type="tel" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="10 dígitos" class="flex-1 min-w-0 border border-slate-300 rounded-lg px-3 py-2">
+            <button type="button" id="btn-agregar-telefono" class="text-xs bg-slate-100 text-slate-700 rounded-lg px-3 py-2 hover:bg-slate-200 whitespace-nowrap shrink-0">+ Agregar</button>
           </div>
           <p id="telefono-error" class="text-xs text-rose-500 mt-1 hidden">El teléfono debe tener exactamente 10 dígitos.</p>
         </div>
@@ -479,9 +482,10 @@
     // Muestra la lista de clientes tipo "buscador de WhatsApp": con el campo vacío aparecen
     // todos los clientes, y al escribir se filtra por nombre de cliente o nombre de perro.
     async function mostrarListaClientes(texto) {
-      const [{ data: clientes }, { data: perros }] = await Promise.all([
-        supabase.from('clientes').select('id, nombre, telefono, direccion').order('nombre'),
+      const [{ data: clientes }, { data: perros }, { data: telefonos }] = await Promise.all([
+        supabase.from('clientes').select('id, nombre, direccion').order('nombre'),
         supabase.from('mascotas').select('cliente_id, nombre'),
+        supabase.from('telefonos').select('cliente_id, telefono'),
       ]);
       const textoNorm = normalizarNombre(texto);
       let resultados;
@@ -496,13 +500,16 @@
         }).filter(Boolean).slice(0, 40);
       }
       if (resultados.length === 0) { ocultarSugerencias(); return; }
-      cajaSugerencias.innerHTML = resultados.map(({ cliente: c, perro }) => `
-        <button type="button" data-id="${c.id}" data-nombre="${escapeHtml(c.nombre)}" data-telefono="${escapeHtml(c.telefono || '')}" data-direccion="${escapeHtml(c.direccion || '')}"
+      cajaSugerencias.innerHTML = resultados.map(({ cliente: c, perro }) => {
+        const telCliente = (telefonos || []).find(t => t.cliente_id === c.id);
+        return `
+        <button type="button" data-id="${c.id}" data-nombre="${escapeHtml(c.nombre)}" data-telefono="${escapeHtml(telCliente?.telefono || '')}" data-direccion="${escapeHtml(c.direccion || '')}"
           class="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 border-b border-slate-50 last:border-0 sugerencia-cliente">
           <span class="font-medium text-slate-800">${escapeHtml(c.nombre)}</span>
-          ${perro ? `<span class="text-slate-400"> — perro: ${escapeHtml(perro)}</span>` : (c.telefono ? `<span class="text-slate-400"> — ${escapeHtml(c.telefono)}</span>` : '')}
+          ${perro ? `<span class="text-slate-400"> — perro: ${escapeHtml(perro)}</span>` : (telCliente ? `<span class="text-slate-400"> — ${escapeHtml(telCliente.telefono)}</span>` : '')}
         </button>
-      `).join('');
+      `;
+      }).join('');
       cajaSugerencias.classList.remove('hidden');
       cajaSugerencias.querySelectorAll('.sugerencia-cliente').forEach(btn => {
         btn.addEventListener('click', async () => {
@@ -512,7 +519,7 @@
           aplicarDireccion(btn.dataset.direccion);
           mostrarNotaCliente('Cliente ya registrado ✓ (se usarán sus datos)');
           ocultarSugerencias();
-          await cargarPerrosDeCliente(clienteIdSeleccionado);
+          await Promise.all([cargarPerrosDeCliente(clienteIdSeleccionado), cargarTelefonosDeCliente(clienteIdSeleccionado)]);
         });
       });
     }
@@ -525,6 +532,7 @@
       clienteIdSeleccionado = null;
       mostrarNotaCliente('');
       cargarPerrosDeCliente(null);
+      cargarTelefonosDeCliente(null);
       clearTimeout(timeoutBusquedaCliente);
       timeoutBusquedaCliente = setTimeout(() => mostrarListaClientes(form.cliente_nombre.value.trim()), 200);
     });
@@ -624,7 +632,7 @@
     }
 
     // Busca un cliente que ya exista con ese nombre exacto, o lo crea si no existe.
-    async function resolverClienteId(nombre, telefono, direccion) {
+    async function resolverClienteId(nombre, direccion) {
       if (clienteIdSeleccionado) return clienteIdSeleccionado;
       const nombreLimpio = formatearNombre(nombre);
       const nombreNorm = normalizarNombre(nombreLimpio);
@@ -638,10 +646,80 @@
         const { error: errorUpdate } = await supabase.from('clientes').update({ nombre: nombreLimpio }).eq('id', clienteIdReservaOriginal);
         if (!errorUpdate) return clienteIdReservaOriginal;
       }
-      const { data: nuevo, error } = await supabase.from('clientes').insert({ nombre: nombreLimpio, telefono: telefono || null, direccion: direccion || null }).select('id').single();
+      const { data: nuevo, error } = await supabase.from('clientes').insert({ nombre: nombreLimpio, direccion: direccion || null }).select('id').single();
       if (error) { console.error(error); return null; }
       return nuevo.id;
     }
+
+    // --- Teléfonos registrados del cliente (puede tener más de uno: el suyo, el de su pareja, etc.) ---
+    let telefonosClienteActual = [];
+
+    function renderizarTelefonos(telefonos) {
+      const cont = document.getElementById('telefonos-cliente');
+      const nota = document.getElementById('telefonos-nota');
+      if (!telefonos || telefonos.length === 0) {
+        cont.innerHTML = '';
+        nota.textContent = clienteIdSeleccionado ? 'Este cliente todavía no tiene teléfonos guardados.' : '';
+        return;
+      }
+      nota.textContent = 'Toca uno para usarlo en esta reserva.';
+      cont.innerHTML = telefonos.map(t => {
+        const escapado = escapeHtml(t.telefono);
+        return `
+          <span class="relative inline-flex" data-telefono-wrap="${t.id}">
+            <button type="button" data-telefono="${escapado}"
+              class="btn-telefono-guardado px-3 py-1.5 rounded-xl border-2 border-slate-200 bg-white text-slate-600 text-xs font-semibold hover:border-slate-300">${escapado}</button>
+            <button type="button" data-id="${t.id}" data-telefono="${escapado}" title="Eliminar este teléfono"
+              class="btn-borrar-telefono absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] leading-4 flex items-center justify-center hover:bg-rose-600">×</button>
+          </span>
+        `;
+      }).join('');
+      cont.querySelectorAll('.btn-telefono-guardado').forEach(btn => {
+        btn.addEventListener('click', () => aplicarTelefono(btn.dataset.telefono));
+      });
+      cont.querySelectorAll('.btn-borrar-telefono').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const ok = await pedirConfirmacion(`¿Seguro que quieres eliminar el teléfono ${btn.dataset.telefono}? Esta acción no se puede deshacer.`);
+          if (!ok) return;
+          const { error } = await supabase.from('telefonos').delete().eq('id', btn.dataset.id);
+          if (error) { alert(error.message); return; }
+          telefonosClienteActual = telefonosClienteActual.filter(t => t.id !== btn.dataset.id);
+          renderizarTelefonos(telefonosClienteActual);
+        });
+      });
+    }
+
+    async function cargarTelefonosDeCliente(clienteId) {
+      if (!clienteId) { telefonosClienteActual = []; renderizarTelefonos([]); return; }
+      const { data } = await supabase.from('telefonos').select('id, telefono').eq('cliente_id', clienteId).order('created_at');
+      telefonosClienteActual = data || [];
+      renderizarTelefonos(telefonosClienteActual);
+    }
+
+    // Guarda un teléfono para el cliente si todavía no lo tenía (evita duplicados).
+    async function guardarTelefonoSiNuevo(clienteId, telefono) {
+      if (!telefono || !clienteId) return;
+      if (telefonosClienteActual.some(t => t.telefono === telefono)) return;
+      const { data: nuevo, error } = await supabase.from('telefonos').insert({ cliente_id: clienteId, telefono }).select('id, telefono').single();
+      if (error) { console.error(error); return; }
+      telefonosClienteActual.push(nuevo);
+      renderizarTelefonos(telefonosClienteActual);
+    }
+
+    document.getElementById('btn-agregar-telefono').addEventListener('click', async () => {
+      const telefono = telefonoCompleto();
+      if (!telefono || form.telefono_numero.value.trim().length !== 10) {
+        document.getElementById('telefono-error').classList.remove('hidden');
+        form.telefono_numero.focus();
+        return;
+      }
+      if (!form.cliente_nombre.value.trim()) { alert('Primero escribe el nombre del cliente.'); return; }
+      const clienteId = await resolverClienteId(form.cliente_nombre.value, direccionCompleta());
+      if (!clienteId) { alert('No se pudo guardar el cliente.'); return; }
+      clienteIdSeleccionado = clienteId;
+      await guardarTelefonoSiNuevo(clienteId, telefono);
+    });
 
     // --- Perros registrados del cliente, con casillas para marcar cuáles vienen en esta reserva ---
     let perrosClienteActual = [];
@@ -726,7 +804,7 @@
       const nombre = inputPerro.value.trim();
       if (!nombre) return;
       if (!form.cliente_nombre.value.trim()) { alert('Primero escribe el nombre del cliente.'); return; }
-      const clienteId = await resolverClienteId(form.cliente_nombre.value, telefonoCompleto(), direccionCompleta());
+      const clienteId = await resolverClienteId(form.cliente_nombre.value, direccionCompleta());
       if (!clienteId) { alert('No se pudo guardar el cliente.'); return; }
       clienteIdSeleccionado = clienteId;
       const { data: nuevoPerro, error: errPerro } = await supabase.from('mascotas').insert({ cliente_id: clienteId, nombre }).select('id, nombre').single();
@@ -769,7 +847,7 @@
         aplicarDireccion('');
       }
       actualizarBadgeEstatus();
-      await cargarPerrosDeCliente(clienteIdSeleccionado);
+      await Promise.all([cargarPerrosDeCliente(clienteIdSeleccionado), cargarTelefonosDeCliente(clienteIdSeleccionado)]);
       actualizarCostoSugerido();
       actualizarSaldoUI();
       document.getElementById('btn-eliminar-reserva').classList.toggle('hidden', !reserva);
@@ -873,7 +951,12 @@
       }
       const fd = new FormData(form);
       const direccion = direccionCompleta();
-      const clienteId = await resolverClienteId(fd.get('cliente_nombre'), telefonoCompleto(), direccion);
+      const telefono = telefonoCompleto();
+      const clienteId = await resolverClienteId(fd.get('cliente_nombre'), direccion);
+      // La dirección y el teléfono quedan guardados también en el cliente (no solo en esta
+      // reserva), para que la próxima vez que reserve ya estén disponibles.
+      if (clienteId && direccion) await supabase.from('clientes').update({ direccion }).eq('id', clienteId);
+      if (clienteId) await guardarTelefonoSiNuevo(clienteId, telefono);
       const payload = {
         cliente_id: clienteId,
         cliente_nombre: fd.get('cliente_nombre'),
@@ -883,7 +966,7 @@
         transporte_entrada: form.transporte_entrada.checked,
         transporte_salida: form.transporte_salida.checked,
         direccion: direccion || null,
-        telefono_cliente: telefonoCompleto() || null,
+        telefono_cliente: telefono || null,
         anticipo: fd.get('anticipo') ? Number(fd.get('anticipo')) : null,
         liquidacion: fd.get('liquidacion') ? Number(fd.get('liquidacion')) : null,
         total: Number(fd.get('total')),
