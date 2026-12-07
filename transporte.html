@@ -190,12 +190,14 @@
           <div>
             <p class="font-medium text-slate-800">${escapeHtml(r.cliente_nombre)}<span class="text-slate-400 font-normal"> — ${escapeHtml(r.mascota_nombre) || 'sin nombre'}</span></p>
             ${fechaComplementaria ? `<p class="text-xs text-slate-400 mt-0.5">${fechaComplementaria}</p>` : ''}
-            ${r.direccion
-              ? `<p class="text-xs mt-0.5">📍 <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.direccion)}" target="_blank" rel="noopener" class="text-sky-700 hover:underline">${escapeHtml(r.direccion)}</a></p>`
-              : `<p class="text-xs text-slate-300 italic mt-0.5">📍 Sin dirección registrada</p>`}
-            ${telLimpio
-              ? `<p class="text-xs">📞 <a href="tel:${escapeHtml(telLimpio)}" class="text-sky-700 hover:underline">${escapeHtml(r.telefono_cliente)}</a></p>`
-              : `<p class="text-xs text-slate-300 italic">📞 Sin teléfono registrado</p>`}
+            <div class="flex flex-wrap gap-1.5 mt-1.5">
+              ${r.direccion
+                ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.direccion)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100">📍 <span class="underline">${escapeHtml(r.direccion)}</span></a>`
+                : `<span class="text-xs text-slate-300 italic">📍 Sin dirección registrada</span>`}
+              ${telLimpio
+                ? `<a href="tel:${escapeHtml(telLimpio)}" class="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100">📞 <span class="underline">${escapeHtml(r.telefono_cliente)}</span></a>`
+                : `<span class="text-xs text-slate-300 italic">📞 Sin teléfono registrado</span>`}
+            </div>
             ${r.notas ? `<p class="text-xs text-slate-400 italic mt-0.5">${escapeHtml(r.notas)}</p>` : ''}
             <div class="flex items-center gap-1.5 mt-1">
               <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${badge.clase}">${badge.texto}</span>
