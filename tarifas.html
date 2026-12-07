@@ -32,7 +32,7 @@
   </main>
 
   <script type="module">
-    import { supabase, requireAccess, money } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, escapeHtml } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     const acceso = await requireAccess('tarifas');
@@ -52,8 +52,8 @@
       cont.innerHTML = (data || []).map(t => `
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4">
           <div>
-            <p class="text-sm font-medium text-slate-800">${t.nombre}</p>
-            <p class="text-xs text-slate-500 mt-0.5">${t.descripcion || ''}</p>
+            <p class="text-sm font-medium text-slate-800">${escapeHtml(t.nombre)}</p>
+            <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(t.descripcion)}</p>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <span class="text-slate-400 text-sm">$</span>

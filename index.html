@@ -131,7 +131,7 @@
   </main>
 
   <script type="module">
-    import { supabase, requireAccess, money, fmtDate, fmtMes } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, fmtMes, escapeHtml } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     let filasFinanzas = [];
@@ -169,8 +169,8 @@
       const tbody = document.getElementById('tabla-pendientes');
       tbody.innerHTML = pend.slice(0, 10).map(r => `
         <tr class="border-b border-slate-100">
-          <td class="py-2 pr-4">${r.cliente_nombre || '—'}</td>
-          <td class="py-2 pr-4 text-slate-500">${r.mascota_nombre || '—'}</td>
+          <td class="py-2 pr-4">${escapeHtml(r.cliente_nombre) || '—'}</td>
+          <td class="py-2 pr-4 text-slate-500">${escapeHtml(r.mascota_nombre) || '—'}</td>
           <td class="py-2 pr-4 text-slate-500">${fmtDate(r.fecha_entrada)}</td>
           <td class="py-2 pr-4 text-right">${money(r.total)}</td>
           <td class="py-2 pr-4 text-right text-slate-500">${money(r.pagado)}</td>
@@ -221,11 +221,11 @@
         const utilidadAcumulada = rows.filter(r => r.mes >= fechaBase).reduce((s,r)=> s + (Number(r.ingresos)-Number(r.gastos)), 0);
 
         document.getElementById('balance-activos').innerHTML =
-          activos.map(c => `<li class="flex justify-between"><span class="text-slate-600">${c.categoria}</span><span>${money(c.monto)}</span></li>`).join('') +
+          activos.map(c => `<li class="flex justify-between"><span class="text-slate-600">${escapeHtml(c.categoria)}</span><span>${money(c.monto)}</span></li>`).join('') +
           `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(totalActivos)}</span></li>`;
 
         document.getElementById('balance-pasivos').innerHTML =
-          pasivos.map(c => `<li class="flex justify-between"><span class="text-slate-600">${c.categoria}</span><span>${money(c.monto)}</span></li>`).join('') +
+          pasivos.map(c => `<li class="flex justify-between"><span class="text-slate-600">${escapeHtml(c.categoria)}</span><span>${money(c.monto)}</span></li>`).join('') +
           `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(totalPasivos)}</span></li>`;
 
         document.getElementById('balance-capital').innerHTML =

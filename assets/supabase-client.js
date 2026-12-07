@@ -69,6 +69,19 @@ export async function requireAdmin() {
   return null;
 }
 
+// Escapa texto antes de meterlo en innerHTML (nombres de clientes/perros/socios,
+// descripciones, notas, direcciones...), para que un dato guardado como texto
+// nunca se interprete como HTML/JS al mostrarlo en una lista o tarjeta.
+export function escapeHtml(valor) {
+  if (valor === null || valor === undefined) return '';
+  return String(valor)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function money(n) {
   const v = Number(n || 0);
   return v.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });

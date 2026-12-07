@@ -340,7 +340,7 @@
   <datalist id="lista-socios"></datalist>
 
   <script type="module">
-    import { supabase, requireAccess, money, fmtDate } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, escapeHtml } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     const PAGE_SIZE = 50;
@@ -425,10 +425,10 @@
         <tr class="border-b border-slate-100 hover:bg-slate-50">
           <td class="py-2 px-3 text-slate-500">${fmtDate(g.fecha)}</td>
           <td class="py-2 px-3">
-            <span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">${g.categorias_gasto?.nombre || 'Sin categoría'}</span>
+            <span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">${escapeHtml(g.categorias_gasto?.nombre) || 'Sin categoría'}</span>
             ${g.recurrente_id ? '<span class="text-xs text-emerald-600 ml-1" title="Generado automático">↻</span>' : ''}
           </td>
-          <td class="py-2 px-3 text-slate-500">${g.descripcion || '—'}</td>
+          <td class="py-2 px-3 text-slate-500">${escapeHtml(g.descripcion) || '—'}</td>
           <td class="py-2 px-3 text-right font-medium">${money(g.monto)}</td>
           <td class="py-2 px-3 text-right">
             <button data-id="${g.id}" class="btn-editar-gasto text-xs text-slate-500 hover:text-slate-900">Editar</button>
@@ -466,8 +466,8 @@
       }
       document.getElementById('tabla-recurrentes').innerHTML = (data || []).map(r => `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
-          <td class="py-2 px-3">${r.descripcion}</td>
-          <td class="py-2 px-3"><span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">${r.categorias_gasto?.nombre || 'Sin categoría'}</span></td>
+          <td class="py-2 px-3">${escapeHtml(r.descripcion)}</td>
+          <td class="py-2 px-3"><span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">${escapeHtml(r.categorias_gasto?.nombre) || 'Sin categoría'}</span></td>
           <td class="py-2 px-3 text-right font-medium">${money(r.monto)}</td>
           <td class="py-2 px-3">${r.activo ? '<span class="text-emerald-600 text-xs">Sí</span>' : '<span class="text-slate-400 text-xs">No</span>'}</td>
           <td class="py-2 px-3 text-right">
@@ -629,7 +629,7 @@
     async function actualizarListaSocios() {
       const { data } = await supabase.from('movimientos_capital').select('socio').not('socio', 'is', null);
       const nombres = [...new Set((data || []).map(r => r.socio).filter(Boolean))].sort();
-      document.getElementById('lista-socios').innerHTML = nombres.map(n => `<option value="${n}">`).join('');
+      document.getElementById('lista-socios').innerHTML = nombres.map(n => `<option value="${escapeHtml(n)}">`).join('');
     }
 
     // ---- Activos y pasivos ----
@@ -656,9 +656,9 @@
           <td class="py-2 px-3">
             <span class="text-xs px-2 py-0.5 rounded-full ${r.tipo === 'activo' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${r.tipo === 'activo' ? 'Activo' : 'Pasivo'}</span>
           </td>
-          <td class="py-2 px-3 text-slate-500">${r.categoria || '—'}</td>
-          <td class="py-2 px-3 text-slate-500">${r.concepto || '—'}</td>
-          <td class="py-2 px-3 text-slate-500">${r.socio || '—'}</td>
+          <td class="py-2 px-3 text-slate-500">${escapeHtml(r.categoria) || '—'}</td>
+          <td class="py-2 px-3 text-slate-500">${escapeHtml(r.concepto) || '—'}</td>
+          <td class="py-2 px-3 text-slate-500">${escapeHtml(r.socio) || '—'}</td>
           <td class="py-2 px-3 text-right font-medium">${money(r.monto)}</td>
           <td class="py-2 px-3 text-right">
             <button data-id="${r.id}" class="btn-editar-activo text-xs text-slate-500 hover:text-slate-900">Editar</button>
@@ -767,7 +767,7 @@
           <tbody>
             ${filasResumen.map(([nombre, s]) => `
               <tr class="border-b border-slate-100">
-                <td class="py-2 px-3 font-medium text-slate-800">${nombre}</td>
+                <td class="py-2 px-3 font-medium text-slate-800">${escapeHtml(nombre)}</td>
                 <td class="py-2 px-3 text-right text-emerald-600">${money(s.aportado)}</td>
                 <td class="py-2 px-3 text-right text-amber-600">${money(s.retirado)}</td>
                 <td class="py-2 px-3 text-right font-medium">${money(s.aportado - s.retirado)}</td>
@@ -780,11 +780,11 @@
       document.getElementById('tabla-capital').innerHTML = (data || []).map(r => `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
           <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha)}</td>
-          <td class="py-2 px-3 font-medium text-slate-800">${r.socio || '—'}</td>
+          <td class="py-2 px-3 font-medium text-slate-800">${escapeHtml(r.socio) || '—'}</td>
           <td class="py-2 px-3">
             <span class="text-xs px-2 py-0.5 rounded-full ${r.tipo === 'aportacion_capital' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${r.tipo === 'aportacion_capital' ? 'Aportación' : 'Retiro'}</span>
           </td>
-          <td class="py-2 px-3 text-slate-500">${r.concepto || '—'}</td>
+          <td class="py-2 px-3 text-slate-500">${escapeHtml(r.concepto) || '—'}</td>
           <td class="py-2 px-3 text-right font-medium">${money(r.monto)}</td>
           <td class="py-2 px-3 text-right">
             <button data-id="${r.id}" class="btn-editar-capital text-xs text-slate-500 hover:text-slate-900">Editar</button>
