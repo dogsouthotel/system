@@ -13,7 +13,7 @@ export async function renderNav(active) {
     { href: 'reservas.html', label: 'Reservas', key: 'reservas' },
     { href: 'gastos.html', label: 'Gastos', key: 'gastos' },
     { href: 'transporte.html', label: 'Transporte', key: 'transporte' },
-    { href: 'tarifas.html', label: 'Tarifas', key: 'tarifas' },
+    { href: 'ajustes.html', label: 'Ajustes', key: 'ajustes' },
     { href: 'usuarios.html', label: 'Usuarios', key: 'usuarios' },
   ];
   const links = esAdmin ? TODOS_LINKS : TODOS_LINKS.filter(l => l.key !== 'usuarios' && permitidas.includes(l.key));

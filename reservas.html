@@ -149,6 +149,7 @@
             </div>
           </label>
         </div>
+        <p id="transporte-aviso" class="col-span-2 text-xs text-amber-600 -mt-1 hidden"></p>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Dirección (para el transporte)</label>
           <div class="grid grid-cols-3 gap-2">
@@ -232,7 +233,8 @@
     import { renderNav } from './assets/nav.js';
 
     const acceso = await requireAccess('reservas');
-    let tarifas = { precio_noche_base: 500, precio_noche_adicional: 250, costo_transporte_tramo: 500 };
+    let tarifas = { precio_noche_base: 500, precio_noche_adicional: 250, costo_transporte_tramo: 500, capacidad_transporte_dia: 0 };
+    let diasFestivos = [];
     const PAGE_SIZE = 50;
     let paginaReservas = 0;
     let vistaActiva = 'todas';
@@ -245,6 +247,7 @@
     if (acceso) {
       await renderNav('reservas');
       await cargarTarifas();
+      await cargarDiasFestivos();
       await cargarReservas();
     }
 
@@ -252,6 +255,66 @@
       const { data } = await supabase.from('tarifas').select('clave, valor');
       (data || []).forEach(t => { tarifas[t.clave] = Number(t.valor); });
       document.querySelectorAll('.monto-transporte').forEach(el => { el.textContent = `+${money(tarifas.costo_transporte_tramo)}`; });
+    }
+
+    async function cargarDiasFestivos() {
+      const { data } = await supabase.from('dias_festivos').select('fecha, nombre');
+      diasFestivos = data || [];
+    }
+
+    // Domingo se calcula a partir de los números de la fecha (no con "new Date(texto)" a secas,
+    // que puede recorrer un día según la zona horaria del navegador).
+    function esDomingo(fechaStr) {
+      if (!fechaStr) return false;
+      const [y, m, d] = fechaStr.split('-').map(Number);
+      return new Date(y, m - 1, d).getDay() === 0;
+    }
+
+    function festivoDeFecha(fechaStr) {
+      return diasFestivos.find(f => f.fecha === fechaStr);
+    }
+
+    // Cuenta cuántos viajes de transporte (entrada o salida) ya están agendados para esa fecha,
+    // sin contar la reserva que se está editando (si ya tenía transporte marcado, no debe
+    // contarse dos veces contra sí misma).
+    async function contarTransportesEnFecha(fecha, idExcluir) {
+      let qEntrada = supabase.from('reservas').select('id', { count: 'exact', head: true }).eq('fecha_entrada', fecha).eq('transporte_entrada', true);
+      let qSalida = supabase.from('reservas').select('id', { count: 'exact', head: true }).eq('fecha_salida', fecha).eq('transporte_salida', true);
+      if (idExcluir) { qEntrada = qEntrada.neq('id', idExcluir); qSalida = qSalida.neq('id', idExcluir); }
+      const [{ count: cEntrada }, { count: cSalida }] = await Promise.all([qEntrada, qSalida]);
+      return (cEntrada || 0) + (cSalida || 0);
+    }
+
+    // Revisa que el transporte marcado no caiga en domingo, en un día festivo, ni rebase la
+    // capacidad diaria. Si algo no se puede, desmarca el checkbox y avisa por qué, para que a
+    // los empleados no se les pase un error al hacer la reserva.
+    async function validarTransporte() {
+      const aviso = document.getElementById('transporte-aviso');
+      const avisos = [];
+      const revisiones = [
+        { checkbox: form.transporte_entrada, fecha: form.fecha_entrada.value, etiqueta: 'de entrada' },
+        { checkbox: form.transporte_salida, fecha: form.fecha_salida.value, etiqueta: 'de salida' },
+      ];
+      for (const r of revisiones) {
+        if (!r.checkbox.checked || !r.fecha) continue;
+        const festivo = festivoDeFecha(r.fecha);
+        if (esDomingo(r.fecha)) {
+          r.checkbox.checked = false;
+          avisos.push(`No hay transporte ${r.etiqueta} el ${fmtDate(r.fecha)}: es domingo.`);
+        } else if (festivo) {
+          r.checkbox.checked = false;
+          avisos.push(`No hay transporte ${r.etiqueta} el ${fmtDate(r.fecha)}: es día festivo (${festivo.nombre}).`);
+        } else if (tarifas.capacidad_transporte_dia > 0) {
+          const actuales = await contarTransportesEnFecha(r.fecha, form.id.value || null);
+          if (actuales >= tarifas.capacidad_transporte_dia) {
+            r.checkbox.checked = false;
+            avisos.push(`Ya se llegó al máximo de transportes ${r.etiqueta} para el ${fmtDate(r.fecha)} (${actuales}/${tarifas.capacidad_transporte_dia}).`);
+          }
+        }
+      }
+      aviso.textContent = avisos.join(' ');
+      aviso.classList.toggle('hidden', avisos.length === 0);
+      return avisos.length === 0;
     }
 
     function contarMascotas(texto) {
@@ -821,6 +884,7 @@
       form.reset();
       ocultarSugerencias();
       mostrarNotaCliente('');
+      document.getElementById('transporte-aviso').classList.add('hidden');
       clienteIdSeleccionado = reserva?.cliente_id || null;
       clienteIdReservaOriginal = reserva?.cliente_id || null;
       document.getElementById('modal-titulo').textContent = reserva ? 'Editar reserva' : 'Nueva reserva';
@@ -848,6 +912,16 @@
       }
       actualizarBadgeEstatus();
       await Promise.all([cargarPerrosDeCliente(clienteIdSeleccionado), cargarTelefonosDeCliente(clienteIdSeleccionado)]);
+      // Si esta reserva no tenía su propio teléfono/dirección guardado (reservas viejas, antes
+      // de que esto se guardara también en el cliente), se usa el dato más reciente del cliente
+      // en vez de dejarlo vacío.
+      if (reserva && clienteIdSeleccionado) {
+        if (!reserva.telefono_cliente && telefonosClienteActual.length > 0) aplicarTelefono(telefonosClienteActual[0].telefono);
+        if (!reserva.direccion) {
+          const { data: clienteActual } = await supabase.from('clientes').select('direccion').eq('id', clienteIdSeleccionado).single();
+          if (clienteActual?.direccion) aplicarDireccion(clienteActual.direccion);
+        }
+      }
       actualizarCostoSugerido();
       actualizarSaldoUI();
       document.getElementById('btn-eliminar-reserva').classList.toggle('hidden', !reserva);
@@ -894,6 +968,7 @@
     document.querySelectorAll('.campo-calculo').forEach(el => {
       el.addEventListener('input', actualizarCostoSugerido);
       el.addEventListener('change', actualizarCostoSugerido);
+      el.addEventListener('change', validarTransporte);
     });
 
     document.getElementById('btn-usar-sugerido').addEventListener('click', () => {
@@ -949,6 +1024,7 @@
         form.telefono_numero.focus();
         return;
       }
+      if (!(await validarTransporte())) return;
       const fd = new FormData(form);
       const direccion = direccionCompleta();
       const telefono = telefonoCompleto();

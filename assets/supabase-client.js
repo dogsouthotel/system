@@ -37,7 +37,7 @@ export function tienePagina(perfil, pagina) {
 // Mapa de cada pagina a su URL, usado para mandar al usuario a algo que sí pueda ver.
 const URL_PAGINA = {
   dashboard: 'index.html', reservas: 'reservas.html', gastos: 'gastos.html',
-  transporte: 'transporte.html', tarifas: 'tarifas.html',
+  transporte: 'transporte.html', ajustes: 'ajustes.html',
 };
 
 // Exige sesión + que el perfil tenga acceso a esta pagina (admin siempre pasa).
