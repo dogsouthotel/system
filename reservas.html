@@ -115,7 +115,8 @@
             <button type="button" id="btn-agregar-perro" class="text-xs bg-slate-100 text-slate-700 rounded-lg px-3 py-2 hover:bg-slate-200 whitespace-nowrap">+ Agregar perro</button>
           </div>
           <label class="block text-xs text-slate-500 mb-1">Mascota(s) en esta reserva</label>
-          <input name="mascota_nombre" autocomplete="off" placeholder="Ej. Luna y Toby" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <input name="mascota_nombre" readonly tabindex="-1" placeholder="Marca arriba los perros que vienen en esta reserva"
+            class="w-full border border-slate-200 bg-slate-50 text-slate-600 rounded-lg px-3 py-2 cursor-default">
         </div>
         <div>
           <label class="block text-xs text-slate-500 mb-1">Fecha entrada</label>
@@ -328,8 +329,10 @@
       } else if (vistaActiva === 'proximas') {
         q = q.gt('fecha_entrada', hoy);
       }
-      if (orden === 'entrada_asc') q = q.order('fecha_entrada', { ascending: true, nullsFirst: false });
-      else if (orden === 'salida_asc') q = q.order('fecha_salida', { ascending: true, nullsFirst: false });
+      // "Próximas primero" significa de hoy en adelante, no cualquier fecha ordenada de menor
+      // a mayor (si no, salen primero las más viejas, como reservas de 2024).
+      if (orden === 'entrada_asc') q = q.gte('fecha_entrada', hoy).order('fecha_entrada', { ascending: true, nullsFirst: false });
+      else if (orden === 'salida_asc') q = q.gte('fecha_salida', hoy).order('fecha_salida', { ascending: true, nullsFirst: false });
       else if (orden === 'creado_desc') q = q.order('created_at', { ascending: false });
       else q = q.order('fecha_entrada', { ascending: false, nullsFirst: false });
 
@@ -638,14 +641,6 @@
       actualizarCostoSugerido();
     }
 
-    // Si el admin escribe a mano en "Mascota(s)" (en vez de usar los botones de perros,
-    // por ejemplo porque el cliente no tiene perros registrados todavía), el # de perros
-    // y el costo sugerido deben seguir contando lo que escribió, no quedarse en 1.
-    form.mascota_nombre.addEventListener('input', () => {
-      form.num_mascotas.value = contarMascotas(form.mascota_nombre.value);
-      actualizarCostoSugerido();
-    });
-
     function estiloBotonPerro(btn) {
       const activo = btn.dataset.activo === '1';
       btn.className = 'btn-perro px-4 py-3 rounded-xl border-2 text-sm font-semibold transition-colors ' +
@@ -806,11 +801,10 @@
     });
 
     document.getElementById('btn-usar-sugerido').addEventListener('click', () => {
+      // Solo llena el total sugerido. El anticipo lo escribe el admin a mano cuando
+      // de verdad se cobre, para no marcar una reserva como pagada sin haber cobrado nada.
       const total = Number(document.getElementById('btn-usar-sugerido').dataset.valor || 0);
       form.total.value = total;
-      // El anticipo suele ser el 50% del total (así lo dice la etiqueta del campo);
-      // si todavía no se ha escrito nada ahí, se sugiere automáticamente.
-      if (!form.anticipo.value) form.anticipo.value = Math.round(total / 2);
       sugerirEstatusPago();
     });
 
