@@ -142,7 +142,7 @@
         document.getElementById('rango-label').textContent = fmtMesLargo(fecha);
       }
 
-      const camposReserva = 'id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, transporte_entrada, transporte_salida, direccion, telefono_cliente, notas, total, anticipo, liquidacion, estatus_pago';
+      const camposReserva = 'id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, transporte_entrada, transporte_salida, direccion, telefono_cliente, total, anticipo, liquidacion, estatus_pago';
       const [{ data: entradas, error: err1 }, { data: salidas, error: err2 }] = await Promise.all([
         supabase.from('vista_transporte_calendario').select(camposReserva).gte('fecha_entrada', desde).lte('fecha_entrada', hasta).order('fecha_entrada'),
         supabase.from('vista_transporte_calendario').select(camposReserva).gte('fecha_salida', desde).lte('fecha_salida', hasta).order('fecha_salida'),
@@ -198,7 +198,6 @@
                 ? `<a href="tel:${escapeHtml(telLimpio)}" class="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100">📞 <span class="underline">${escapeHtml(r.telefono_cliente)}</span></a>`
                 : `<span class="text-xs text-slate-300 italic">📞 Sin teléfono registrado</span>`}
             </div>
-            ${r.notas ? `<p class="text-xs text-slate-400 italic mt-0.5">${escapeHtml(r.notas)}</p>` : ''}
             <div class="flex items-center gap-1.5 mt-1">
               <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${badge.clase}">${badge.texto}</span>
               ${saldo > 0 ? `<span class="text-[10px] text-amber-600">Le falta pagar $${saldo.toLocaleString('es-MX', { maximumFractionDigits: 0 })}</span>` : ''}
