@@ -39,6 +39,18 @@
     <div id="lista-usuarios" class="space-y-3"></div>
   </main>
 
+  <!-- Confirmación centrada, igual que en Reservas/Gastos/Ajustes -->
+  <div id="modal-confirmar" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-[60]">
+    <div class="bg-white rounded-2xl shadow-lg w-full max-w-sm p-6 text-center">
+      <p class="text-3xl mb-2">🔒</p>
+      <p id="confirmar-texto" class="text-sm text-slate-700 mb-5"></p>
+      <div class="flex justify-center gap-2">
+        <button type="button" id="confirmar-cancelar" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
+        <button type="button" id="confirmar-aceptar" class="px-4 py-2 text-sm rounded-lg bg-rose-600 text-white hover:bg-rose-700">Sí, continuar</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     import { supabase, requireAdmin, fmtDate, escapeHtml } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
@@ -55,6 +67,27 @@
     if (acceso) {
       await renderNav('usuarios');
       await cargarUsuarios();
+    }
+
+    // Confirmación centrada y reutilizable (misma idea que en Reservas/Gastos/Ajustes).
+    function pedirConfirmacion(texto) {
+      return new Promise((resolve) => {
+        const modalConfirmar = document.getElementById('modal-confirmar');
+        document.getElementById('confirmar-texto').textContent = texto;
+        modalConfirmar.classList.remove('hidden'); modalConfirmar.classList.add('flex');
+        const btnAceptar = document.getElementById('confirmar-aceptar');
+        const btnCancelar = document.getElementById('confirmar-cancelar');
+        function cerrar(resultado) {
+          modalConfirmar.classList.add('hidden'); modalConfirmar.classList.remove('flex');
+          btnAceptar.removeEventListener('click', onAceptar);
+          btnCancelar.removeEventListener('click', onCancelar);
+          resolve(resultado);
+        }
+        function onAceptar() { cerrar(true); }
+        function onCancelar() { cerrar(false); }
+        btnAceptar.addEventListener('click', onAceptar);
+        btnCancelar.addEventListener('click', onCancelar);
+      });
     }
 
     async function cargarUsuarios() {
@@ -81,7 +114,7 @@
         toggleAdmin.addEventListener('click', async () => {
           const esAdminAhora = u.rol === 'admin';
           if (esAdminAhora && esMiPropiaCuenta) {
-            const confirmar = confirm('Te vas a quitar tu propio acceso de administrador. Si lo haces y no hay otro admin, nadie más podrá devolvértelo desde aquí. ¿Seguro que quieres continuar?');
+            const confirmar = await pedirConfirmacion('Te vas a quitar tu propio acceso de administrador. Si lo haces y no hay otro admin, nadie más podrá devolvértelo desde aquí. ¿Seguro que quieres continuar?');
             if (!confirmar) return;
           }
           const nuevoRol = esAdminAhora ? 'sin_asignar' : 'admin';

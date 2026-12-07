@@ -103,7 +103,7 @@
           <ul id="balance-capital" class="space-y-1"></ul>
         </div>
       </div>
-      <p class="text-xs text-slate-400 mt-3">Balance base tomado de tu última conciliación manual, más la utilidad acumulada desde esa fecha según reservas y gastos registrados en esta app.</p>
+      <p class="text-xs text-slate-400 mt-3">Activos y pasivos: lo registrado en Gastos → Activos y pasivos. Capital contable: lo que aportaron los socios (menos lo que han retirado) más la utilidad acumulada de todas las reservas y gastos registrados en la app. Puede no coincidir exacto con Activos − Pasivos si parte de la utilidad se gastó en algo que no quedó registrado como activo (por ejemplo efectivo en caja).</p>
     </div>
 
     <!-- Pagos pendientes -->
@@ -207,18 +207,22 @@
       const { data: capital } = await supabase.from('movimientos_capital').select('*').order('fecha', { ascending: false });
       const cap = capital || [];
       if (cap.length) {
-        document.getElementById('balance-fecha').textContent = 'Base: ' + fmtDate(cap[0].fecha);
         const activos = cap.filter(c => c.tipo === 'activo');
         const pasivos = cap.filter(c => c.tipo === 'pasivo');
         const aportes = cap.filter(c => c.tipo === 'aportacion_capital');
+        const retiros = cap.filter(c => c.tipo === 'retiro_capital');
 
         const totalActivos = activos.reduce((s,c)=>s+Number(c.monto),0);
         const totalPasivos = pasivos.reduce((s,c)=>s+Number(c.monto),0);
         const totalAportes = aportes.reduce((s,c)=>s+Number(c.monto),0);
+        const totalRetiros = retiros.reduce((s,c)=>s+Number(c.monto),0);
+        const capitalSocialNeto = totalAportes - totalRetiros;
 
-        // utilidad acumulada desde la fecha base del snapshot
-        const fechaBase = cap[0].fecha;
-        const utilidadAcumulada = rows.filter(r => r.mes >= fechaBase).reduce((s,r)=> s + (Number(r.ingresos)-Number(r.gastos)), 0);
+        // Utilidad acumulada de TODO el historial de reservas y gastos (no solo desde el
+        // movimiento de capital más reciente: eso hacía que la cifra cambiara, y casi siempre
+        // bajara mucho, cada vez que se registraba un activo/aportación nuevo con fecha de hoy).
+        const utilidadAcumulada = rows.reduce((s,r)=> s + (Number(r.ingresos)-Number(r.gastos)), 0);
+        document.getElementById('balance-fecha').textContent = rows.length ? 'Historial desde: ' + fmtMes(rows[0].mes) : '';
 
         document.getElementById('balance-activos').innerHTML =
           activos.map(c => `<li class="flex justify-between"><span class="text-slate-600">${escapeHtml(c.categoria)}</span><span>${money(c.monto)}</span></li>`).join('') +
@@ -229,9 +233,9 @@
           `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(totalPasivos)}</span></li>`;
 
         document.getElementById('balance-capital').innerHTML =
-          `<li class="flex justify-between"><span class="text-slate-600">Capital social</span><span>${money(totalAportes)}</span></li>` +
-          `<li class="flex justify-between"><span class="text-slate-600">Utilidad acumulada desde base</span><span>${money(utilidadAcumulada)}</span></li>` +
-          `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(totalAportes + utilidadAcumulada)}</span></li>`;
+          `<li class="flex justify-between"><span class="text-slate-600">Capital social neto (aportado − retirado)</span><span>${money(capitalSocialNeto)}</span></li>` +
+          `<li class="flex justify-between"><span class="text-slate-600">Utilidad acumulada (todo el historial)</span><span>${money(utilidadAcumulada)}</span></li>` +
+          `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(capitalSocialNeto + utilidadAcumulada)}</span></li>`;
       }
     }
 
