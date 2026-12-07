@@ -233,7 +233,7 @@
     import { renderNav } from './assets/nav.js';
 
     const acceso = await requireAccess('reservas');
-    let tarifas = { precio_noche_base: 500, precio_noche_adicional: 250, costo_transporte_tramo: 500, capacidad_transporte_dia: 0 };
+    let tarifas = { precio_noche_base: 500, precio_noche_adicional: 250, costo_transporte_tramo: 500, capacidad_transporte_dia: 0, capacidad_solo_aviso: 0, bloquear_domingos: 1 };
     let diasFestivos = [];
     const PAGE_SIZE = 50;
     let paginaReservas = 0;
@@ -291,6 +291,7 @@
     async function validarTransporte() {
       const aviso = document.getElementById('transporte-aviso');
       const avisos = [];
+      let hayBloqueo = false;
       const revisiones = [
         { checkbox: form.transporte_entrada, fecha: form.fecha_entrada.value, etiqueta: 'de entrada' },
         { checkbox: form.transporte_salida, fecha: form.fecha_salida.value, etiqueta: 'de salida' },
@@ -298,23 +299,30 @@
       for (const r of revisiones) {
         if (!r.checkbox.checked || !r.fecha) continue;
         const festivo = festivoDeFecha(r.fecha);
-        if (esDomingo(r.fecha)) {
+        if (tarifas.bloquear_domingos && esDomingo(r.fecha)) {
           r.checkbox.checked = false;
+          hayBloqueo = true;
           avisos.push(`No hay transporte ${r.etiqueta} el ${fmtDate(r.fecha)}: es domingo.`);
         } else if (festivo) {
           r.checkbox.checked = false;
+          hayBloqueo = true;
           avisos.push(`No hay transporte ${r.etiqueta} el ${fmtDate(r.fecha)}: es día festivo (${festivo.nombre}).`);
         } else if (tarifas.capacidad_transporte_dia > 0) {
           const actuales = await contarTransportesEnFecha(r.fecha, form.id.value || null);
           if (actuales >= tarifas.capacidad_transporte_dia) {
-            r.checkbox.checked = false;
-            avisos.push(`Ya se llegó al máximo de transportes ${r.etiqueta} para el ${fmtDate(r.fecha)} (${actuales}/${tarifas.capacidad_transporte_dia}).`);
+            if (tarifas.capacidad_solo_aviso) {
+              avisos.push(`Aviso: ya se llegó al máximo de transportes ${r.etiqueta} para el ${fmtDate(r.fecha)} (${actuales}/${tarifas.capacidad_transporte_dia}), pero se puede seguir marcando.`);
+            } else {
+              r.checkbox.checked = false;
+              hayBloqueo = true;
+              avisos.push(`Ya se llegó al máximo de transportes ${r.etiqueta} para el ${fmtDate(r.fecha)} (${actuales}/${tarifas.capacidad_transporte_dia}).`);
+            }
           }
         }
       }
       aviso.textContent = avisos.join(' ');
       aviso.classList.toggle('hidden', avisos.length === 0);
-      return avisos.length === 0;
+      return !hayBloqueo;
     }
 
     function contarMascotas(texto) {

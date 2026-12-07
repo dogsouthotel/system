@@ -15,7 +15,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
-<style> body { font-family: 'Inter', sans-serif; } .font-display { font-family: 'Nunito', sans-serif; } </style>
+<style>
+  body { font-family: 'Inter', sans-serif; } .font-display { font-family: 'Nunito', sans-serif; }
+  .toggle-pista { transition: background-color .15s ease; }
+  .toggle-bolita { transition: transform .15s ease; }
+</style>
 </head>
 <body class="bg-slate-50 min-h-screen">
   <div id="nav"></div>
@@ -40,7 +44,7 @@
 
     <!-- Tab: Capacidad de transporte -->
     <section id="tab-capacidad" class="space-y-4 hidden">
-      <p class="text-sm text-slate-500">Cuántos viajes de transporte (de entrada o de salida, sumados) se pueden hacer como máximo el mismo día. Si ya se llegó al máximo, Reservas no deja marcar transporte ese día.</p>
+      <p class="text-sm text-slate-500">Cuántos viajes de transporte (de entrada o de salida, sumados) se pueden hacer como máximo el mismo día.</p>
       <div id="tarjeta-capacidad" class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4">
         <div>
           <p class="text-sm font-medium text-slate-800">Capacidad de transporte por día</p>
@@ -48,11 +52,29 @@
         </div>
         <input id="input-capacidad" type="number" step="1" min="0" class="w-24 border border-slate-300 rounded-lg px-3 py-2 text-sm text-right">
       </div>
+      <button type="button" id="toggle-capacidad-aviso" data-on="false" class="w-full bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4 text-left">
+        <div>
+          <p class="text-sm font-medium text-slate-800">Al llegar al máximo</p>
+          <p id="toggle-capacidad-aviso-desc" class="text-xs text-slate-500 mt-0.5">No deja marcar más transporte ese día (bloquea).</p>
+        </div>
+        <span class="toggle-pista shrink-0 w-11 h-6 rounded-full bg-slate-300 flex items-center px-0.5 justify-start">
+          <span class="toggle-bolita w-5 h-5 rounded-full bg-white shadow"></span>
+        </span>
+      </button>
     </section>
 
     <!-- Tab: Días festivos -->
     <section id="tab-festivos" class="space-y-4 hidden">
-      <p class="text-sm text-slate-500">Los domingos nunca hay transporte (no hace falta agregarlos aquí). Agrega cualquier otro día en el que tampoco haya transporte; ya vienen cargados los festivos oficiales de México.</p>
+      <p class="text-sm text-slate-500">Agrega cualquier otro día en el que tampoco haya transporte; ya vienen cargados los festivos oficiales de México hasta 2030.</p>
+      <button type="button" id="toggle-domingos" data-on="true" class="w-full bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4 text-left">
+        <div>
+          <p class="text-sm font-medium text-slate-800">Bloquear domingos</p>
+          <p class="text-xs text-slate-500 mt-0.5">No se puede marcar transporte en domingo.</p>
+        </div>
+        <span class="toggle-pista shrink-0 w-11 h-6 rounded-full bg-slate-300 flex items-center px-0.5 justify-start">
+          <span class="toggle-bolita w-5 h-5 rounded-full bg-white shadow"></span>
+        </span>
+      </button>
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap gap-2 items-end">
         <div>
           <label class="block text-xs text-slate-500 mb-1">Fecha</label>
@@ -135,6 +157,30 @@
       });
     });
 
+    // --- Switches tipo on/off que usan la tabla tarifas (valor 1/0) ---
+    function pintarToggle(btn, prendido) {
+      btn.dataset.on = prendido ? 'true' : 'false';
+      const pista = btn.querySelector('.toggle-pista');
+      pista.classList.toggle('bg-emerald-500', prendido);
+      pista.classList.toggle('bg-slate-300', !prendido);
+      pista.classList.toggle('justify-end', prendido);
+      pista.classList.toggle('justify-start', !prendido);
+    }
+
+    function activarToggle(btn, { onChange }) {
+      btn.addEventListener('click', async () => {
+        const nuevoValor = btn.dataset.on !== 'true';
+        pintarToggle(btn, nuevoValor);
+        await onChange(nuevoValor);
+        mostrarGuardado();
+      });
+    }
+
+    async function guardarTarifaPorClave(clave, valorNumerico) {
+      const { error } = await supabase.from('tarifas').update({ valor: valorNumerico, updated_at: new Date().toISOString() }).eq('clave', clave);
+      if (error) alert(error.message);
+    }
+
     // --- Tarifas (incluye la capacidad de transporte, que usa la misma tabla) ---
     async function cargarTarifas() {
       const { data, error } = await supabase.from('tarifas').select('*').order('clave');
@@ -154,7 +200,30 @@
         inputCapacidad.addEventListener('input', () => { clearTimeout(timeoutCap); timeoutCap = setTimeout(() => guardarTarifa(inputCapacidad), 600); });
       }
 
-      const precios = (data || []).filter(t => t.clave !== 'capacidad_transporte_dia');
+      const soloAviso = (data || []).find(t => t.clave === 'capacidad_solo_aviso');
+      const toggleAviso = document.getElementById('toggle-capacidad-aviso');
+      const descAviso = document.getElementById('toggle-capacidad-aviso-desc');
+      pintarToggle(toggleAviso, Number(soloAviso?.valor) === 1);
+      descAviso.textContent = Number(soloAviso?.valor) === 1
+        ? 'Solo avisa — se puede seguir marcando aunque ya esté lleno.'
+        : 'No deja marcar más transporte ese día (bloquea).';
+      activarToggle(toggleAviso, {
+        onChange: async (prendido) => {
+          await guardarTarifaPorClave('capacidad_solo_aviso', prendido ? 1 : 0);
+          descAviso.textContent = prendido
+            ? 'Solo avisa — se puede seguir marcando aunque ya esté lleno.'
+            : 'No deja marcar más transporte ese día (bloquea).';
+        }
+      });
+
+      const bloquearDomingos = (data || []).find(t => t.clave === 'bloquear_domingos');
+      const toggleDomingos = document.getElementById('toggle-domingos');
+      pintarToggle(toggleDomingos, Number(bloquearDomingos?.valor ?? 1) === 1);
+      activarToggle(toggleDomingos, {
+        onChange: async (prendido) => { await guardarTarifaPorClave('bloquear_domingos', prendido ? 1 : 0); }
+      });
+
+      const precios = (data || []).filter(t => !['capacidad_transporte_dia', 'capacidad_solo_aviso', 'bloquear_domingos'].includes(t.clave));
       cont.innerHTML = precios.map(t => `
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4">
           <div>
