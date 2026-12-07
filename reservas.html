@@ -110,6 +110,7 @@
           <label class="block text-xs text-slate-500 mb-1">Perros de este cliente</label>
           <div id="perros-cliente" class="flex flex-wrap gap-2 mb-1.5"></div>
           <p id="perros-nota" class="text-xs text-slate-400 mb-2"></p>
+          <p class="text-xs text-slate-400 mb-2 -mt-1">Toca ✎ en un perro para ver o completar su perfil (raza, edad, peso, temperamento...).</p>
           <div class="flex gap-2 mb-3">
             <input id="nuevo-perro-nombre" type="text" placeholder="Nombre de un perro nuevo..." class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm">
             <button type="button" id="btn-agregar-perro" class="text-xs bg-slate-100 text-slate-700 rounded-lg px-3 py-2 hover:bg-slate-200 whitespace-nowrap">+ Agregar perro</button>
@@ -224,6 +225,71 @@
       <div class="flex justify-center gap-2">
         <button type="button" id="confirmar-cancelar" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
         <button type="button" id="confirmar-aceptar" class="px-4 py-2 text-sm rounded-lg bg-rose-600 text-white hover:bg-rose-700">Sí, eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Perfil de un perro: raza, edad aprox, peso, temperamento, alergias, notas -->
+  <div id="modal-perfil-perro" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-[60]">
+    <div class="bg-white rounded-2xl shadow-lg w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
+      <h3 class="text-base font-semibold mb-4">Perfil de <span id="perfil-perro-nombre"></span></h3>
+      <input type="hidden" id="perfil-perro-id">
+      <div class="grid grid-cols-2 gap-3 text-sm">
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Raza</label>
+          <input id="perfil-raza" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Sexo</label>
+          <select id="perfil-sexo" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+            <option value="">No sabemos</option>
+            <option value="macho">Macho</option>
+            <option value="hembra">Hembra</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Fecha de nacimiento aprox.</label>
+          <input id="perfil-fecha-nacimiento" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Esterilizado</label>
+          <select id="perfil-esterilizado" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+            <option value="">No sabemos</option>
+            <option value="si">Sí</option>
+            <option value="no">No</option>
+          </select>
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Peso aproximado (kg)</label>
+          <input id="perfil-peso" type="number" min="0" step="0.1" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Temperamento</label>
+          <div id="perfil-temperamento" class="flex flex-wrap gap-2">
+            <label class="flex items-center gap-1 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 cursor-pointer">
+              <input type="checkbox" value="amigable_perros" class="rounded">Amigable con perros</label>
+            <label class="flex items-center gap-1 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 cursor-pointer">
+              <input type="checkbox" value="amigable_personas" class="rounded">Amigable con personas</label>
+            <label class="flex items-center gap-1 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 cursor-pointer">
+              <input type="checkbox" value="ansioso" class="rounded">Ansioso/nervioso</label>
+            <label class="flex items-center gap-1 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 cursor-pointer">
+              <input type="checkbox" value="agresivo" class="rounded">Agresivo</label>
+            <label class="flex items-center gap-1 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 cursor-pointer">
+              <input type="checkbox" value="tranquilo" class="rounded">Tranquilo</label>
+          </div>
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Alergias</label>
+          <input id="perfil-alergias" type="text" placeholder="Ninguna conocida" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Notas</label>
+          <textarea id="perfil-notas" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 mt-5">
+        <button type="button" id="perfil-cancelar" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
+        <button type="button" id="perfil-guardar" class="px-4 py-2 text-sm rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Guardar</button>
       </div>
     </div>
   </div>
@@ -830,6 +896,8 @@
         return `
           <span class="relative inline-flex" data-perro-wrap="${p.id}">
             <button type="button" data-nombre="${nombreEscapado}" data-activo="${marcado ? '1' : ''}">${nombreEscapado}</button>
+            <button type="button" data-id="${p.id}" title="Ver/editar perfil"
+              class="btn-editar-perro absolute -top-1.5 -left-1.5 w-4 h-4 rounded-full bg-slate-500 text-white text-[10px] leading-4 flex items-center justify-center hover:bg-slate-600">✎</button>
             <button type="button" data-id="${p.id}" data-nombre="${nombreEscapado}" title="Eliminar a este perro"
               class="btn-borrar-perro absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] leading-4 flex items-center justify-center hover:bg-rose-600">×</button>
           </span>
@@ -855,6 +923,13 @@
           actualizarMascotaDesdeCheckboxes();
         });
       });
+      cont.querySelectorAll('.btn-editar-perro').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const perro = perrosClienteActual.find(p => p.id === btn.dataset.id);
+          if (perro) abrirPerfilPerro(perro);
+        });
+      });
       // El contador debe reflejar los botones marcados, no la estimación de texto libre.
       const marcadosInicial = cont.querySelectorAll('button[data-activo="1"]').length;
       if (marcadosInicial > 0) {
@@ -865,10 +940,59 @@
 
     async function cargarPerrosDeCliente(clienteId) {
       if (!clienteId) { perrosClienteActual = []; renderizarPerros([]); return; }
-      const { data } = await supabase.from('mascotas').select('id, nombre').eq('cliente_id', clienteId).order('nombre');
+      const { data } = await supabase.from('mascotas')
+        .select('id, nombre, raza, sexo, esterilizado, fecha_nacimiento_aprox, peso_aprox_kg, temperamento, alergias, notas')
+        .eq('cliente_id', clienteId).order('nombre');
       perrosClienteActual = data || [];
       renderizarPerros(perrosClienteActual);
     }
+
+    // Perfil de un perro: raza, sexo, fecha de nacimiento aprox., esterilizado, peso, temperamento, alergias y notas.
+    function abrirPerfilPerro(perro) {
+      const modal = document.getElementById('modal-perfil-perro');
+      document.getElementById('perfil-perro-id').value = perro.id;
+      document.getElementById('perfil-perro-nombre').textContent = perro.nombre;
+      document.getElementById('perfil-raza').value = perro.raza || '';
+      document.getElementById('perfil-sexo').value = perro.sexo || '';
+      document.getElementById('perfil-fecha-nacimiento').value = perro.fecha_nacimiento_aprox || '';
+      document.getElementById('perfil-esterilizado').value = perro.esterilizado === true ? 'si' : perro.esterilizado === false ? 'no' : '';
+      document.getElementById('perfil-peso').value = perro.peso_aprox_kg ?? '';
+      document.getElementById('perfil-alergias').value = perro.alergias || '';
+      document.getElementById('perfil-notas').value = perro.notas || '';
+      const temperamentoActual = perro.temperamento || [];
+      document.querySelectorAll('#perfil-temperamento input[type="checkbox"]').forEach(cb => {
+        cb.checked = temperamentoActual.includes(cb.value);
+      });
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+    }
+
+    function cerrarPerfilPerro() {
+      const modal = document.getElementById('modal-perfil-perro');
+      modal.classList.add('hidden'); modal.classList.remove('flex');
+    }
+
+    document.getElementById('perfil-cancelar').addEventListener('click', cerrarPerfilPerro);
+
+    document.getElementById('perfil-guardar').addEventListener('click', async () => {
+      const id = document.getElementById('perfil-perro-id').value;
+      const esterilizadoValor = document.getElementById('perfil-esterilizado').value;
+      const temperamento = Array.from(document.querySelectorAll('#perfil-temperamento input[type="checkbox"]:checked')).map(cb => cb.value);
+      const cambios = {
+        raza: document.getElementById('perfil-raza').value.trim() || null,
+        sexo: document.getElementById('perfil-sexo').value || null,
+        fecha_nacimiento_aprox: document.getElementById('perfil-fecha-nacimiento').value || null,
+        esterilizado: esterilizadoValor === 'si' ? true : esterilizadoValor === 'no' ? false : null,
+        peso_aprox_kg: document.getElementById('perfil-peso').value ? Number(document.getElementById('perfil-peso').value) : null,
+        temperamento: temperamento.length ? temperamento : null,
+        alergias: document.getElementById('perfil-alergias').value.trim() || null,
+        notas: document.getElementById('perfil-notas').value.trim() || null,
+      };
+      const { error } = await supabase.from('mascotas').update(cambios).eq('id', id);
+      if (error) { alert(error.message); return; }
+      const perro = perrosClienteActual.find(p => p.id === id);
+      if (perro) Object.assign(perro, cambios);
+      cerrarPerfilPerro();
+    });
 
     document.getElementById('btn-agregar-perro').addEventListener('click', async () => {
       const inputPerro = document.getElementById('nuevo-perro-nombre');
