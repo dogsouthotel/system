@@ -186,7 +186,7 @@
       const etiquetaSinTransporte = tipo === 'entrada' ? 'Cliente lo trae' : 'Cliente lo recoge';
       const telLimpio = (r.telefono_cliente || '').replace(/\s+/g, '');
       return `
-        <div class="flex items-start justify-between gap-3 text-sm border-b border-slate-50 py-2 last:border-0">
+        <div class="flex items-start justify-between gap-3 text-sm border-b border-slate-50 py-2 px-2 last:border-0 rounded-lg ${necesitaTransporte ? 'bg-sky-50/70 border-l-4 border-l-sky-500' : 'border-l-4 border-l-transparent'}">
           <div>
             <p class="font-medium text-slate-800">${escapeHtml(r.cliente_nombre)}<span class="text-slate-400 font-normal"> — ${escapeHtml(r.mascota_nombre) || 'sin nombre'}</span></p>
             ${fechaComplementaria ? `<p class="text-xs text-slate-400 mt-0.5">${fechaComplementaria}</p>` : ''}
@@ -203,8 +203,8 @@
               ${saldo > 0 ? `<span class="text-[10px] text-amber-600">Le falta pagar $${saldo.toLocaleString('es-MX', { maximumFractionDigits: 0 })}</span>` : ''}
             </div>
           </div>
-          <span class="shrink-0 text-xs px-2 py-1 rounded-full ${necesitaTransporte ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-500'}">
-            ${necesitaTransporte ? (tipo === 'entrada' ? 'Ir por él' : 'Llevarlo') : etiquetaSinTransporte}
+          <span class="shrink-0 text-xs font-semibold px-2.5 py-1.5 rounded-lg ${necesitaTransporte ? 'bg-sky-600 text-white' : 'bg-white text-slate-400 border border-slate-200'}">
+            ${necesitaTransporte ? `🚐 ${tipo === 'entrada' ? 'Ir por él' : 'Llevarlo'}` : `🙋 ${etiquetaSinTransporte}`}
           </span>
         </div>
       `;
