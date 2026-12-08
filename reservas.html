@@ -364,6 +364,9 @@
       await cargarTarifas();
       await cargarDiasFestivos();
       await cargarCamposImportantes();
+      // Si se llegó aquí desde el buscador global del menú, precarga ese texto en el filtro.
+      const busquedaUrl = new URLSearchParams(window.location.search).get('buscar');
+      if (busquedaUrl) document.getElementById('f-cliente').value = busquedaUrl;
       await cargarReservas();
     }
 
