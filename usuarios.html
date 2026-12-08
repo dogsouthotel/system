@@ -30,26 +30,27 @@
     <div>
       <h1 class="text-lg font-display font-bold text-slate-900">Usuarios y permisos</h1>
       <p class="text-sm text-slate-500 mt-1">
-        Aquí decides qué puede ver y usar cada persona que se registra en la página.
+        Aquí creas la cuenta de cada persona y decides qué puede ver y usar.
         Prende <strong>Administrador</strong> para que alguien vea y controle todo, igual que tú.
         Si no, marca a mano cuáles de las pestañas de abajo puede entrar a usar.
       </p>
     </div>
 
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-2">
-      <p class="text-sm font-medium text-slate-800">Invitar a alguien nuevo</p>
+      <p class="text-sm font-medium text-slate-800">Crear usuario nuevo</p>
       <p class="text-xs text-slate-500">
-        Escribe su correo y marca qué va a poder usar. Avísale que entre a la página de inicio de
-        sesión y cree su cuenta con ese mismo correo — en cuanto lo haga, va a tener estos
-        permisos puestos automáticamente, sin que tengas que volver a configurar nada.
+        Tú eliges el usuario y la contraseña — no necesitas el correo de nadie. Dale esos dos
+        datos a la persona para que entre; después marca aquí abajo qué puede usar.
       </p>
-      <div class="flex flex-wrap gap-2">
-        <input id="invitar-email" type="email" placeholder="correo@ejemplo.com" class="flex-1 min-w-[12rem] border border-slate-300 rounded-lg px-3 py-2 text-sm">
-        <button type="button" id="btn-invitar" class="text-sm bg-slate-900 text-white rounded-lg px-4 py-2 hover:bg-slate-800 whitespace-nowrap">+ Invitar</button>
+      <p id="crear-usuario-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></p>
+      <div class="grid sm:grid-cols-3 gap-2">
+        <input id="crear-usuario-nombre" type="text" placeholder="Nombre (opcional)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+        <input id="crear-usuario-usuario" type="text" placeholder="Usuario (ej. maria)" autocapitalize="off" autocorrect="off" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+        <input id="crear-usuario-password" type="text" placeholder="Contraseña (mín. 6)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
       </div>
+      <button type="button" id="btn-crear-usuario" class="text-sm bg-slate-900 text-white rounded-lg px-4 py-2 hover:bg-slate-800 whitespace-nowrap">+ Crear usuario</button>
     </div>
 
-    <div id="lista-invitaciones" class="space-y-3"></div>
     <div id="lista-usuarios" class="space-y-3"></div>
 
     <!-- Bitácora de cambios: quién modificó qué en reservas/gastos/capital, y qué tenía antes. -->
@@ -71,7 +72,7 @@
           <option value="update">Editado</option>
           <option value="delete">Eliminado</option>
         </select>
-        <input id="bitacora-usuario" type="text" placeholder="Filtrar por correo..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
+        <input id="bitacora-usuario" type="text" placeholder="Filtrar por usuario..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
         <button id="btn-bitacora-filtrar" class="text-sm text-slate-600 border border-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-50">Filtrar</button>
       </div>
       <div id="lista-bitacora" class="space-y-1.5 text-sm"></div>
@@ -103,7 +104,6 @@
       { key: 'ajustes', label: 'Ajustes', emoji: '⚙️', color: 'bg-violet-50 border-violet-300 text-violet-700' },
     ];
 
-    let invitacionesActuales = [];
     let usuariosActuales = [];
     let paginaBitacora = 0;
     const BITACORA_PAGE = 50;
@@ -146,19 +146,7 @@
       document.getElementById('lista-usuarios').innerHTML = '<p class="text-center text-slate-400 text-sm py-6">Cargando...</p>';
       const { data: { user } } = await supabase.auth.getUser();
       const miId = user?.id;
-      const [{ data: usuarios, error: errUsuarios }, { data: invitaciones, error: errInv }] = await Promise.all([
-        supabase.from('perfiles').select('*').order('created_at'),
-        supabase.from('invitaciones').select('*').order('created_at'),
-      ]);
-
-      const contInv = document.getElementById('lista-invitaciones');
-      if (errInv) {
-        console.error(errInv);
-        contInv.innerHTML = '<p class="text-center text-rose-500 text-sm py-4">No se pudieron cargar las invitaciones pendientes. Intenta recargar la página.</p>';
-      } else {
-        invitacionesActuales = invitaciones || [];
-        contInv.innerHTML = invitacionesActuales.map(i => tarjetaInvitacion(i)).join('');
-      }
+      const { data: usuarios, error: errUsuarios } = await supabase.from('perfiles').select('*').order('created_at');
 
       const cont = document.getElementById('lista-usuarios');
       if (errUsuarios) {
@@ -176,6 +164,7 @@
 
       usuarios.forEach(u => {
         const esMiPropiaCuenta = u.id === miId;
+        const nombreODisplay = u.nombre || (u.username ? `@${u.username}` : (u.email || 'esta persona'));
 
         const toggleAdmin = document.getElementById(`admin-${u.id}`);
         toggleAdmin.addEventListener('click', async () => {
@@ -184,7 +173,7 @@
           if (esAdminAhora) {
             const texto = esMiPropiaCuenta
               ? 'Te vas a quitar tu propio acceso de administrador. Si lo haces y no hay otro admin, nadie más podrá devolvértelo desde aquí. ¿Seguro que quieres continuar?'
-              : `Le vas a quitar el acceso de administrador a ${u.email || 'esta persona'}. ¿Seguro que quieres continuar?`;
+              : `Le vas a quitar el acceso de administrador a ${nombreODisplay}. ¿Seguro que quieres continuar?`;
             const confirmar = await pedirConfirmacion(texto);
             if (!confirmar) return;
           }
@@ -194,6 +183,19 @@
           if (error) { alert(error.message); toggleAdmin.disabled = false; return; }
           u.rol = nuevoRol;
           await cargarUsuarios();
+        });
+
+        const btnPassword = document.getElementById(`password-${u.id}`);
+        btnPassword.addEventListener('click', async () => {
+          if (btnPassword.disabled) return;
+          const nueva = prompt(`Nueva contraseña para ${nombreODisplay} (mínimo 6 caracteres):`);
+          if (nueva === null) return; // canceló
+          if (nueva.length < 6) { alert('La contraseña debe tener al menos 6 caracteres.'); return; }
+          btnPassword.disabled = true;
+          const { error } = await llamarAdminUsuarios({ accion: 'cambiar_password', user_id: u.id, password: nueva });
+          btnPassword.disabled = false;
+          if (error) { alert(error); return; }
+          alert('Contraseña actualizada.');
         });
 
         PAGINAS.forEach(p => {
@@ -214,119 +216,53 @@
       });
     }
 
-    // --- Invitaciones: misma tarjeta visual que un usuario ya registrado, pero escribiendo en
-    // la tabla "invitaciones" en vez de "perfiles". Usa delegación de eventos (un solo listener
-    // en el contenedor) porque el correo, al tener "@" y ".", no sirve como id de elemento.
-    function tarjetaInvitacion(inv) {
-      const esAdmin = inv.rol === 'admin';
-      const permitidas = inv.paginas_permitidas || [];
-      return `
-        <div class="bg-white rounded-xl shadow-sm border border-dashed border-slate-300 p-4 space-y-3" data-invitacion="${escapeHtml(inv.email)}">
-          <div class="flex items-center justify-between flex-wrap gap-2">
-            <div>
-              <p class="text-sm font-medium text-slate-900">${escapeHtml(inv.email)} <span class="text-xs text-amber-600 font-normal">· invitación pendiente</span></p>
-              <p class="text-xs text-slate-400">Va a tener estos permisos en cuanto cree su cuenta con este correo.</p>
-            </div>
-            <button class="btn-inv-admin flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full border ${esAdmin ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'}">
-              <span class="toggle-admin w-9 h-5 rounded-full flex items-center px-0.5 ${esAdmin ? 'bg-amber-400 justify-end' : 'bg-slate-300 justify-start'}">
-                <span class="toggle-admin-dot w-4 h-4 rounded-full bg-white shadow"></span>
-              </span>
-              <span class="text-xs font-semibold ${esAdmin ? 'text-amber-700' : 'text-slate-500'}">⭐ Administrador</span>
-            </button>
-          </div>
-
-          ${esAdmin ? `
-            <p class="text-xs text-slate-400 bg-slate-50 rounded-lg px-3 py-2">Como administrador, va a ver y poder usar todas las pestañas automáticamente.</p>
-          ` : `
-            <div>
-              <p class="text-xs text-slate-500 mb-1.5">Va a poder entrar a:</p>
-              <div class="flex flex-wrap gap-1.5">
-                ${PAGINAS.map(p => {
-                  const activa = permitidas.includes(p.key);
-                  return `
-                    <button class="btn-inv-pagina pill text-xs font-medium px-3 py-1.5 rounded-full border ${activa ? p.color : 'bg-white border-slate-200 text-slate-400 hover:border-slate-300'}" data-key="${p.key}">
-                      ${p.emoji} ${p.label}
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-              ${!permitidas.length ? '<p class="text-xs text-slate-400 mt-2">Sin pestañas asignadas todavía.</p>' : ''}
-            </div>
-          `}
-          <button type="button" class="btn-cancelar-invitacion text-xs text-rose-500 hover:text-rose-700">Cancelar invitación</button>
-        </div>
-      `;
+    // Llama a la función con privilegios de administrador (Edge Function) que crea cuentas o
+    // cambia contraseñas; nunca se usa ninguna llave de administrador aquí en el navegador.
+    async function llamarAdminUsuarios(body) {
+      const { data, error } = await supabase.functions.invoke('admin-usuarios', { body });
+      if (error) {
+        // supabase-js no siempre expone el mensaje de error que mandó la función; se intenta
+        // leerlo del cuerpo de la respuesta para no mostrar solo "Edge Function returned a non-2xx status code".
+        let mensaje = error.message;
+        try { const cuerpo = await error.context.json(); if (cuerpo?.error) mensaje = cuerpo.error; } catch {}
+        return { error: mensaje };
+      }
+      if (data?.error) return { error: data.error };
+      return { data };
     }
 
-    // Evita que dos clics rápidos en la misma invitación (o en cancelar) manden dos
-    // actualizaciones encimadas antes de que la primera termine de guardar.
-    const invitacionesEnProceso = new Set();
-
-    document.getElementById('lista-invitaciones').addEventListener('click', async (e) => {
-      const card = e.target.closest('[data-invitacion]');
-      if (!card) return;
-      const email = card.dataset.invitacion;
-      const inv = invitacionesActuales.find(i => i.email === email);
-      if (!inv || invitacionesEnProceso.has(email)) return;
-
-      if (e.target.closest('.btn-inv-admin')) {
-        invitacionesEnProceso.add(email);
-        const nuevoRol = inv.rol === 'admin' ? 'sin_asignar' : 'admin';
-        const { error } = await supabase.from('invitaciones').update({ rol: nuevoRol }).eq('email', email);
-        invitacionesEnProceso.delete(email);
-        if (error) { alert(error.message); return; }
-        await cargarUsuarios();
-      } else if (e.target.closest('.btn-inv-pagina')) {
-        invitacionesEnProceso.add(email);
-        const key = e.target.closest('.btn-inv-pagina').dataset.key;
-        const actuales = inv.paginas_permitidas || [];
-        const nuevas = actuales.includes(key) ? actuales.filter(x => x !== key) : [...actuales, key];
-        const { error } = await supabase.from('invitaciones').update({ paginas_permitidas: nuevas }).eq('email', email);
-        invitacionesEnProceso.delete(email);
-        if (error) { alert(error.message); return; }
-        await cargarUsuarios();
-      } else if (e.target.closest('.btn-cancelar-invitacion')) {
-        const ok = await pedirConfirmacion(`¿Cancelar la invitación a ${email}? Si esa persona ya tenía el link para registrarse, podrá crear su cuenta igual, pero no va a tener ningún permiso puesto.`);
-        if (!ok) return;
-        invitacionesEnProceso.add(email);
-        const { error } = await supabase.from('invitaciones').delete().eq('email', email);
-        invitacionesEnProceso.delete(email);
-        if (error) { alert(error.message); return; }
-        await cargarUsuarios();
-      }
-    });
-
-    document.getElementById('btn-invitar').addEventListener('click', async () => {
-      const btnInvitar = document.getElementById('btn-invitar');
-      const input = document.getElementById('invitar-email');
-      const email = input.value.trim().toLowerCase();
-      if (!email || !email.includes('@')) { alert('Escribe un correo válido.'); return; }
-      if (usuariosActuales.some(u => (u.email || '').toLowerCase() === email)) {
-        alert('Esa persona ya tiene cuenta — edita sus permisos en la lista de abajo.');
-        return;
-      }
-      if (invitacionesActuales.some(i => i.email === email)) {
-        alert('Ya hay una invitación pendiente para ese correo.');
-        return;
-      }
-      btnInvitar.disabled = true;
-      const { error } = await supabase.from('invitaciones').insert({ email });
-      btnInvitar.disabled = false;
-      if (error) { alert(error.message); return; }
-      input.value = '';
+    document.getElementById('btn-crear-usuario').addEventListener('click', async () => {
+      const btn = document.getElementById('btn-crear-usuario');
+      const elError = document.getElementById('crear-usuario-error');
+      elError.classList.add('hidden');
+      const nombre = document.getElementById('crear-usuario-nombre').value.trim();
+      const username = document.getElementById('crear-usuario-usuario').value.trim().toLowerCase();
+      const password = document.getElementById('crear-usuario-password').value;
+      btn.disabled = true;
+      const { error } = await llamarAdminUsuarios({ accion: 'crear', username, password, nombre });
+      btn.disabled = false;
+      if (error) { elError.textContent = error; elError.classList.remove('hidden'); return; }
+      document.getElementById('crear-usuario-nombre').value = '';
+      document.getElementById('crear-usuario-usuario').value = '';
+      document.getElementById('crear-usuario-password').value = '';
       await cargarUsuarios();
     });
 
     function tarjetaUsuario(u, miId) {
       const esAdmin = u.rol === 'admin';
       const permitidas = u.paginas_permitidas || [];
+      // Si tiene nombre, se muestra ese + "@usuario" chiquito; si no, solo "@usuario"; y si
+      // ni eso tiene (cuenta vieja sin migrar), se cae al correo.
+      const nombreMostrar = u.nombre ? escapeHtml(u.nombre) : (u.username ? '' : (escapeHtml(u.email) || '—'));
+      const chipUsuario = u.username ? `${nombreMostrar ? ' ' : ''}<span class="text-slate-400 font-normal">@${escapeHtml(u.username)}</span>` : '';
       return `
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
             <div>
-              <p class="text-sm font-medium text-slate-900">${escapeHtml(u.email) || '—'}${u.id === miId ? ' <span class="text-xs text-slate-400 font-normal">(tú)</span>' : ''}</p>
+              <p class="text-sm font-medium text-slate-900">${nombreMostrar}${chipUsuario}${u.id === miId ? ' <span class="text-xs text-slate-400 font-normal">(tú)</span>' : ''}</p>
               <p class="text-xs text-slate-400">Registrado el ${fmtDate((u.created_at || '').slice(0,10))}</p>
             </div>
+            <button type="button" id="password-${u.id}" class="text-xs text-slate-500 border border-slate-200 rounded-lg px-2.5 py-1.5 hover:bg-slate-50 whitespace-nowrap">🔑 Cambiar contraseña</button>
             <button id="admin-${u.id}" class="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full border ${esAdmin ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'}">
               <span class="toggle-admin w-9 h-5 rounded-full flex items-center px-0.5 ${esAdmin ? 'bg-amber-400 justify-end' : 'bg-slate-300 justify-start'}">
                 <span class="toggle-admin-dot w-4 h-4 rounded-full bg-white shadow"></span>

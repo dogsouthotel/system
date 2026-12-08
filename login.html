@@ -26,14 +26,12 @@
     </div>
 
     <form id="form-signin" class="space-y-3">
-      <input id="email" type="email" required placeholder="Correo" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#3B5998]">
-      <input id="password" type="password" required placeholder="Contraseña" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#3B5998]">
+      <input id="usuario" type="text" required placeholder="Usuario" autocomplete="username" autocapitalize="off" autocorrect="off" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#3B5998]">
+      <input id="password" type="password" required placeholder="Contraseña" autocomplete="current-password" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#3B5998]">
       <button type="submit" class="w-full bg-[#3B5998] text-white rounded-lg py-2 text-sm font-medium hover:bg-[#2D4373]">Entrar</button>
     </form>
 
-    <div class="text-center my-4 text-xs text-slate-400">¿No tienes cuenta todavía?</div>
-
-    <button id="btn-signup" class="w-full border border-slate-300 text-slate-700 rounded-lg py-2 text-sm font-medium hover:bg-slate-50">Crear cuenta con este correo y contraseña</button>
+    <p class="text-center text-xs text-slate-400 mt-4">¿No tienes usuario? Pídele al administrador que te lo cree.</p>
 
     <p id="msg" class="text-sm text-center mt-4"></p>
   </div>
@@ -55,46 +53,25 @@
     });
 
     const btnEntrar = document.querySelector('#form-signin button[type="submit"]');
-    const btnSignup = document.getElementById('btn-signup');
 
     document.getElementById('form-signin').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const email = document.getElementById('email').value.trim();
+      const usuario = document.getElementById('usuario').value.trim().toLowerCase();
       const password = document.getElementById('password').value;
       showMsg('Entrando...', false);
       btnEntrar.disabled = true;
-      btnSignup.disabled = true;
       try {
+        // El usuario que la persona escribe no es el correo real que usa Supabase Auth por
+        // dentro (puede ser uno sintético, para cuentas creadas por el admin sin correo real):
+        // esta función busca ese correo a partir del usuario, sin exponer nada más.
+        const { data: email, error: errBusqueda } = await supabase.rpc('email_por_usuario', { p_username: usuario });
+        if (errBusqueda || !email) { showMsg('Usuario o contraseña incorrectos.', true); return; }
         const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) { showMsg(error.message, true); return; }
+        if (error) { showMsg('Usuario o contraseña incorrectos.', true); return; }
         const perfil = await getPerfil();
         window.location.href = destinoPorPerfil(perfil);
       } finally {
         btnEntrar.disabled = false;
-        btnSignup.disabled = false;
-      }
-    });
-
-    document.getElementById('btn-signup').addEventListener('click', async () => {
-      const email = document.getElementById('email').value.trim();
-      const password = document.getElementById('password').value;
-      if (!email || !password) { showMsg('Escribe correo y contraseña primero.', true); return; }
-      if (password.length < 6) { showMsg('La contraseña debe tener al menos 6 caracteres.', true); return; }
-      showMsg('Creando cuenta...', false);
-      btnEntrar.disabled = true;
-      btnSignup.disabled = true;
-      try {
-        const { data, error } = await supabase.auth.signUp({ email, password });
-        if (error) { showMsg(error.message, true); return; }
-        if (data.session) {
-          const perfil = await getPerfil();
-          window.location.href = destinoPorPerfil(perfil);
-        } else {
-          showMsg('Cuenta creada. Revisa tu correo para confirmar, o inicia sesión si la confirmación no es requerida.', false);
-        }
-      } finally {
-        btnEntrar.disabled = false;
-        btnSignup.disabled = false;
       }
     });
   </script>

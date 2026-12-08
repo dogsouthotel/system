@@ -1,0 +1,84 @@
+// Función con privilegios de administrador (service role) para que, desde Usuarios, el admin
+// pueda crear una cuenta nueva directo (usuario + contraseña, sin correo real ni auto-registro)
+// o cambiar la contraseña de alguien que ya existe. La llave de service role nunca sale de aquí;
+// el navegador solo manda el token de sesión de quien hace la llamada, y aquí se verifica que
+// esa persona sea admin antes de hacer nada.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
+const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
+const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const DOMINIO_USUARIO = 'dogsout.local';
+
+// El navegador manda esta función desde dogsouthotel.github.io (otro origen), así que el
+// preflight OPTIONS y estos encabezados CORS son necesarios o el navegador bloquea la llamada
+// antes de que llegue aquí.
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+function jsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } });
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
+  if (req.method !== 'POST') return jsonResponse({ error: 'Método no permitido.' }, 405);
+
+  const authHeader = req.headers.get('Authorization') || '';
+  if (!authHeader) return jsonResponse({ error: 'No autenticado.' }, 401);
+
+  const clienteLlamante = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: authHeader } } });
+  const { data: { user }, error: errUser } = await clienteLlamante.auth.getUser();
+  if (errUser || !user) return jsonResponse({ error: 'No autenticado.' }, 401);
+
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+  const { data: perfilLlamante, error: errPerfil } = await admin.from('perfiles').select('rol').eq('id', user.id).maybeSingle();
+  if (errPerfil || !perfilLlamante || perfilLlamante.rol !== 'admin') {
+    return jsonResponse({ error: 'Solo un administrador puede hacer esto.' }, 403);
+  }
+
+  let body;
+  try { body = await req.json(); } catch { return jsonResponse({ error: 'Datos inválidos.' }, 400); }
+
+  if (body.accion === 'crear') {
+    const username = String(body.username || '').trim().toLowerCase();
+    const password = String(body.password || '');
+    const nombre = body.nombre ? String(body.nombre).trim() : null;
+
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+      return jsonResponse({ error: 'El usuario debe tener entre 3 y 20 letras/números/guión bajo, sin espacios ni acentos.' }, 400);
+    }
+    if (password.length < 6) {
+      return jsonResponse({ error: 'La contraseña debe tener al menos 6 caracteres.' }, 400);
+    }
+
+    const { data: existente } = await admin.from('perfiles').select('id').ilike('username', username).maybeSingle();
+    if (existente) return jsonResponse({ error: 'Ese usuario ya existe. Elige otro.' }, 400);
+
+    const email = `${username}@${DOMINIO_USUARIO}`;
+    const { data: nuevo, error: errCrear } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+    if (errCrear) return jsonResponse({ error: errCrear.message }, 400);
+
+    const { error: errActualizar } = await admin.from('perfiles').update({ username, nombre }).eq('id', nuevo.user.id);
+    if (errActualizar) return jsonResponse({ error: errActualizar.message }, 400);
+
+    return jsonResponse({ ok: true, id: nuevo.user.id });
+  }
+
+  if (body.accion === 'cambiar_password') {
+    const userId = String(body.user_id || '');
+    const password = String(body.password || '');
+    if (!userId) return jsonResponse({ error: 'Falta el usuario.' }, 400);
+    if (password.length < 6) return jsonResponse({ error: 'La contraseña debe tener al menos 6 caracteres.' }, 400);
+
+    const { error: errCambiar } = await admin.auth.admin.updateUserById(userId, { password });
+    if (errCambiar) return jsonResponse({ error: errCambiar.message }, 400);
+
+    return jsonResponse({ ok: true });
+  }
+
+  return jsonResponse({ error: 'Acción desconocida.' }, 400);
+});
