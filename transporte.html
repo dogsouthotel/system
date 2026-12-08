@@ -59,7 +59,13 @@
     import { renderNav } from './assets/nav.js';
 
     function hoyLocal() {
-      const d = new Date();
+      return fechaISO(new Date());
+    }
+
+    // Convierte un objeto Date a "YYYY-MM-DD" usando su fecha LOCAL (no la de
+    // .toISOString(), que pasa a UTC y puede recorrer un día en zonas horarias
+    // adelantadas respecto a UTC).
+    function fechaISO(d) {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
@@ -90,7 +96,7 @@
         const dias = modo === 'dia' ? 1 : 7;
         d.setDate(d.getDate() + dias * direccion);
       }
-      input.value = d.toISOString().slice(0, 10);
+      input.value = fechaISO(d);
       cargar();
     }
 
@@ -102,14 +108,14 @@
       monday.setDate(d.getDate() + diffToMonday);
       const sunday = new Date(monday);
       sunday.setDate(monday.getDate() + 6);
-      return [monday.toISOString().slice(0, 10), sunday.toISOString().slice(0, 10)];
+      return [fechaISO(monday), fechaISO(sunday)];
     }
 
     function getMonthRange(dateStr) {
       const d = new Date(dateStr + 'T00:00:00');
       const primero = new Date(d.getFullYear(), d.getMonth(), 1);
       const ultimo = new Date(d.getFullYear(), d.getMonth() + 1, 0);
-      return [primero.toISOString().slice(0, 10), ultimo.toISOString().slice(0, 10)];
+      return [fechaISO(primero), fechaISO(ultimo)];
     }
 
     function fmtDiaLargo(iso) {
@@ -127,7 +133,13 @@
       return texto.charAt(0).toUpperCase() + texto.slice(1);
     }
 
+    // Si el usuario cambia de filtro varias veces seguidas (ej. moverse rápido con ‹ ›), una
+    // respuesta vieja que llega tarde ya no debe pisar la pantalla con datos que no corresponden
+    // a lo que se está viendo ahora.
+    let cargaActualId = 0;
+
     async function cargar() {
+      const miCargaId = ++cargaActualId;
       document.getElementById('contenedor').innerHTML = '<p class="text-center text-slate-400 py-10">Cargando...</p>';
       const modo = document.getElementById('modo').value;
       const fecha = document.getElementById('f-fecha').value;
@@ -148,6 +160,8 @@
         supabase.from('vista_transporte_calendario').select(camposReserva).gte('fecha_entrada', desde).lte('fecha_entrada', hasta).order('fecha_entrada'),
         supabase.from('vista_transporte_calendario').select(camposReserva).gte('fecha_salida', desde).lte('fecha_salida', hasta).order('fecha_salida'),
       ]);
+
+      if (miCargaId !== cargaActualId) return; // ya hay una carga más reciente en curso
 
       if (err1 || err2) {
         console.error(err1 || err2);
@@ -175,8 +189,12 @@
 
     function filaReserva(r, tipo) {
       const necesitaTransporte = tipo === 'entrada' ? r.transporte_entrada : r.transporte_salida;
-      const saldo = Number(r.total || 0) - (Number(r.anticipo || 0) + Number(r.liquidacion || 0));
-      const badge = estatusBadge(r.estatus_pago);
+      const pagado = Number(r.anticipo || 0) + Number(r.liquidacion || 0);
+      const saldo = Number(r.total || 0) - pagado;
+      // Se calcula en vivo (no se confía en la columna estatus_pago guardada), igual que en
+      // Reservas, para que nunca pueda verse desincronizado del saldo real que se muestra al lado.
+      const estatusCalculado = pagado <= 0 ? 'pendiente' : (r.total > 0 && pagado >= r.total ? 'pagado' : 'parcial');
+      const badge = estatusBadge(estatusCalculado);
       // La fecha complementaria le da contexto a quien hace el transporte: si llega hoy, cuándo
       // se va; si se va hoy, cuándo había llegado (útil para saber cuánto tiempo estuvo).
       const fechaComplementaria = tipo === 'entrada'
@@ -217,7 +235,7 @@
       let cur = new Date(desde + 'T00:00:00');
       const fin = new Date(hasta + 'T00:00:00');
       while (cur <= fin) {
-        dias.push(cur.toISOString().slice(0, 10));
+        dias.push(fechaISO(cur));
         cur.setDate(cur.getDate() + 1);
       }
 

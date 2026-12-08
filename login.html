@@ -39,22 +39,12 @@
   </div>
 
   <script type="module">
-    import { supabase, getPerfil, esAdmin } from './assets/supabase-client.js';
+    import { supabase, getPerfil, destinoPorPerfil } from './assets/supabase-client.js';
 
     const msg = document.getElementById('msg');
     function showMsg(text, isError) {
       msg.textContent = text;
       msg.className = 'text-sm text-center mt-4 ' + (isError ? 'text-red-600' : 'text-green-600');
-    }
-
-    const URL_PAGINA = {
-      dashboard: 'index.html', reservas: 'reservas.html', gastos: 'gastos.html',
-      transporte: 'transporte.html', ajustes: 'ajustes.html',
-    };
-    function destinoPorPerfil(perfil) {
-      if (esAdmin(perfil)) return 'index.html';
-      const primera = (perfil?.paginas_permitidas || [])[0];
-      return primera ? (URL_PAGINA[primera] || 'sin-acceso.html') : 'sin-acceso.html';
     }
 
     // Already signed in? go straight to where this account belongs.
@@ -64,15 +54,25 @@
       window.location.href = destinoPorPerfil(perfil);
     });
 
+    const btnEntrar = document.querySelector('#form-signin button[type="submit"]');
+    const btnSignup = document.getElementById('btn-signup');
+
     document.getElementById('form-signin').addEventListener('submit', async (e) => {
       e.preventDefault();
       const email = document.getElementById('email').value.trim();
       const password = document.getElementById('password').value;
       showMsg('Entrando...', false);
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) { showMsg(error.message, true); return; }
-      const perfil = await getPerfil();
-      window.location.href = destinoPorPerfil(perfil);
+      btnEntrar.disabled = true;
+      btnSignup.disabled = true;
+      try {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) { showMsg(error.message, true); return; }
+        const perfil = await getPerfil();
+        window.location.href = destinoPorPerfil(perfil);
+      } finally {
+        btnEntrar.disabled = false;
+        btnSignup.disabled = false;
+      }
     });
 
     document.getElementById('btn-signup').addEventListener('click', async () => {
@@ -81,13 +81,20 @@
       if (!email || !password) { showMsg('Escribe correo y contraseña primero.', true); return; }
       if (password.length < 6) { showMsg('La contraseña debe tener al menos 6 caracteres.', true); return; }
       showMsg('Creando cuenta...', false);
-      const { data, error } = await supabase.auth.signUp({ email, password });
-      if (error) { showMsg(error.message, true); return; }
-      if (data.session) {
-        const perfil = await getPerfil();
-        window.location.href = destinoPorPerfil(perfil);
-      } else {
-        showMsg('Cuenta creada. Revisa tu correo para confirmar, o inicia sesión si la confirmación no es requerida.', false);
+      btnEntrar.disabled = true;
+      btnSignup.disabled = true;
+      try {
+        const { data, error } = await supabase.auth.signUp({ email, password });
+        if (error) { showMsg(error.message, true); return; }
+        if (data.session) {
+          const perfil = await getPerfil();
+          window.location.href = destinoPorPerfil(perfil);
+        } else {
+          showMsg('Cuenta creada. Revisa tu correo para confirmar, o inicia sesión si la confirmación no es requerida.', false);
+        }
+      } finally {
+        btnEntrar.disabled = false;
+        btnSignup.disabled = false;
       }
     });
   </script>

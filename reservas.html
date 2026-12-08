@@ -425,6 +425,8 @@
       }
       aviso.textContent = avisos.join(' ');
       aviso.classList.toggle('hidden', avisos.length === 0);
+      // Si se desmarcó algún transporte arriba, el costo sugerido mostrado ya no es correcto.
+      actualizarCostoSugerido();
       return !hayBloqueo;
     }
 
@@ -1183,6 +1185,7 @@
       el.addEventListener('input', actualizarCostoSugerido);
       el.addEventListener('change', actualizarCostoSugerido);
       el.addEventListener('change', validarTransporte);
+      el.addEventListener('change', validarCapacidadHotel);
     });
 
     document.getElementById('btn-usar-sugerido').addEventListener('click', () => {
@@ -1243,6 +1246,14 @@
       if (numeroTel && numeroTel.length !== 10) {
         document.getElementById('telefono-error').classList.remove('hidden');
         form.telefono_numero.focus();
+        return;
+      }
+      if (!form.mascota_nombre.value.trim()) {
+        alert('Marca arriba al menos un perro para esta reserva.');
+        return;
+      }
+      if (form.fecha_entrada.value && form.fecha_salida.value && form.fecha_salida.value < form.fecha_entrada.value) {
+        alert('La fecha de salida no puede ser antes de la fecha de entrada.');
         return;
       }
       if (!(await validarTransporte())) return;

@@ -418,11 +418,11 @@
       const { data } = await supabase.from('categorias_gasto').select('*').order('nombre');
       categoriasData = data || [];
       const optsModal = '<option value="" disabled selected>Selecciona una categoría...</option>' +
-        categoriasData.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+        categoriasData.map(c => `<option value="${c.id}">${escapeHtml(c.nombre)}</option>`).join('');
       document.getElementById('select-categoria').innerHTML = optsModal;
       document.getElementById('select-categoria-recurrente').innerHTML = optsModal;
       document.getElementById('f-categoria').innerHTML = '<option value="">Todas las categorías</option>' +
-        categoriasData.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+        categoriasData.map(c => `<option value="${c.id}">${escapeHtml(c.nombre)}</option>`).join('');
     }
 
     async function cargarGastos() {
@@ -560,21 +560,27 @@
 
     formGasto.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const fd = new FormData(formGasto);
-      const payload = {
-        fecha: fd.get('fecha'),
-        categoria_id: fd.get('categoria_id'),
-        descripcion: fd.get('descripcion') || null,
-        monto: Number(fd.get('monto')),
-      };
-      const id = fd.get('id');
-      const { error } = id
-        ? await supabase.from('gastos').update(payload).eq('id', id)
-        : await supabase.from('gastos').insert(payload);
-      if (error) { alert(error.message); return; }
-      cerrarModalGasto();
-      paginaGastos = 0;
-      cargarGastos();
+      const btn = formGasto.querySelector('button[type="submit"]');
+      btn.disabled = true; // evita guardar el mismo gasto dos veces con un doble clic
+      try {
+        const fd = new FormData(formGasto);
+        const payload = {
+          fecha: fd.get('fecha'),
+          categoria_id: fd.get('categoria_id'),
+          descripcion: fd.get('descripcion') || null,
+          monto: Number(fd.get('monto')),
+        };
+        const id = fd.get('id');
+        const { error } = id
+          ? await supabase.from('gastos').update(payload).eq('id', id)
+          : await supabase.from('gastos').insert(payload);
+        if (error) { alert(error.message); return; }
+        cerrarModalGasto();
+        paginaGastos = 0;
+        cargarGastos();
+      } finally {
+        btn.disabled = false;
+      }
     });
 
     // ---- Modal recurrente ----
@@ -614,59 +620,71 @@
 
     formR.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const fd = new FormData(formR);
-      const payload = {
-        descripcion: fd.get('descripcion'),
-        categoria_id: fd.get('categoria_id'),
-        monto: Number(fd.get('monto')),
-        activo: formR.activo.checked,
-      };
-      const id = fd.get('id');
-      const { error } = id
-        ? await supabase.from('gastos_recurrentes').update(payload).eq('id', id)
-        : await supabase.from('gastos_recurrentes').insert(payload);
-      if (error) { alert(error.message); return; }
-      cerrarModalRecurrente();
-      cargarRecurrentes();
+      const btn = formR.querySelector('button[type="submit"]');
+      btn.disabled = true; // evita guardar el mismo recurrente dos veces con un doble clic
+      try {
+        const fd = new FormData(formR);
+        const payload = {
+          descripcion: fd.get('descripcion'),
+          categoria_id: fd.get('categoria_id'),
+          monto: Number(fd.get('monto')),
+          activo: formR.activo.checked,
+        };
+        const id = fd.get('id');
+        const { error } = id
+          ? await supabase.from('gastos_recurrentes').update(payload).eq('id', id)
+          : await supabase.from('gastos_recurrentes').insert(payload);
+        if (error) { alert(error.message); return; }
+        cerrarModalRecurrente();
+        cargarRecurrentes();
+      } finally {
+        btn.disabled = false;
+      }
     });
 
     // ---- Generar gastos del mes ----
     document.getElementById('btn-generar-mes').addEventListener('click', async () => {
-      const hoy = new Date();
-      const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1).toISOString().slice(0, 10);
-      const finMes = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1).toISOString().slice(0, 10);
+      const btnGenerar = document.getElementById('btn-generar-mes');
+      btnGenerar.disabled = true; // evita generar los mismos gastos dos veces con un doble clic
+      try {
+        const hoy = new Date();
+        const inicioMes = fechaISO(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+        const finMes = fechaISO(new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1));
 
-      const { data: recurrentes } = await supabase.from('gastos_recurrentes').select('*').eq('activo', true);
-      const { data: yaGenerados } = await supabase
-        .from('gastos')
-        .select('recurrente_id')
-        .gte('fecha', inicioMes)
-        .lt('fecha', finMes)
-        .not('recurrente_id', 'is', null);
+        const { data: recurrentes } = await supabase.from('gastos_recurrentes').select('*').eq('activo', true);
+        const { data: yaGenerados } = await supabase
+          .from('gastos')
+          .select('recurrente_id')
+          .gte('fecha', inicioMes)
+          .lt('fecha', finMes)
+          .not('recurrente_id', 'is', null);
 
-      const generadosSet = new Set((yaGenerados || []).map(g => g.recurrente_id));
-      const faltantes = (recurrentes || []).filter(r => !generadosSet.has(r.id));
+        const generadosSet = new Set((yaGenerados || []).map(g => g.recurrente_id));
+        const faltantes = (recurrentes || []).filter(r => !generadosSet.has(r.id));
 
-      const msg = document.getElementById('msg-generar');
-      if (faltantes.length === 0) {
-        msg.textContent = 'Ya estaban generados todos los gastos recurrentes de este mes.';
+        const msg = document.getElementById('msg-generar');
+        if (faltantes.length === 0) {
+          msg.textContent = 'Ya estaban generados todos los gastos recurrentes de este mes.';
+          msg.classList.remove('hidden');
+          return;
+        }
+
+        const nuevos = faltantes.map(r => ({
+          fecha: inicioMes,
+          categoria_id: r.categoria_id,
+          descripcion: r.descripcion,
+          monto: r.monto,
+          recurrente_id: r.id,
+        }));
+        const { error } = await supabase.from('gastos').insert(nuevos);
+        if (error) { alert(error.message); return; }
+        msg.textContent = `Se generaron ${nuevos.length} gasto(s) de este mes: ${faltantes.map(f => f.descripcion).join(', ')}.`;
         msg.classList.remove('hidden');
-        return;
+        paginaGastos = 0;
+        cargarGastos();
+      } finally {
+        btnGenerar.disabled = false;
       }
-
-      const nuevos = faltantes.map(r => ({
-        fecha: inicioMes,
-        categoria_id: r.categoria_id,
-        descripcion: r.descripcion,
-        monto: r.monto,
-        recurrente_id: r.id,
-      }));
-      const { error } = await supabase.from('gastos').insert(nuevos);
-      if (error) { alert(error.message); return; }
-      msg.textContent = `Se generaron ${nuevos.length} gasto(s) de este mes: ${faltantes.map(f => f.descripcion).join(', ')}.`;
-      msg.classList.remove('hidden');
-      paginaGastos = 0;
-      cargarGastos();
     });
 
     // ---- Lista de socios (para el datalist de autocompletado) ----
@@ -754,22 +772,28 @@
 
     formActivo.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const fd = new FormData(formActivo);
-      const payload = {
-        tipo: fd.get('tipo'),
-        fecha: fd.get('fecha'),
-        categoria: fd.get('categoria') || null,
-        concepto: fd.get('concepto') || null,
-        monto: Number(fd.get('monto')),
-        socio: fd.get('socio') || null,
-      };
-      const id = fd.get('id');
-      const { error } = id
-        ? await supabase.from('movimientos_capital').update(payload).eq('id', id)
-        : await supabase.from('movimientos_capital').insert(payload);
-      if (error) { alert(error.message); return; }
-      cerrarModalActivo();
-      cargarActivos();
+      const btn = formActivo.querySelector('button[type="submit"]');
+      btn.disabled = true; // evita guardar el mismo activo/pasivo dos veces con un doble clic
+      try {
+        const fd = new FormData(formActivo);
+        const payload = {
+          tipo: fd.get('tipo'),
+          fecha: fd.get('fecha'),
+          categoria: fd.get('categoria') || null,
+          concepto: fd.get('concepto') || null,
+          monto: Number(fd.get('monto')),
+          socio: fd.get('socio') || null,
+        };
+        const id = fd.get('id');
+        const { error } = id
+          ? await supabase.from('movimientos_capital').update(payload).eq('id', id)
+          : await supabase.from('movimientos_capital').insert(payload);
+        if (error) { alert(error.message); return; }
+        cerrarModalActivo();
+        cargarActivos();
+      } finally {
+        btn.disabled = false;
+      }
     });
 
     // ---- Capital de socios ----
@@ -882,25 +906,36 @@
 
     formCapital.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const fd = new FormData(formCapital);
-      const payload = {
-        tipo: fd.get('tipo'),
-        socio: fd.get('socio'),
-        fecha: fd.get('fecha'),
-        monto: Number(fd.get('monto')),
-        concepto: fd.get('concepto') || null,
-      };
-      const id = fd.get('id');
-      const { error } = id
-        ? await supabase.from('movimientos_capital').update(payload).eq('id', id)
-        : await supabase.from('movimientos_capital').insert(payload);
-      if (error) { alert(error.message); return; }
-      cerrarModalCapital();
-      cargarCapital();
+      const btn = formCapital.querySelector('button[type="submit"]');
+      btn.disabled = true; // evita guardar el mismo movimiento dos veces con un doble clic
+      try {
+        const fd = new FormData(formCapital);
+        const payload = {
+          tipo: fd.get('tipo'),
+          socio: fd.get('socio'),
+          fecha: fd.get('fecha'),
+          monto: Number(fd.get('monto')),
+          concepto: fd.get('concepto') || null,
+        };
+        const id = fd.get('id');
+        const { error } = id
+          ? await supabase.from('movimientos_capital').update(payload).eq('id', id)
+          : await supabase.from('movimientos_capital').insert(payload);
+        if (error) { alert(error.message); return; }
+        cerrarModalCapital();
+        cargarCapital();
+      } finally {
+        btn.disabled = false;
+      }
     });
 
     function hoyLocal() {
-      const d = new Date();
+      return fechaISO(new Date());
+    }
+
+    // "YYYY-MM-DD" a partir de la fecha LOCAL de un objeto Date (no de .toISOString(), que pasa
+    // a UTC y puede recorrer un día en zonas horarias adelantadas respecto a UTC).
+    function fechaISO(d) {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
   </script>

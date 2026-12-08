@@ -31,6 +31,8 @@
       </div>
     </div>
 
+    <p id="dashboard-error" class="hidden text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">No se pudieron cargar algunos datos del dashboard. Las cifras de abajo pueden estar incompletas — intenta recargar la página.</p>
+
     <!-- KPI cards -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
@@ -166,6 +168,19 @@
       return (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
     }
 
+    // "YYYY-MM-DD" a partir de la fecha LOCAL de un objeto Date (no de .toISOString(), que pasa a
+    // UTC y puede recorrer un día en zonas horarias adelantadas respecto a UTC).
+    function fechaISO(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // Si cualquier consulta clave del dashboard falla, se avisa de forma visible en vez de dejar
+    // que las tarjetas se queden en $0 o "sin pendientes" sin que se note que algo no cargó bien.
+    function mostrarErrorDashboard(error) {
+      console.error(error);
+      document.getElementById('dashboard-error').classList.remove('hidden');
+    }
+
     // Flecha de comparación contra el mismo mes del año pasado (no el mes inmediato anterior, para
     // no comparar temporada alta contra temporada baja en un negocio con estacionalidad).
     function renderComparacion(elId, actual, anterior, subirEsBueno) {
@@ -186,13 +201,19 @@
       el.className = 'text-xs mt-1 ' + (subio === subirEsBueno ? 'text-emerald-600' : 'text-rose-600');
     }
 
+    // Si el usuario cambia de mes varias veces seguido antes de que termine de cargar, una
+    // respuesta vieja que llega tarde no debe pisar la pantalla con datos de un mes que ya no es
+    // el que está seleccionado.
+    let cargaMesId = 0;
+
     // Carga las tarjetas "del mes" (Ingresos/Gastos/Utilidad/Cobrado/Por cobrar) para el mes que
     // esté elegido en el selector, con su comparación contra el mismo mes del año pasado.
     async function cargarKPIsMes(mesInput) {
+      const miCargaId = ++cargaMesId;
       const [anio, mes] = mesInput.split('-').map(Number);
       document.getElementById('mes-actual').textContent = new Date(anio, mes - 1, 1).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
       const mesISO = `${anio}-${String(mes).padStart(2, '0')}-01`;
-      const mesSiguienteISO = new Date(anio, mes, 1).toISOString().slice(0, 10);
+      const mesSiguienteISO = fechaISO(new Date(anio, mes, 1));
       const mesAnioPasadoISO = `${anio - 1}-${String(mes).padStart(2, '0')}-01`;
 
       const mesRow = filasFinanzas.find(r => r.mes === mesISO);
@@ -215,8 +236,10 @@
 
       // "Ingresos del mes" es el valor total de las reservas que entran ese mes (estén pagadas o
       // no). Aquí se separa cuánto de eso ya se cobró (anticipo+liquidación) y cuánto falta.
-      const { data: reservasMes } = await supabase.from('reservas').select('total, anticipo, liquidacion')
+      const { data: reservasMes, error } = await supabase.from('reservas').select('total, anticipo, liquidacion')
         .gte('fecha_entrada', mesISO).lt('fecha_entrada', mesSiguienteISO);
+      if (miCargaId !== cargaMesId) return; // ya se eligió otro mes mientras esto cargaba
+      if (error) { mostrarErrorDashboard(error); return; }
       const cobradoMes = (reservasMes || []).reduce((s, r) => s + Number(r.anticipo || 0) + Number(r.liquidacion || 0), 0);
       const porCobrarMes = (reservasMes || []).reduce((s, r) => s + Math.max(Number(r.total || 0) - (Number(r.anticipo || 0) + Number(r.liquidacion || 0)), 0), 0);
       document.getElementById('kpi-cobrado').textContent = money(cobradoMes);
@@ -253,7 +276,8 @@
     });
 
     async function loadDashboard() {
-      const { data: finanzas } = await supabase.from('vista_finanzas_mensual').select('*').order('mes');
+      const { data: finanzas, error: errFinanzas } = await supabase.from('vista_finanzas_mensual').select('*').order('mes');
+      if (errFinanzas) mostrarErrorDashboard(errFinanzas);
       const rows = finanzas || [];
       filasFinanzas = rows;
       renderTrimestres();
@@ -263,7 +287,8 @@
       document.getElementById('selector-mes').value = mesInicial;
       await cargarKPIsMes(mesInicial);
 
-      const { data: pendientes } = await supabase.from('vista_pagos_pendientes').select('*');
+      const { data: pendientes, error: errPendientes } = await supabase.from('vista_pagos_pendientes').select('*');
+      if (errPendientes) mostrarErrorDashboard(errPendientes);
       pendientesTodos = pendientes || [];
       const totalSaldo = pendientesTodos.reduce((s, r) => s + Number(r.saldo || 0), 0);
       document.getElementById('kpi-pendientes').textContent = money(totalSaldo);
@@ -284,7 +309,8 @@
       });
 
       // Expenses by category
-      const { data: cats } = await supabase.from('vista_gastos_por_categoria').select('*');
+      const { data: cats, error: errCats } = await supabase.from('vista_gastos_por_categoria').select('*');
+      if (errCats) mostrarErrorDashboard(errCats);
       new Chart(document.getElementById('chart-categorias'), {
         type: 'doughnut',
         data: {
@@ -295,7 +321,8 @@
       });
 
       // Balance general
-      const { data: capital } = await supabase.from('movimientos_capital').select('*').order('fecha', { ascending: false });
+      const { data: capital, error: errCapital } = await supabase.from('movimientos_capital').select('*').order('fecha', { ascending: false });
+      if (errCapital) mostrarErrorDashboard(errCapital);
       const cap = capital || [];
       if (cap.length) {
         const activos = cap.filter(c => c.tipo === 'activo');

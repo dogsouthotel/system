@@ -119,7 +119,7 @@
       const contInv = document.getElementById('lista-invitaciones');
       if (errInv) {
         console.error(errInv);
-        contInv.innerHTML = '';
+        contInv.innerHTML = '<p class="text-center text-rose-500 text-sm py-4">No se pudieron cargar las invitaciones pendientes. Intenta recargar la página.</p>';
       } else {
         invitacionesActuales = invitaciones || [];
         contInv.innerHTML = invitacionesActuales.map(i => tarjetaInvitacion(i)).join('');
@@ -144,14 +144,19 @@
 
         const toggleAdmin = document.getElementById(`admin-${u.id}`);
         toggleAdmin.addEventListener('click', async () => {
+          if (toggleAdmin.disabled) return; // evita doble clic mientras ya se está guardando
           const esAdminAhora = u.rol === 'admin';
-          if (esAdminAhora && esMiPropiaCuenta) {
-            const confirmar = await pedirConfirmacion('Te vas a quitar tu propio acceso de administrador. Si lo haces y no hay otro admin, nadie más podrá devolvértelo desde aquí. ¿Seguro que quieres continuar?');
+          if (esAdminAhora) {
+            const texto = esMiPropiaCuenta
+              ? 'Te vas a quitar tu propio acceso de administrador. Si lo haces y no hay otro admin, nadie más podrá devolvértelo desde aquí. ¿Seguro que quieres continuar?'
+              : `Le vas a quitar el acceso de administrador a ${u.email || 'esta persona'}. ¿Seguro que quieres continuar?`;
+            const confirmar = await pedirConfirmacion(texto);
             if (!confirmar) return;
           }
+          toggleAdmin.disabled = true;
           const nuevoRol = esAdminAhora ? 'sin_asignar' : 'admin';
           const { error } = await supabase.from('perfiles').update({ rol: nuevoRol }).eq('id', u.id);
-          if (error) { alert(error.message); return; }
+          if (error) { alert(error.message); toggleAdmin.disabled = false; return; }
           u.rol = nuevoRol;
           await cargarUsuarios();
         });
@@ -160,11 +165,13 @@
           const pill = document.getElementById(`pagina-${p.key}-${u.id}`);
           if (!pill) return;
           pill.addEventListener('click', async () => {
+            if (pill.disabled) return; // evita doble clic mientras ya se está guardando
+            pill.disabled = true;
             const actuales = u.paginas_permitidas || [];
             const yaLaTiene = actuales.includes(p.key);
             const nuevas = yaLaTiene ? actuales.filter(x => x !== p.key) : [...actuales, p.key];
             const { error } = await supabase.from('perfiles').update({ paginas_permitidas: nuevas }).eq('id', u.id);
-            if (error) { alert(error.message); return; }
+            if (error) { alert(error.message); pill.disabled = false; return; }
             u.paginas_permitidas = nuevas;
             await cargarUsuarios();
           });
@@ -216,35 +223,46 @@
       `;
     }
 
+    // Evita que dos clics rápidos en la misma invitación (o en cancelar) manden dos
+    // actualizaciones encimadas antes de que la primera termine de guardar.
+    const invitacionesEnProceso = new Set();
+
     document.getElementById('lista-invitaciones').addEventListener('click', async (e) => {
       const card = e.target.closest('[data-invitacion]');
       if (!card) return;
       const email = card.dataset.invitacion;
       const inv = invitacionesActuales.find(i => i.email === email);
-      if (!inv) return;
+      if (!inv || invitacionesEnProceso.has(email)) return;
 
       if (e.target.closest('.btn-inv-admin')) {
+        invitacionesEnProceso.add(email);
         const nuevoRol = inv.rol === 'admin' ? 'sin_asignar' : 'admin';
         const { error } = await supabase.from('invitaciones').update({ rol: nuevoRol }).eq('email', email);
+        invitacionesEnProceso.delete(email);
         if (error) { alert(error.message); return; }
         await cargarUsuarios();
       } else if (e.target.closest('.btn-inv-pagina')) {
+        invitacionesEnProceso.add(email);
         const key = e.target.closest('.btn-inv-pagina').dataset.key;
         const actuales = inv.paginas_permitidas || [];
         const nuevas = actuales.includes(key) ? actuales.filter(x => x !== key) : [...actuales, key];
         const { error } = await supabase.from('invitaciones').update({ paginas_permitidas: nuevas }).eq('email', email);
+        invitacionesEnProceso.delete(email);
         if (error) { alert(error.message); return; }
         await cargarUsuarios();
       } else if (e.target.closest('.btn-cancelar-invitacion')) {
         const ok = await pedirConfirmacion(`¿Cancelar la invitación a ${email}? Si esa persona ya tenía el link para registrarse, podrá crear su cuenta igual, pero no va a tener ningún permiso puesto.`);
         if (!ok) return;
+        invitacionesEnProceso.add(email);
         const { error } = await supabase.from('invitaciones').delete().eq('email', email);
+        invitacionesEnProceso.delete(email);
         if (error) { alert(error.message); return; }
         await cargarUsuarios();
       }
     });
 
     document.getElementById('btn-invitar').addEventListener('click', async () => {
+      const btnInvitar = document.getElementById('btn-invitar');
       const input = document.getElementById('invitar-email');
       const email = input.value.trim().toLowerCase();
       if (!email || !email.includes('@')) { alert('Escribe un correo válido.'); return; }
@@ -256,7 +274,9 @@
         alert('Ya hay una invitación pendiente para ese correo.');
         return;
       }
+      btnInvitar.disabled = true;
       const { error } = await supabase.from('invitaciones').insert({ email });
+      btnInvitar.disabled = false;
       if (error) { alert(error.message); return; }
       input.value = '';
       await cargarUsuarios();
