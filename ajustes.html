@@ -255,12 +255,23 @@
     }
 
     // --- Días festivos ---
-    async function cargarFestivos() {
+    async function cargarFestivos(reintentos = 1) {
       const { data, error } = await supabase.from('dias_festivos').select('id, fecha, nombre').order('fecha');
       const cont = document.getElementById('lista-festivos');
       if (error) {
         console.error(error);
-        cont.innerHTML = '<p class="text-sm text-rose-500 text-center py-6">No se pudieron cargar los días festivos.</p>';
+        if (reintentos > 0) {
+          await new Promise(r => setTimeout(r, 800));
+          return cargarFestivos(reintentos - 1);
+        }
+        cont.innerHTML = `
+          <div class="text-center py-6 space-y-2">
+            <p class="text-sm text-rose-500">No se pudieron cargar los días festivos.</p>
+            <p class="text-xs text-slate-400">${escapeHtml(error.message || '')}</p>
+            <button type="button" id="btn-reintentar-festivos" class="text-sm text-slate-900 underline">Reintentar</button>
+          </div>
+        `;
+        document.getElementById('btn-reintentar-festivos').addEventListener('click', () => cargarFestivos());
         return;
       }
       if (!data || data.length === 0) {
