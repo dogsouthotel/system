@@ -878,7 +878,14 @@
       const hastaFecha = document.getElementById('f-hasta').value;
       const orden = document.getElementById('f-orden').value;
       const hoy = hoyLocal();
-      if (cliente) q = q.or(`cliente_nombre.ilike.%${cliente}%,mascota_nombre.ilike.%${cliente}%`);
+      if (cliente) {
+        // El valor de un filtro dentro de .or() tiene que ir entre comillas dobles si puede
+        // contener paréntesis (ej. "Juan (papá de Firulais)"): sin esto, PostgREST interpreta
+        // el paréntesis como parte de su propia sintaxis de agrupación y la búsqueda no encuentra
+        // nada, aunque el cliente sí exista.
+        const clienteEscapado = cliente.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+        q = q.or(`cliente_nombre.ilike."%${clienteEscapado}%",mascota_nombre.ilike."%${clienteEscapado}%"`);
+      }
       // Sin ninguno marcado = sin filtro (todos los estatus); con uno o más marcados, solo esos.
       if (estatusFiltroActivos.size) q = q.in('estatus_pago', Array.from(estatusFiltroActivos));
       if (desdeFecha) q = q.gte('fecha_entrada', desdeFecha);
