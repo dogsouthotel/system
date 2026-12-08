@@ -30,8 +30,12 @@
     <!-- KPI cards -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-        <p class="text-xs text-slate-500">Ingresos del mes</p>
+        <p class="text-xs text-slate-500">Ingresos del mes <span class="text-slate-300">·</span> reservas que entran este mes</p>
         <p id="kpi-ingresos" class="text-2xl font-semibold text-emerald-600 mt-1">—</p>
+        <div class="flex items-center gap-3 mt-1.5 text-xs">
+          <span class="text-slate-500">Cobrado: <span id="kpi-cobrado" class="font-medium text-emerald-600">—</span></span>
+          <span class="text-slate-500">Por cobrar: <span id="kpi-por-cobrar" class="font-medium text-amber-600">—</span></span>
+        </div>
       </div>
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
         <p class="text-xs text-slate-500">Gastos del mes</p>
@@ -42,8 +46,9 @@
         <p id="kpi-utilidad" class="text-2xl font-semibold text-slate-900 mt-1">—</p>
       </div>
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-        <p class="text-xs text-slate-500">Pagos pendientes</p>
+        <p class="text-xs text-slate-500">Saldo pendiente de cobro (todas las reservas)</p>
         <p id="kpi-pendientes" class="text-2xl font-semibold text-amber-600 mt-1">—</p>
+        <p class="text-xs text-slate-400 mt-1">No es solo de este mes — es todo lo que falta de cobrar, de cualquier fecha.</p>
       </div>
     </div>
 
@@ -109,7 +114,10 @@
     <!-- Pagos pendientes -->
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
       <div class="flex items-center justify-between mb-3">
-        <p class="text-sm font-medium text-slate-700">Clientes con saldo pendiente</p>
+        <div>
+          <p class="text-sm font-medium text-slate-700">Clientes con saldo pendiente</p>
+          <p class="text-xs text-slate-400">Incluye reservas de cualquier fecha — mostrando las 10 con entrada más próxima o reciente.</p>
+        </div>
         <a href="reservas.html" class="text-xs text-slate-500 hover:text-slate-900">Ver todas las reservas →</a>
       </div>
       <div class="overflow-x-auto">
@@ -160,6 +168,16 @@
       const utilEl = document.getElementById('kpi-utilidad');
       utilEl.textContent = money(utilidad);
       utilEl.className = 'text-2xl font-semibold mt-1 ' + (utilidad >= 0 ? 'text-emerald-600' : 'text-rose-600');
+
+      // "Ingresos del mes" es el valor total de las reservas que entran este mes (estén pagadas o
+      // no). Aquí se separa cuánto de eso ya se cobró (anticipo+liquidación) y cuánto falta.
+      const mesSiguienteISO = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().slice(0, 10);
+      const { data: reservasMes } = await supabase.from('reservas').select('total, anticipo, liquidacion')
+        .gte('fecha_entrada', mesActualISO).lt('fecha_entrada', mesSiguienteISO);
+      const cobradoMes = (reservasMes || []).reduce((s, r) => s + Number(r.anticipo || 0) + Number(r.liquidacion || 0), 0);
+      const porCobrarMes = (reservasMes || []).reduce((s, r) => s + Math.max(Number(r.total || 0) - (Number(r.anticipo || 0) + Number(r.liquidacion || 0)), 0), 0);
+      document.getElementById('kpi-cobrado').textContent = money(cobradoMes);
+      document.getElementById('kpi-por-cobrar').textContent = money(porCobrarMes);
 
       const { data: pendientes } = await supabase.from('vista_pagos_pendientes').select('*');
       const pend = pendientes || [];
