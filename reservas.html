@@ -190,13 +190,13 @@
 
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Anticipo (50%)</label>
-          <input name="anticipo" type="number" step="0.01" min="0" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <input name="anticipo" type="number" step="500" min="0" class="w-full border border-slate-300 rounded-lg px-3 py-2">
           <p class="text-xs text-slate-400 mt-1">La liquidación se cobra y se registra al final, directamente en la lista de reservas.</p>
         </div>
         <input type="hidden" name="liquidacion" value="">
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Total</label>
-          <input name="total" type="number" step="0.01" min="0" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <input name="total" type="number" step="500" min="0" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <p id="saldo-pendiente" class="col-span-2 text-sm font-medium text-amber-600 -mt-1"></p>
         <div class="col-span-2">
@@ -491,6 +491,26 @@
       }
     }
 
+    // Actualiza solo el saldo y el estatus de una fila de la tabla (sin recargar todo),
+    // para que editar anticipo/liquidación con las flechitas del campo no se sienta lento.
+    function actualizarFilaPago(id) {
+      const inputAnticipo = document.querySelector(`.campo-editable[data-id="${id}"][data-campo="anticipo"]`);
+      const inputLiquidacion = document.querySelector(`.campo-editable[data-id="${id}"][data-campo="liquidacion"]`);
+      const totalEl = document.getElementById(`total-${id}`);
+      const saldoEl = document.getElementById(`saldo-${id}`);
+      const estatusEl = document.getElementById(`estatus-${id}`);
+      if (!inputAnticipo || !inputLiquidacion || !totalEl || !saldoEl || !estatusEl) return;
+      const total = Number(totalEl.dataset.total || 0);
+      const pagado = Number(inputAnticipo.value || 0) + Number(inputLiquidacion.value || 0);
+      const saldo = total - pagado;
+      if (saldo > 0) { saldoEl.textContent = money(saldo); saldoEl.className = 'text-amber-600'; }
+      else if (saldo < 0) { saldoEl.textContent = `+${money(-saldo)} de más`; saldoEl.className = 'text-sky-600'; }
+      else { saldoEl.textContent = money(0); saldoEl.className = 'text-emerald-600'; }
+      const estatusCalculado = calcularEstatus(pagado, total);
+      estatusEl.className = 'inline-block text-xs font-medium px-3 py-1.5 rounded-full ' + estatusBadge(estatusCalculado);
+      estatusEl.textContent = ETIQUETAS_ESTATUS[estatusCalculado];
+    }
+
     // Confirmación centrada y reutilizable: muestra el diálogo en medio de la pantalla y
     // devuelve true/false según el botón que se presione. Se usa para cualquier borrado
     // (reservas, perros) para que nadie borre algo por accidente con un solo clic.
@@ -589,15 +609,17 @@
           <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha_entrada)}</td>
           <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha_salida)}</td>
           <td class="py-2 px-3 text-right">
-            <input type="number" step="0.01" min="0" value="${r.anticipo ?? ''}" data-id="${r.id}" data-campo="anticipo" class="w-24 border border-slate-200 rounded px-2 py-1 text-right text-sm campo-editable">
+            <input type="number" step="500" min="0" value="${r.anticipo ?? ''}" data-id="${r.id}" data-campo="anticipo" class="w-24 border border-slate-200 rounded px-2 py-1 text-right text-sm campo-editable">
           </td>
           <td class="py-2 px-3 text-right">
-            <input type="number" step="0.01" min="0" value="${r.liquidacion ?? ''}" data-id="${r.id}" data-campo="liquidacion" class="w-24 border border-slate-200 rounded px-2 py-1 text-right text-sm campo-editable">
+            <input type="number" step="500" min="0" value="${r.liquidacion ?? ''}" data-id="${r.id}" data-campo="liquidacion" class="w-24 border border-slate-200 rounded px-2 py-1 text-right text-sm campo-editable">
           </td>
-          <td class="py-2 px-3 text-right font-medium">${money(r.total)}</td>
-          <td class="py-2 px-3 text-right font-medium ${saldoClase}">${saldoTexto}</td>
+          <td class="py-2 px-3 text-right font-medium" id="total-${r.id}" data-total="${r.total || 0}">${money(r.total)}</td>
+          <td class="py-2 px-3 text-right font-medium">
+            <span id="saldo-${r.id}" class="${saldoClase}">${saldoTexto}</span>
+          </td>
           <td class="py-2 px-3">
-            <span class="inline-block text-xs font-medium px-3 py-1.5 rounded-full ${estatusBadge(estatusCalculado)}">${ETIQUETAS_ESTATUS[estatusCalculado]}</span>
+            <span id="estatus-${r.id}" class="inline-block text-xs font-medium px-3 py-1.5 rounded-full ${estatusBadge(estatusCalculado)}">${ETIQUETAS_ESTATUS[estatusCalculado]}</span>
           </td>
           <td class="py-2 px-3 text-right whitespace-nowrap" data-celda-acciones="${r.id}">
             ${botonesAccionesFila(r.id)}
@@ -616,7 +638,7 @@
           const { error } = await supabase.from('reservas').update({ [campo]: valor }).eq('id', id);
           if (error) { alert(error.message); return; }
           await sincronizarEstatusPago(id);
-          cargarReservas();
+          actualizarFilaPago(id);
         });
       });
 
