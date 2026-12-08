@@ -392,7 +392,7 @@
         { clave: 'mascota_alergias', etiqueta: 'Alergias del perro', faltaSi: p => !p.alergias },
         { clave: 'mascota_raza', etiqueta: 'Raza del perro', faltaSi: p => !p.raza },
         { clave: 'mascota_sexo', etiqueta: 'Sexo del perro', faltaSi: p => !p.sexo },
-        { clave: 'mascota_esterilizado', etiqueta: 'Esterilizado (perro)', faltaSi: p => !p.esterilizado },
+        { clave: 'mascota_esterilizado', etiqueta: 'Esterilizado (perro)', faltaSi: p => p.esterilizado === null || p.esterilizado === undefined },
         { clave: 'mascota_temperamento', etiqueta: 'Temperamento del perro', faltaSi: p => !p.temperamento || !p.temperamento.length },
       ];
       if (CAMPOS_PERRO.some(c => nivelDe(c.clave) !== 'apagado')) {
