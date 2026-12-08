@@ -22,28 +22,35 @@
   <div id="nav"></div>
 
   <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-    <div class="flex items-center justify-between">
+    <div class="flex items-center justify-between flex-wrap gap-3">
       <h1 class="text-lg font-display font-bold text-slate-900">Dashboard financiero</h1>
-      <span id="mes-actual" class="text-sm text-slate-500"></span>
+      <div class="flex items-center gap-2 text-sm">
+        <span id="mes-actual" class="text-slate-500 capitalize"></span>
+        <input type="month" id="selector-mes" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-slate-700">
+        <button type="button" id="btn-mes-hoy" class="text-xs text-slate-500 hover:text-slate-900 underline whitespace-nowrap">Hoy</button>
+      </div>
     </div>
 
     <!-- KPI cards -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-        <p class="text-xs text-slate-500">Ingresos del mes <span class="text-slate-300">·</span> reservas que entran este mes</p>
+        <p class="text-xs text-slate-500">Ingresos del mes <span class="text-slate-300">·</span> reservas que entran ese mes</p>
         <p id="kpi-ingresos" class="text-2xl font-semibold text-emerald-600 mt-1">—</p>
         <div class="flex items-center gap-3 mt-1.5 text-xs">
           <span class="text-slate-500">Cobrado: <span id="kpi-cobrado" class="font-medium text-emerald-600">—</span></span>
           <span class="text-slate-500">Por cobrar: <span id="kpi-por-cobrar" class="font-medium text-amber-600">—</span></span>
         </div>
+        <p id="kpi-ingresos-comp" class="text-xs mt-1 text-slate-400"></p>
       </div>
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
         <p class="text-xs text-slate-500">Gastos del mes</p>
         <p id="kpi-gastos" class="text-2xl font-semibold text-rose-600 mt-1">—</p>
+        <p id="kpi-gastos-comp" class="text-xs mt-1 text-slate-400"></p>
       </div>
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
         <p class="text-xs text-slate-500">Utilidad del mes</p>
         <p id="kpi-utilidad" class="text-2xl font-semibold text-slate-900 mt-1">—</p>
+        <p id="kpi-utilidad-comp" class="text-xs mt-1 text-slate-400"></p>
       </div>
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
         <p class="text-xs text-slate-500">Saldo pendiente de cobro (todas las reservas)</p>
@@ -113,12 +120,15 @@
 
     <!-- Pagos pendientes -->
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-      <div class="flex items-center justify-between mb-3">
+      <div class="flex items-center justify-between flex-wrap gap-3 mb-3">
         <div>
           <p class="text-sm font-medium text-slate-700">Clientes con saldo pendiente</p>
-          <p class="text-xs text-slate-400">Incluye reservas de cualquier fecha — mostrando las 10 con entrada más próxima o reciente.</p>
+          <p class="text-xs text-slate-400">Incluye reservas de cualquier fecha, las más atrasadas primero — sin buscar, muestra las primeras 10.</p>
         </div>
-        <a href="reservas.html" class="text-xs text-slate-500 hover:text-slate-900">Ver todas las reservas →</a>
+        <div class="flex items-center gap-2">
+          <input type="text" id="buscar-pendiente" placeholder="Buscar cliente..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-44">
+          <a href="reservas.html" class="text-xs text-slate-500 hover:text-slate-900 whitespace-nowrap">Ver todas las reservas →</a>
+        </div>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
@@ -143,6 +153,7 @@
     import { renderNav } from './assets/nav.js';
 
     let filasFinanzas = [];
+    let pendientesTodos = [];
     let modoTrimestre = 'normal';
 
     const acceso = await requireAccess('dashboard');
@@ -151,41 +162,71 @@
       await loadDashboard();
     }
 
-    async function loadDashboard() {
-      const now = new Date();
-      document.getElementById('mes-actual').textContent = now.toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
-      const mesActualISO = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0,10);
+    function normalizarTexto(t) {
+      return (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+    }
 
-      const { data: finanzas } = await supabase.from('vista_finanzas_mensual').select('*').order('mes');
-      const rows = finanzas || [];
-      filasFinanzas = rows;
-      renderTrimestres();
+    // Flecha de comparación contra el mismo mes del año pasado (no el mes inmediato anterior, para
+    // no comparar temporada alta contra temporada baja en un negocio con estacionalidad).
+    function renderComparacion(elId, actual, anterior, subirEsBueno) {
+      const el = document.getElementById(elId);
+      if (anterior === undefined) {
+        el.textContent = 'Sin datos del año pasado para comparar';
+        el.className = 'text-xs mt-1 text-slate-400';
+        return;
+      }
+      if (anterior === 0) {
+        el.textContent = actual === 0 ? 'Igual que el año pasado' : `${actual > 0 ? '▲' : '▼'} vs $0 el año pasado`;
+        el.className = 'text-xs mt-1 ' + (actual === 0 ? 'text-slate-400' : ((actual > 0) === subirEsBueno ? 'text-emerald-600' : 'text-rose-600'));
+        return;
+      }
+      const cambio = ((actual - anterior) / Math.abs(anterior)) * 100;
+      const subio = cambio >= 0;
+      el.textContent = `${subio ? '▲' : '▼'} ${Math.abs(cambio).toFixed(0)}% vs año pasado`;
+      el.className = 'text-xs mt-1 ' + (subio === subirEsBueno ? 'text-emerald-600' : 'text-rose-600');
+    }
 
-      const mesActualRow = rows.find(r => r.mes === mesActualISO);
-      document.getElementById('kpi-ingresos').textContent = money(mesActualRow?.ingresos);
-      document.getElementById('kpi-gastos').textContent = money(mesActualRow?.gastos);
-      const utilidad = (mesActualRow?.ingresos || 0) - (mesActualRow?.gastos || 0);
+    // Carga las tarjetas "del mes" (Ingresos/Gastos/Utilidad/Cobrado/Por cobrar) para el mes que
+    // esté elegido en el selector, con su comparación contra el mismo mes del año pasado.
+    async function cargarKPIsMes(mesInput) {
+      const [anio, mes] = mesInput.split('-').map(Number);
+      document.getElementById('mes-actual').textContent = new Date(anio, mes - 1, 1).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
+      const mesISO = `${anio}-${String(mes).padStart(2, '0')}-01`;
+      const mesSiguienteISO = new Date(anio, mes, 1).toISOString().slice(0, 10);
+      const mesAnioPasadoISO = `${anio - 1}-${String(mes).padStart(2, '0')}-01`;
+
+      const mesRow = filasFinanzas.find(r => r.mes === mesISO);
+      const mesAnteriorRow = filasFinanzas.find(r => r.mes === mesAnioPasadoISO);
+      const ingresos = Number(mesRow?.ingresos || 0);
+      const gastos = Number(mesRow?.gastos || 0);
+      const utilidad = ingresos - gastos;
+      document.getElementById('kpi-ingresos').textContent = money(ingresos);
+      document.getElementById('kpi-gastos').textContent = money(gastos);
       const utilEl = document.getElementById('kpi-utilidad');
       utilEl.textContent = money(utilidad);
       utilEl.className = 'text-2xl font-semibold mt-1 ' + (utilidad >= 0 ? 'text-emerald-600' : 'text-rose-600');
 
-      // "Ingresos del mes" es el valor total de las reservas que entran este mes (estén pagadas o
+      const ingresosAnterior = mesAnteriorRow ? Number(mesAnteriorRow.ingresos || 0) : undefined;
+      const gastosAnterior = mesAnteriorRow ? Number(mesAnteriorRow.gastos || 0) : undefined;
+      const utilidadAnterior = mesAnteriorRow ? Number(mesAnteriorRow.ingresos || 0) - Number(mesAnteriorRow.gastos || 0) : undefined;
+      renderComparacion('kpi-ingresos-comp', ingresos, ingresosAnterior, true);
+      renderComparacion('kpi-gastos-comp', gastos, gastosAnterior, false);
+      renderComparacion('kpi-utilidad-comp', utilidad, utilidadAnterior, true);
+
+      // "Ingresos del mes" es el valor total de las reservas que entran ese mes (estén pagadas o
       // no). Aquí se separa cuánto de eso ya se cobró (anticipo+liquidación) y cuánto falta.
-      const mesSiguienteISO = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().slice(0, 10);
       const { data: reservasMes } = await supabase.from('reservas').select('total, anticipo, liquidacion')
-        .gte('fecha_entrada', mesActualISO).lt('fecha_entrada', mesSiguienteISO);
+        .gte('fecha_entrada', mesISO).lt('fecha_entrada', mesSiguienteISO);
       const cobradoMes = (reservasMes || []).reduce((s, r) => s + Number(r.anticipo || 0) + Number(r.liquidacion || 0), 0);
       const porCobrarMes = (reservasMes || []).reduce((s, r) => s + Math.max(Number(r.total || 0) - (Number(r.anticipo || 0) + Number(r.liquidacion || 0)), 0), 0);
       document.getElementById('kpi-cobrado').textContent = money(cobradoMes);
       document.getElementById('kpi-por-cobrar').textContent = money(porCobrarMes);
+    }
 
-      const { data: pendientes } = await supabase.from('vista_pagos_pendientes').select('*');
-      const pend = pendientes || [];
-      const totalSaldo = pend.reduce((s, r) => s + Number(r.saldo || 0), 0);
-      document.getElementById('kpi-pendientes').textContent = money(totalSaldo);
-
+    function renderTablaPendientes(lista, { buscando }) {
       const tbody = document.getElementById('tabla-pendientes');
-      tbody.innerHTML = pend.slice(0, 10).map(r => `
+      const filas = buscando ? lista : lista.slice(0, 10);
+      tbody.innerHTML = filas.map(r => `
         <tr class="border-b border-slate-100">
           <td class="py-2 pr-4">${escapeHtml(r.cliente_nombre) || '—'}</td>
           <td class="py-2 pr-4 text-slate-500">${escapeHtml(r.mascota_nombre) || '—'}</td>
@@ -194,7 +235,39 @@
           <td class="py-2 pr-4 text-right text-slate-500">${money(r.pagado)}</td>
           <td class="py-2 pr-4 text-right font-medium text-amber-600">${money(r.saldo)}</td>
         </tr>
-      `).join('') || '<tr><td colspan="6" class="py-4 text-center text-slate-400">Sin pagos pendientes 🎉</td></tr>';
+      `).join('') || `<tr><td colspan="6" class="py-4 text-center text-slate-400">${buscando ? 'Sin resultados' : 'Sin pagos pendientes 🎉'}</td></tr>`;
+    }
+
+    document.getElementById('buscar-pendiente').addEventListener('input', (e) => {
+      const q = normalizarTexto(e.target.value);
+      const filtrados = q ? pendientesTodos.filter(r => normalizarTexto(r.cliente_nombre).includes(q)) : pendientesTodos;
+      renderTablaPendientes(filtrados, { buscando: !!q });
+    });
+
+    document.getElementById('selector-mes').addEventListener('change', (e) => { if (e.target.value) cargarKPIsMes(e.target.value); });
+    document.getElementById('btn-mes-hoy').addEventListener('click', () => {
+      const hoy = new Date();
+      const mesHoy = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
+      document.getElementById('selector-mes').value = mesHoy;
+      cargarKPIsMes(mesHoy);
+    });
+
+    async function loadDashboard() {
+      const { data: finanzas } = await supabase.from('vista_finanzas_mensual').select('*').order('mes');
+      const rows = finanzas || [];
+      filasFinanzas = rows;
+      renderTrimestres();
+
+      const hoy = new Date();
+      const mesInicial = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
+      document.getElementById('selector-mes').value = mesInicial;
+      await cargarKPIsMes(mesInicial);
+
+      const { data: pendientes } = await supabase.from('vista_pagos_pendientes').select('*');
+      pendientesTodos = pendientes || [];
+      const totalSaldo = pendientesTodos.reduce((s, r) => s + Number(r.saldo || 0), 0);
+      document.getElementById('kpi-pendientes').textContent = money(totalSaldo);
+      renderTablaPendientes(pendientesTodos, { buscando: false });
 
       // Trend chart (last 18 months)
       const trend = rows.slice(-18);
