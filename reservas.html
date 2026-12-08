@@ -164,6 +164,10 @@
           </div>
         </div>
         <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Notas internas del cliente <span class="text-slate-400">(no se comparten con él)</span></label>
+          <textarea id="notas-cliente" rows="2" placeholder="Preferencias, cuidados especiales, mejor forma de contactarlo..." class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
+        </div>
+        <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Teléfono(s) del cliente</label>
           <div id="telefonos-cliente" class="flex flex-wrap gap-2 mb-1.5"></div>
           <p id="telefonos-nota" class="text-xs text-slate-400 mb-2"></p>
@@ -285,6 +289,15 @@
           <label class="block text-xs text-slate-500 mb-1">Alergias</label>
           <input id="perfil-alergias" type="text" placeholder="Ninguna conocida" class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Última vacuna (refuerzo)</label>
+          <input id="perfil-vacuna-fecha" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Repetir cada (meses)</label>
+          <input id="perfil-vacuna-frecuencia" type="number" min="1" placeholder="Ej. 12" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <p id="perfil-vacuna-aviso" class="col-span-2 text-xs -mt-1"></p>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Notas</label>
           <textarea id="perfil-notas" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
@@ -334,9 +347,14 @@
       return faltan;
     }
 
-    function hoyLocal() {
-      const d = new Date();
+    // Convierte un Date a "YYYY-MM-DD" usando la hora LOCAL (no UTC, a diferencia de
+    // toISOString(), que podría recorrer la fecha un día en zonas adelante de UTC).
+    function fechaISO(d) {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function hoyLocal() {
+      return fechaISO(new Date());
     }
 
     const ETIQUETAS_ESTATUS = { pendiente: 'Pendiente', parcial: 'Parcial', pagado: 'Pagado' };
@@ -745,7 +763,7 @@
     // todos los clientes, y al escribir se filtra por nombre de cliente o nombre de perro.
     async function mostrarListaClientes(texto) {
       const [{ data: clientes }, { data: perros }, { data: telefonos }] = await Promise.all([
-        supabase.from('clientes').select('id, nombre, direccion').order('nombre'),
+        supabase.from('clientes').select('id, nombre, direccion, notas').order('nombre'),
         supabase.from('mascotas').select('cliente_id, nombre'),
         supabase.from('telefonos').select('cliente_id, telefono'),
       ]);
@@ -765,7 +783,7 @@
       cajaSugerencias.innerHTML = resultados.map(({ cliente: c, perro }) => {
         const telCliente = (telefonos || []).find(t => t.cliente_id === c.id);
         return `
-        <button type="button" data-id="${c.id}" data-nombre="${escapeHtml(c.nombre)}" data-telefono="${escapeHtml(telCliente?.telefono || '')}" data-direccion="${escapeHtml(c.direccion || '')}"
+        <button type="button" data-id="${c.id}" data-nombre="${escapeHtml(c.nombre)}" data-telefono="${escapeHtml(telCliente?.telefono || '')}" data-direccion="${escapeHtml(c.direccion || '')}" data-notas="${escapeHtml(c.notas || '')}"
           class="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 border-b border-slate-50 last:border-0 sugerencia-cliente">
           <span class="font-medium text-slate-800">${escapeHtml(c.nombre)}</span>
           ${perro ? `<span class="text-slate-400"> — perro: ${escapeHtml(perro)}</span>` : (telCliente ? `<span class="text-slate-400"> — ${escapeHtml(telCliente.telefono)}</span>` : '')}
@@ -779,6 +797,7 @@
           clienteIdSeleccionado = btn.dataset.id;
           if (!form.telefono_numero.value) aplicarTelefono(btn.dataset.telefono);
           aplicarDireccion(btn.dataset.direccion);
+          document.getElementById('notas-cliente').value = btn.dataset.notas || '';
           mostrarNotaCliente('Cliente ya registrado ✓ (se usarán sus datos)');
           ocultarSugerencias();
           await Promise.all([cargarPerrosDeCliente(clienteIdSeleccionado), cargarTelefonosDeCliente(clienteIdSeleccionado)]);
@@ -793,6 +812,7 @@
     form.cliente_nombre.addEventListener('input', () => {
       clienteIdSeleccionado = null;
       mostrarNotaCliente('');
+      document.getElementById('notas-cliente').value = '';
       cargarPerrosDeCliente(null);
       cargarTelefonosDeCliente(null);
       clearTimeout(timeoutBusquedaCliente);
@@ -1005,6 +1025,19 @@
         (activo ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300');
     }
 
+    // Calcula si la vacuna de un perro ya venció o está por vencer (30 días), a partir de la
+    // fecha del último refuerzo + cada cuántos meses se debe repetir. Si falta alguno de los
+    // dos datos, no se puede calcular (perro.vencimiento = null).
+    function estadoVacuna(perro) {
+      if (!perro.vacunas_fecha || !perro.vacunas_frecuencia_meses) return { vencimiento: null, estado: null };
+      const vencimiento = new Date(perro.vacunas_fecha + 'T00:00:00');
+      vencimiento.setMonth(vencimiento.getMonth() + Number(perro.vacunas_frecuencia_meses));
+      const hoy = new Date(hoyLocal() + 'T00:00:00');
+      const diasRestantes = Math.round((vencimiento - hoy) / 86400000);
+      const estado = diasRestantes < 0 ? 'vencida' : diasRestantes <= 30 ? 'por_vencer' : null;
+      return { vencimiento: fechaISO(vencimiento), estado };
+    }
+
     function renderizarPerros(perros) {
       const cont = document.getElementById('perros-cliente');
       const nota = document.getElementById('perros-nota');
@@ -1018,11 +1051,18 @@
       cont.innerHTML = perros.map(p => {
         const marcado = textoActual.includes(p.nombre.toLowerCase());
         const nombreEscapado = escapeHtml(p.nombre);
+        const { estado } = estadoVacuna(p);
+        const avisoVacuna = estado === 'vencida'
+          ? `<span title="Vacuna vencida" class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] leading-4 flex items-center justify-center">💉</span>`
+          : estado === 'por_vencer'
+          ? `<span title="Vacuna por vencer pronto" class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-500 text-white text-[10px] leading-4 flex items-center justify-center">💉</span>`
+          : '';
         return `
           <span class="relative inline-flex" data-perro-wrap="${p.id}">
             <button type="button" data-nombre="${nombreEscapado}" data-activo="${marcado ? '1' : ''}">${nombreEscapado}</button>
             <button type="button" data-id="${p.id}" title="Ver/editar perfil"
               class="btn-editar-perro absolute -top-1.5 -left-1.5 w-4 h-4 rounded-full bg-slate-500 text-white text-[10px] leading-4 flex items-center justify-center hover:bg-slate-600">✎</button>
+            ${avisoVacuna}
           </span>
         `;
       }).join('');
@@ -1052,7 +1092,7 @@
     async function cargarPerrosDeCliente(clienteId) {
       if (!clienteId) { perrosClienteActual = []; renderizarPerros([]); return; }
       const { data } = await supabase.from('mascotas')
-        .select('id, nombre, raza, sexo, esterilizado, fecha_nacimiento_aprox, peso_aprox_kg, temperamento, alergias, notas')
+        .select('id, nombre, raza, sexo, esterilizado, fecha_nacimiento_aprox, peso_aprox_kg, temperamento, alergias, notas, vacunas_fecha, vacunas_frecuencia_meses')
         .eq('cliente_id', clienteId).order('nombre');
       perrosClienteActual = data || [];
       renderizarPerros(perrosClienteActual);
@@ -1069,13 +1109,33 @@
       document.getElementById('perfil-esterilizado').value = perro.esterilizado === true ? 'si' : perro.esterilizado === false ? 'no' : '';
       document.getElementById('perfil-peso').value = perro.peso_aprox_kg ?? '';
       document.getElementById('perfil-alergias').value = perro.alergias || '';
+      document.getElementById('perfil-vacuna-fecha').value = perro.vacunas_fecha || '';
+      document.getElementById('perfil-vacuna-frecuencia').value = perro.vacunas_frecuencia_meses ?? '';
       document.getElementById('perfil-notas').value = perro.notas || '';
       const temperamentoActual = perro.temperamento || [];
       document.querySelectorAll('#perfil-temperamento input[type="checkbox"]').forEach(cb => {
         cb.checked = temperamentoActual.includes(cb.value);
       });
+      actualizarAvisoVacunaPerfil();
       modal.classList.remove('hidden'); modal.classList.add('flex');
     }
+
+    // Muestra, dentro del modal de perfil, cuándo vence (o venció) la vacuna con los valores
+    // que haya en ese momento en los campos (no necesariamente guardados todavía).
+    function actualizarAvisoVacunaPerfil() {
+      const aviso = document.getElementById('perfil-vacuna-aviso');
+      const { vencimiento, estado } = estadoVacuna({
+        vacunas_fecha: document.getElementById('perfil-vacuna-fecha').value,
+        vacunas_frecuencia_meses: document.getElementById('perfil-vacuna-frecuencia').value,
+      });
+      if (!vencimiento) { aviso.textContent = ''; return; }
+      if (estado === 'vencida') { aviso.textContent = `⚠️ Vacuna vencida desde el ${fmtDate(vencimiento)}.`; aviso.className = 'col-span-2 text-xs -mt-1 text-rose-600'; }
+      else if (estado === 'por_vencer') { aviso.textContent = `⚠️ Vacuna por vencer el ${fmtDate(vencimiento)}.`; aviso.className = 'col-span-2 text-xs -mt-1 text-amber-600'; }
+      else { aviso.textContent = `Vacuna al corriente, vence el ${fmtDate(vencimiento)}.`; aviso.className = 'col-span-2 text-xs -mt-1 text-emerald-600'; }
+    }
+
+    document.getElementById('perfil-vacuna-fecha').addEventListener('change', actualizarAvisoVacunaPerfil);
+    document.getElementById('perfil-vacuna-frecuencia').addEventListener('input', actualizarAvisoVacunaPerfil);
 
     function cerrarPerfilPerro() {
       const modal = document.getElementById('modal-perfil-perro');
@@ -1109,6 +1169,8 @@
         peso_aprox_kg: document.getElementById('perfil-peso').value ? Number(document.getElementById('perfil-peso').value) : null,
         temperamento: temperamento.length ? temperamento : null,
         alergias: document.getElementById('perfil-alergias').value.trim() || null,
+        vacunas_fecha: document.getElementById('perfil-vacuna-fecha').value || null,
+        vacunas_frecuencia_meses: document.getElementById('perfil-vacuna-frecuencia').value ? Number(document.getElementById('perfil-vacuna-frecuencia').value) : null,
         notas: document.getElementById('perfil-notas').value.trim() || null,
       };
       const { error } = await supabase.from('mascotas').update(cambios).eq('id', id);
@@ -1167,17 +1229,16 @@
         aplicarTelefono('');
         aplicarDireccion('');
       }
+      document.getElementById('notas-cliente').value = '';
       actualizarBadgeEstatus();
       await Promise.all([cargarPerrosDeCliente(clienteIdSeleccionado), cargarTelefonosDeCliente(clienteIdSeleccionado)]);
-      // Si esta reserva no tenía su propio teléfono/dirección guardado (reservas viejas, antes
-      // de que esto se guardara también en el cliente), se usa el dato más reciente del cliente
-      // en vez de dejarlo vacío.
+      // Las notas internas son del cliente, no de la reserva, así que siempre se traen de la
+      // tabla de clientes (igual que teléfono/dirección cuando la reserva no tenía su propio dato).
       if (reserva && clienteIdSeleccionado) {
         if (!reserva.telefono_cliente && telefonosClienteActual.length > 0) aplicarTelefono(telefonosClienteActual[0].telefono);
-        if (!reserva.direccion) {
-          const { data: clienteActual } = await supabase.from('clientes').select('direccion').eq('id', clienteIdSeleccionado).single();
-          if (clienteActual?.direccion) aplicarDireccion(clienteActual.direccion);
-        }
+        const { data: clienteActual } = await supabase.from('clientes').select('direccion, notas').eq('id', clienteIdSeleccionado).single();
+        if (!reserva.direccion && clienteActual?.direccion) aplicarDireccion(clienteActual.direccion);
+        document.getElementById('notas-cliente').value = clienteActual?.notas || '';
       }
       actualizarCostoSugerido();
       actualizarSaldoUI();
@@ -1307,6 +1368,7 @@
       // reserva), para que la próxima vez que reserve ya estén disponibles.
       if (clienteId && direccion) await supabase.from('clientes').update({ direccion }).eq('id', clienteId);
       if (clienteId) await guardarTelefonoSiNuevo(clienteId, telefono);
+      if (clienteId) await supabase.from('clientes').update({ notas: document.getElementById('notas-cliente').value.trim() || null }).eq('id', clienteId);
       const payload = {
         cliente_id: clienteId,
         cliente_nombre: fd.get('cliente_nombre'),
