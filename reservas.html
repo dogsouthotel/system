@@ -562,7 +562,8 @@
     // El botón "Eliminar" de una reserva vive dentro del modal de Editar (ver abrirModal).
     // En la fila de la tabla solo queda "Editar".
     function botonesAccionesFila(id) {
-      return `<button data-id="${id}" class="btn-editar text-xs text-slate-500 hover:text-slate-900">Editar</button>`;
+      return `<button data-id="${id}" class="btn-editar text-xs text-slate-500 hover:text-slate-900">Editar</button>
+        <button data-id="${id}" class="btn-recibo text-xs text-slate-500 hover:text-slate-900 ml-2">Recibo</button>`;
     }
 
     function activarBotonesAccionesFila(celda) {
@@ -571,6 +572,54 @@
         const { data: r } = await supabase.from('reservas').select('*').eq('id', id).single();
         if (r) abrirModal(r);
       });
+      celda.querySelector('.btn-recibo').addEventListener('click', async () => {
+        const { data: r } = await supabase.from('reservas').select('*').eq('id', id).single();
+        if (r) abrirReciboImprimible(r);
+      });
+    }
+
+    // Abre en una pestaña nueva un recibo listo para imprimir/guardar como PDF (usa el diálogo
+    // de impresión del navegador, "Guardar como PDF"). No incluye notas internas del cliente.
+    function abrirReciboImprimible(r) {
+      const pagado = Number(r.anticipo || 0) + Number(r.liquidacion || 0);
+      const saldo = Number(r.total || 0) - pagado;
+      const folio = r.numero_orden ? '#' + String(r.numero_orden).padStart(4, '0') : '';
+      const html = `<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><title>Recibo ${escapeHtml(folio)} — DogsOut</title>
+<style>
+  body { font-family: -apple-system, 'Segoe UI', Arial, sans-serif; color: #1e293b; max-width: 480px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  .folio { color: #64748b; font-size: 13px; margin-bottom: 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 6px 0; border-bottom: 1px solid #e2e8f0; }
+  td:first-child { color: #64748b; }
+  td:last-child { text-align: right; font-weight: 500; }
+  .total-row td { font-weight: 700; font-size: 16px; border-bottom: none; padding-top: 12px; }
+  .saldo-pos { color: #d97706; } .saldo-neg { color: #0369a1; } .saldo-cero { color: #059669; }
+  .pie { margin-top: 28px; font-size: 12px; color: #94a3b8; text-align: center; }
+  @media print { .pie-no-print { display: none; } }
+</style></head>
+<body>
+  <h1>DogsOut — Recibo de reservación</h1>
+  <p class="folio">${folio ? `Folio ${escapeHtml(folio)} · ` : ''}Emitido el ${fmtDate(hoyLocal())}</p>
+  <table>
+    <tr><td>Cliente</td><td>${escapeHtml(r.cliente_nombre)}</td></tr>
+    <tr><td>Mascota(s)</td><td>${escapeHtml(r.mascota_nombre) || '—'}</td></tr>
+    <tr><td>Entrada</td><td>${fmtDate(r.fecha_entrada)}</td></tr>
+    <tr><td>Salida</td><td>${fmtDate(r.fecha_salida)}</td></tr>
+    <tr><td>Transporte</td><td>${[r.transporte_entrada ? 'Entrada' : null, r.transporte_salida ? 'Salida' : null].filter(Boolean).join(' y ') || 'No'}</td></tr>
+    <tr><td>Anticipo pagado</td><td>${money(r.anticipo)}</td></tr>
+    <tr><td>Liquidación pagada</td><td>${money(r.liquidacion)}</td></tr>
+    <tr class="total-row"><td>Total</td><td>${money(r.total)}</td></tr>
+    <tr><td>${saldo > 0 ? 'Saldo pendiente' : saldo < 0 ? 'Pagado de más' : 'Saldo'}</td><td class="${saldo > 0 ? 'saldo-pos' : saldo < 0 ? 'saldo-neg' : 'saldo-cero'}">${saldo === 0 ? 'Pagado por completo' : money(Math.abs(saldo))}</td></tr>
+  </table>
+  <p class="pie">Gracias por su confianza — DogsOut</p>
+  <p class="pie pie-no-print"><button onclick="window.print()" style="margin-top:12px;padding:8px 16px;font-size:13px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;">Imprimir / Guardar como PDF</button></p>
+</body></html>`;
+      const ventana = window.open('', '_blank');
+      if (!ventana) { alert('El navegador bloqueó la ventana nueva. Permite ventanas emergentes para imprimir el recibo.'); return; }
+      ventana.document.write(html);
+      ventana.document.close();
     }
 
     // Aplica a una query de "reservas" los mismos filtros/orden del panel de arriba, para que la
