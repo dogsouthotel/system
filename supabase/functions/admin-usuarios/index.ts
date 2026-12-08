@@ -36,7 +36,12 @@ Deno.serve(async (req) => {
 
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
   const { data: perfilLlamante, error: errPerfil } = await admin.from('perfiles').select('rol').eq('id', user.id).maybeSingle();
-  if (errPerfil || !perfilLlamante || perfilLlamante.rol !== 'admin') {
+  // Si errPerfil existe, el problema es de conexión/llave (p.ej. SERVICE_ROLE_KEY vencida), no de
+  // permisos — se distingue para no mostrar "Solo un administrador" cuando en realidad sí lo es.
+  if (errPerfil) {
+    return jsonResponse({ error: `Error interno al verificar permisos: ${errPerfil.message}` }, 500);
+  }
+  if (!perfilLlamante || perfilLlamante.rol !== 'admin') {
     return jsonResponse({ error: 'Solo un administrador puede hacer esto.' }, 403);
   }
 
