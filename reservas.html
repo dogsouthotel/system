@@ -418,6 +418,8 @@
       return map[estatus] || map.pendiente;
     }
 
+    const ETIQUETAS_ESTATUS = { pendiente: 'Pendiente', parcial: 'Parcial', pagado: 'Pagado' };
+
     function calcularEstatus(pagado, total) {
       if (pagado <= 0) return 'pendiente';
       if (total > 0 && pagado >= total) return 'pagado';
@@ -513,7 +515,13 @@
       document.getElementById('btn-pag-prev').disabled = paginaReservas === 0;
       document.getElementById('btn-pag-next').disabled = paginaReservas >= totalPaginas - 1;
       document.getElementById('tabla-reservas').innerHTML = data.map(r => {
-        const saldo = Number(r.total || 0) - (Number(r.anticipo || 0) + Number(r.liquidacion || 0));
+        const pagado = Number(r.anticipo || 0) + Number(r.liquidacion || 0);
+        const saldo = Number(r.total || 0) - pagado;
+        const estatusCalculado = calcularEstatus(pagado, Number(r.total || 0));
+        let saldoTexto, saldoClase;
+        if (saldo > 0) { saldoTexto = money(saldo); saldoClase = 'text-amber-600'; }
+        else if (saldo < 0) { saldoTexto = `+${money(-saldo)} de más`; saldoClase = 'text-sky-600'; }
+        else { saldoTexto = money(0); saldoClase = 'text-emerald-600'; }
         const activa = r.fecha_entrada && r.fecha_salida && r.fecha_entrada <= hoy && r.fecha_salida >= hoy;
         return `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
@@ -531,13 +539,9 @@
             <input type="number" step="0.01" min="0" value="${r.liquidacion ?? ''}" data-id="${r.id}" data-campo="liquidacion" class="w-24 border border-slate-200 rounded px-2 py-1 text-right text-sm campo-editable">
           </td>
           <td class="py-2 px-3 text-right font-medium">${money(r.total)}</td>
-          <td class="py-2 px-3 text-right font-medium ${saldo > 0 ? 'text-amber-600' : 'text-emerald-600'}">${money(Math.max(saldo, 0))}</td>
+          <td class="py-2 px-3 text-right font-medium ${saldoClase}">${saldoTexto}</td>
           <td class="py-2 px-3">
-            <select data-id="${r.id}" class="select-estatus text-xs px-2 py-1 rounded-full border-0 ${estatusBadge(r.estatus_pago)}">
-              <option value="pendiente" ${r.estatus_pago === 'pendiente' ? 'selected' : ''}>Pendiente</option>
-              <option value="parcial" ${r.estatus_pago === 'parcial' ? 'selected' : ''}>Parcial</option>
-              <option value="pagado" ${r.estatus_pago === 'pagado' ? 'selected' : ''}>Pagado</option>
-            </select>
+            <span class="inline-block text-xs font-medium px-3 py-1.5 rounded-full ${estatusBadge(estatusCalculado)}">${ETIQUETAS_ESTATUS[estatusCalculado]}</span>
           </td>
           <td class="py-2 px-3 text-right whitespace-nowrap" data-celda-acciones="${r.id}">
             ${botonesAccionesFila(r.id)}
@@ -556,15 +560,6 @@
           const { error } = await supabase.from('reservas').update({ [campo]: valor }).eq('id', id);
           if (error) { alert(error.message); return; }
           await sincronizarEstatusPago(id);
-          cargarReservas();
-        });
-      });
-
-      document.querySelectorAll('.select-estatus').forEach(sel => {
-        sel.addEventListener('change', async () => {
-          const id = sel.dataset.id;
-          const { error } = await supabase.from('reservas').update({ estatus_pago: sel.value }).eq('id', id);
-          if (error) { alert(error.message); return; }
           cargarReservas();
         });
       });
@@ -1124,17 +1119,24 @@
       const saldo = total - (anticipo + liquidacion);
       const saldoEl = document.getElementById('saldo-pendiente');
       if (total <= 0) { saldoEl.textContent = ''; return; }
-      saldoEl.textContent = saldo > 0 ? `Le falta pagar: ${money(saldo)}` : 'Ya está pagado todo';
-      saldoEl.className = 'col-span-2 text-sm font-medium -mt-1 ' + (saldo > 0 ? 'text-amber-600' : 'text-emerald-600');
+      if (saldo > 0) {
+        saldoEl.textContent = `Le falta pagar: ${money(saldo)}`;
+        saldoEl.className = 'col-span-2 text-sm font-medium -mt-1 text-amber-600';
+      } else if (saldo < 0) {
+        saldoEl.textContent = `Pagó ${money(-saldo)} de más`;
+        saldoEl.className = 'col-span-2 text-sm font-medium -mt-1 text-sky-600';
+      } else {
+        saldoEl.textContent = 'Ya está pagado todo';
+        saldoEl.className = 'col-span-2 text-sm font-medium -mt-1 text-emerald-600';
+      }
     }
 
     // El estatus de pago es automático: se calcula de anticipo/liquidación/total y se muestra
     // como una etiqueta de solo lectura (ya no hay selector manual para evitar errores humanos).
     function actualizarBadgeEstatus() {
-      const etiquetas = { pendiente: 'Pendiente', parcial: 'Parcial', pagado: 'Pagado' };
       const estatus = form.estatus_pago.value || 'pendiente';
       const el = document.getElementById('estatus-pago-badge');
-      el.textContent = etiquetas[estatus] || 'Pendiente';
+      el.textContent = ETIQUETAS_ESTATUS[estatus] || 'Pendiente';
       el.className = 'inline-block text-xs font-medium px-3 py-1.5 rounded-full ' + estatusBadge(estatus);
     }
 
