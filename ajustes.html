@@ -189,8 +189,9 @@
 
     // --- Tarifas (incluye la capacidad de transporte, que usa la misma tabla) ---
     async function cargarTarifas() {
-      const { data, error } = await supabase.from('tarifas').select('*').order('clave');
       const cont = document.getElementById('lista-tarifas');
+      cont.innerHTML = '<p class="text-sm text-slate-400 text-center py-6">Cargando...</p>';
+      const { data, error } = await supabase.from('tarifas').select('*').order('clave');
       if (error) {
         console.error(error);
         cont.innerHTML = '<p class="text-sm text-rose-500 text-center py-6">No se pudieron cargar las tarifas. Intenta recargar la página.</p>';
@@ -268,8 +269,9 @@
     }
 
     async function cargarFestivos(reintentos = 1) {
-      const { data, error } = await supabase.from('dias_festivos').select('id, fecha, nombre, recurrente').order('fecha');
       const cont = document.getElementById('lista-festivos');
+      if (reintentos === 1) cont.innerHTML = '<p class="text-sm text-slate-400 text-center py-6">Cargando...</p>';
+      const { data, error } = await supabase.from('dias_festivos').select('id, fecha, nombre, recurrente').order('fecha');
       if (error) {
         console.error(error);
         if (reintentos > 0) {

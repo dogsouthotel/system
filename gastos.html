@@ -426,6 +426,7 @@
     }
 
     async function cargarGastos() {
+      document.getElementById('tabla-gastos').innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
       const mes = document.getElementById('f-mes').value; // "YYYY-MM" o ""
       const categoriaId = document.getElementById('f-categoria').value;
 
@@ -493,6 +494,7 @@
     document.getElementById('btn-pag-next').addEventListener('click', () => { paginaGastos++; cargarGastos(); });
 
     async function cargarRecurrentes() {
+      document.getElementById('tabla-recurrentes').innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
       const { data, error } = await supabase
         .from('gastos_recurrentes')
         .select('id, descripcion, monto, activo, categorias_gasto(nombre)')
@@ -679,6 +681,7 @@
     const formActivo = document.getElementById('form-activo');
 
     async function cargarActivos() {
+      document.getElementById('tabla-activos').innerHTML = '<tr><td colspan="7" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
       await actualizarListaSocios();
       const { data, error } = await supabase.from('movimientos_capital').select('*').in('tipo', ['activo', 'pasivo']).order('fecha', { ascending: false });
       if (error) {
@@ -774,6 +777,7 @@
     const formCapital = document.getElementById('form-capital');
 
     async function cargarCapital() {
+      document.getElementById('tabla-capital').innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
       await actualizarListaSocios();
       const { data, error } = await supabase.from('movimientos_capital').select('*').in('tipo', ['aportacion_capital', 'retiro_capital']).order('fecha', { ascending: false });
       if (error) {

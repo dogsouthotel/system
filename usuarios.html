@@ -108,6 +108,7 @@
     }
 
     async function cargarUsuarios() {
+      document.getElementById('lista-usuarios').innerHTML = '<p class="text-center text-slate-400 text-sm py-6">Cargando...</p>';
       const { data: { user } } = await supabase.auth.getUser();
       const miId = user?.id;
       const [{ data: usuarios, error: errUsuarios }, { data: invitaciones, error: errInv }] = await Promise.all([

@@ -474,6 +474,7 @@
     }
 
     async function cargarReservas() {
+      document.getElementById('tabla-reservas').innerHTML = '<tr><td colspan="10" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
       const cliente = document.getElementById('f-cliente').value.trim().replace(/,/g, ' ');
       const estatus = document.getElementById('f-estatus').value;
       const desdeFecha = document.getElementById('f-desde').value;

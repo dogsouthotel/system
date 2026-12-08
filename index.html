@@ -64,8 +64,8 @@
       <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
         <p class="text-sm font-medium text-slate-700">Resumen por trimestre</p>
         <div class="flex items-center gap-1 bg-slate-100 rounded-lg p-1 text-xs">
-          <button id="btn-trim-normal" class="px-3 py-1.5 rounded-md font-medium">Normal (Ene-Mar, Abr-Jun...)</button>
-          <button id="btn-trim-custom" class="px-3 py-1.5 rounded-md font-medium">Desde Febrero (Feb-Abr, May-Jul...)</button>
+          <button id="btn-trim-normal" class="px-3 py-1.5 rounded-lg font-medium">Normal (Ene-Mar, Abr-Jun...)</button>
+          <button id="btn-trim-custom" class="px-3 py-1.5 rounded-lg font-medium">Desde Febrero (Feb-Abr, May-Jul...)</button>
         </div>
       </div>
       <div class="overflow-x-auto">
@@ -283,8 +283,8 @@
         `;
       }).join('') || '<tr><td colspan="4" class="py-4 text-center text-slate-400">Sin datos todavía</td></tr>';
 
-      document.getElementById('btn-trim-normal').className = 'px-3 py-1.5 rounded-md font-medium ' + (modoTrimestre === 'normal' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500');
-      document.getElementById('btn-trim-custom').className = 'px-3 py-1.5 rounded-md font-medium ' + (modoTrimestre === 'custom' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500');
+      document.getElementById('btn-trim-normal').className = 'px-3 py-1.5 rounded-lg font-medium ' + (modoTrimestre === 'normal' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500');
+      document.getElementById('btn-trim-custom').className = 'px-3 py-1.5 rounded-lg font-medium ' + (modoTrimestre === 'custom' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500');
     }
 
     document.getElementById('btn-trim-normal').addEventListener('click', () => { modoTrimestre = 'normal'; renderTrimestres(); });

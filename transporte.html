@@ -128,6 +128,7 @@
     }
 
     async function cargar() {
+      document.getElementById('contenedor').innerHTML = '<p class="text-center text-slate-400 py-10">Cargando...</p>';
       const modo = document.getElementById('modo').value;
       const fecha = document.getElementById('f-fecha').value;
       let desde, hasta;
