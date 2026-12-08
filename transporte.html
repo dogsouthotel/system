@@ -69,6 +69,11 @@
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
+    // Si el usuario cambia de filtro varias veces seguidas (ej. moverse rápido con ‹ ›), una
+    // respuesta vieja que llega tarde ya no debe pisar la pantalla con datos que no corresponden
+    // a lo que se está viendo ahora.
+    let cargaActualId = 0;
+
     const acceso = await requireAccess('transporte');
     if (acceso) {
       await renderNav('transporte');
@@ -132,11 +137,6 @@
       const texto = d.toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
       return texto.charAt(0).toUpperCase() + texto.slice(1);
     }
-
-    // Si el usuario cambia de filtro varias veces seguidas (ej. moverse rápido con ‹ ›), una
-    // respuesta vieja que llega tarde ya no debe pisar la pantalla con datos que no corresponden
-    // a lo que se está viendo ahora.
-    let cargaActualId = 0;
 
     async function cargar() {
       const miCargaId = ++cargaActualId;

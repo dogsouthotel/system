@@ -107,6 +107,12 @@
     let usuariosActuales = [];
     let paginaBitacora = 0;
     const BITACORA_PAGE = 50;
+    const TABLAS_BITACORA = { reservas: 'Reserva', gastos: 'Gasto', movimientos_capital: 'Capital' };
+    const ACCIONES_BITACORA = {
+      insert: { etiqueta: 'Creó', clase: 'bg-emerald-100 text-emerald-700' },
+      update: { etiqueta: 'Editó', clase: 'bg-amber-100 text-amber-700' },
+      delete: { etiqueta: 'Eliminó', clase: 'bg-rose-100 text-rose-700' },
+    };
 
     const acceso = await requireAdmin();
     if (acceso) {
@@ -350,13 +356,6 @@
         </div>
       `;
     }
-
-    const TABLAS_BITACORA = { reservas: 'Reserva', gastos: 'Gasto', movimientos_capital: 'Capital' };
-    const ACCIONES_BITACORA = {
-      insert: { etiqueta: 'Creó', clase: 'bg-emerald-100 text-emerald-700' },
-      update: { etiqueta: 'Editó', clase: 'bg-amber-100 text-amber-700' },
-      delete: { etiqueta: 'Eliminó', clase: 'bg-rose-100 text-rose-700' },
-    };
 
     function fmtFechaHora(iso) {
       return new Date(iso).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });

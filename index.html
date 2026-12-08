@@ -167,6 +167,7 @@
     let pendientesTodos = [];
     let modoTrimestre = 'normal';
     let capacidadHotel = 0; // 0 = sin límite configurado en Ajustes
+    let cargaMesId = 0;
 
     const acceso = await requireAccess('dashboard');
     if (acceso) {
@@ -213,8 +214,7 @@
 
     // Si el usuario cambia de mes varias veces seguido antes de que termine de cargar, una
     // respuesta vieja que llega tarde no debe pisar la pantalla con datos de un mes que ya no es
-    // el que está seleccionado.
-    let cargaMesId = 0;
+    // el que está seleccionado. (cargaMesId se declara antes del bloque de arranque, arriba.)
 
     // Carga las tarjetas "del mes" (Ingresos/Gastos/Utilidad/Cobrado/Por cobrar) para el mes que
     // esté elegido en el selector, con su comparación contra el mismo mes del año pasado.
