@@ -26,7 +26,9 @@
       <h1 class="text-lg font-display font-bold text-slate-900">Dashboard financiero</h1>
       <div class="flex items-center gap-2 text-sm">
         <span id="mes-actual" class="text-slate-500 capitalize"></span>
+        <button type="button" id="btn-mes-prev" title="Mes anterior" class="px-2 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-500">‹</button>
         <input type="month" id="selector-mes" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-slate-700">
+        <button type="button" id="btn-mes-next" title="Mes siguiente" class="px-2 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-500">›</button>
         <button type="button" id="btn-mes-hoy" class="text-xs text-slate-500 hover:text-slate-900 underline whitespace-nowrap">Hoy</button>
         <button type="button" id="btn-reordenar" class="text-xs text-slate-500 hover:text-slate-900 underline whitespace-nowrap">Reordenar secciones</button>
       </div>
@@ -414,8 +416,10 @@
         } else if (ocupados > 0) {
           clase = 'bg-sky-50 text-sky-700';
         }
-        const esHoy = dia === hoy ? ' ring-2 ring-slate-400' : '';
-        celdas.push(`<div class="rounded-lg py-1.5 ${clase}${esHoy}"><div>${dia}</div><div class="text-[11px]">${ocupados || ''}</div></div>`);
+        // Hoy se resalta con un color propio (índigo) que no se usa para ningún nivel de
+        // ocupación, para que no se confunda con "lleno" o "casi lleno".
+        if (dia === hoy) clase = 'bg-indigo-500 text-white font-semibold ring-2 ring-indigo-300';
+        celdas.push(`<div class="rounded-lg py-1.5 ${clase}"><div>${dia}</div><div class="text-[11px]">${ocupados || ''}</div></div>`);
       }
       cont.innerHTML = celdas.join('');
     }
@@ -454,6 +458,19 @@
       document.getElementById('selector-mes').value = mesHoy;
       cargarKPIsMes(mesHoy);
     });
+
+    // El calendario de ocupación solo muestra el mes elegido (no se asoma al mes anterior ni al
+    // siguiente) — estas flechas son para moverse de mes en mes sin tener que abrir el selector.
+    function cambiarMes(delta) {
+      const selector = document.getElementById('selector-mes');
+      const [anio, mes] = selector.value.split('-').map(Number);
+      const fecha = new Date(anio, mes - 1 + delta, 1);
+      const nuevoMes = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
+      selector.value = nuevoMes;
+      cargarKPIsMes(nuevoMes);
+    }
+    document.getElementById('btn-mes-prev').addEventListener('click', () => cambiarMes(-1));
+    document.getElementById('btn-mes-next').addEventListener('click', () => cambiarMes(1));
 
     async function loadDashboard() {
       const { data: tarifaCapacidad, error: errCapacidad } = await supabase.from('tarifas').select('valor').eq('clave', 'capacidad_hotel_perros').maybeSingle();

@@ -38,13 +38,12 @@
         <input id="f-cliente" type="text" placeholder="Nombre de cliente o mascota..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
       </div>
       <div>
-        <label class="block text-xs text-slate-500 mb-1">Estatus de pago</label>
-        <select id="f-estatus" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
-          <option value="">Todos</option>
-          <option value="pagado">Pagado</option>
-          <option value="parcial">Parcial</option>
-          <option value="pendiente">Pendiente</option>
-        </select>
+        <label class="block text-xs text-slate-500 mb-1">Estatus de pago <span class="text-slate-400 font-normal">(puedes marcar varios)</span></label>
+        <div id="f-estatus" class="flex gap-1">
+          <button type="button" data-valor="pagado" class="btn-f-estatus px-2.5 py-1.5 rounded-lg border text-sm font-medium transition-colors">Pagado</button>
+          <button type="button" data-valor="parcial" class="btn-f-estatus px-2.5 py-1.5 rounded-lg border text-sm font-medium transition-colors">Parcial</button>
+          <button type="button" data-valor="pendiente" class="btn-f-estatus px-2.5 py-1.5 rounded-lg border text-sm font-medium transition-colors">Pendiente</button>
+        </div>
       </div>
       <div>
         <label class="block text-xs text-slate-500 mb-1">Entrada desde</label>
@@ -168,9 +167,10 @@
           <textarea id="notas-cliente" rows="2" placeholder="Preferencias, cuidados especiales, mejor forma de contactarlo..." class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
         </div>
         <div class="col-span-2">
-          <label class="block text-xs text-slate-500 mb-1">Teléfono(s) del cliente</label>
-          <div id="telefonos-cliente" class="flex flex-wrap gap-2 mb-1.5"></div>
-          <p id="telefonos-nota" class="text-xs text-slate-400 mb-2"></p>
+          <label class="block text-xs text-slate-500 mb-1">Teléfono del cliente</label>
+          <div id="telefonos-cliente" class="flex flex-wrap gap-1.5"></div>
+          <p id="telefonos-nota" class="text-xs text-slate-400 mt-1 mb-1.5"></p>
+          <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wide mb-1">Número para esta reserva</p>
           <div class="flex gap-2">
             <select name="telefono_codigo" class="border border-slate-300 rounded-lg px-2 py-2 text-sm w-24 shrink-0">
               <option value="+52" selected>🇲🇽 +52</option>
@@ -324,6 +324,7 @@
     const PAGE_SIZE = 50;
     let paginaReservas = 0;
     let vistaActiva = 'todas';
+    let estatusFiltroActivos = new Set();
 
     // Nivel configurado en Ajustes para cada campo ('obligatorio' bloquea guardar, 'aviso' solo
     // marca "faltan datos", 'apagado' no se revisa). Por defecto 'apagado' si no hay fila (no
@@ -698,13 +699,13 @@
     // lista paginada y la exportación a CSV siempre busquen exactamente lo mismo.
     function aplicarFiltrosReserva(q) {
       const cliente = document.getElementById('f-cliente').value.trim().replace(/,/g, ' ');
-      const estatus = document.getElementById('f-estatus').value;
       const desdeFecha = document.getElementById('f-desde').value;
       const hastaFecha = document.getElementById('f-hasta').value;
       const orden = document.getElementById('f-orden').value;
       const hoy = hoyLocal();
       if (cliente) q = q.or(`cliente_nombre.ilike.%${cliente}%,mascota_nombre.ilike.%${cliente}%`);
-      if (estatus) q = q.eq('estatus_pago', estatus);
+      // Sin ninguno marcado = sin filtro (todos los estatus); con uno o más marcados, solo esos.
+      if (estatusFiltroActivos.size) q = q.in('estatus_pago', Array.from(estatusFiltroActivos));
       if (desdeFecha) q = q.gte('fecha_entrada', desdeFecha);
       if (hastaFecha) q = q.lte('fecha_entrada', hastaFecha);
       if (vistaActiva === 'activas') {
@@ -845,7 +846,29 @@
 
     document.getElementById('btn-filtrar').addEventListener('click', () => { paginaReservas = 0; cargarReservas(); });
     document.getElementById('f-cliente').addEventListener('keydown', e => { if (e.key === 'Enter') { paginaReservas = 0; cargarReservas(); } });
-    document.getElementById('f-estatus').addEventListener('change', () => { paginaReservas = 0; cargarReservas(); });
+    // Filtro de estatus: botones tipo chip que se pueden marcar varios a la vez (ninguno marcado
+    // = sin filtrar, se ven todos). Cada uno toma el color del estatus que representa, igual que
+    // los badges de la lista, para que sea fácil asociarlos de un vistazo.
+    const COLOR_CHIP_ESTATUS = {
+      pagado: 'bg-emerald-500 text-white border-emerald-500',
+      parcial: 'bg-amber-500 text-white border-amber-500',
+      pendiente: 'bg-slate-600 text-white border-slate-600',
+    };
+    function estiloChipEstatus(btn) {
+      const activo = estatusFiltroActivos.has(btn.dataset.valor);
+      btn.className = 'btn-f-estatus px-2.5 py-1.5 rounded-lg border text-sm font-medium transition-colors ' +
+        (activo ? COLOR_CHIP_ESTATUS[btn.dataset.valor] : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300');
+    }
+    document.querySelectorAll('.btn-f-estatus').forEach(btn => {
+      estiloChipEstatus(btn);
+      btn.addEventListener('click', () => {
+        if (estatusFiltroActivos.has(btn.dataset.valor)) estatusFiltroActivos.delete(btn.dataset.valor);
+        else estatusFiltroActivos.add(btn.dataset.valor);
+        estiloChipEstatus(btn);
+        paginaReservas = 0;
+        cargarReservas();
+      });
+    });
     document.getElementById('f-desde').addEventListener('change', () => { paginaReservas = 0; cargarReservas(); });
     document.getElementById('f-hasta').addEventListener('change', () => { paginaReservas = 0; cargarReservas(); });
     document.getElementById('f-orden').addEventListener('change', () => { paginaReservas = 0; cargarReservas(); });
@@ -966,10 +989,13 @@
     selectCodigoTel.addEventListener('change', () => {
       inputCodigoOtro.classList.toggle('hidden', selectCodigoTel.value !== 'otro');
       if (selectCodigoTel.value === 'otro') inputCodigoOtro.focus();
+      actualizarSeleccionTelefono();
     });
+    inputCodigoOtro.addEventListener('input', actualizarSeleccionTelefono);
 
     form.telefono_numero.addEventListener('input', () => {
       form.telefono_numero.value = form.telefono_numero.value.replace(/\D/g, '').slice(0, 10);
+      actualizarSeleccionTelefono();
     });
 
     form.telefono_numero.addEventListener('blur', () => {
@@ -991,7 +1017,11 @@
       inputCodigoOtro.value = '';
       document.getElementById('telefono-error').classList.add('hidden');
       const limpio = (texto || '').trim();
-      if (!limpio) { selectCodigoTel.value = '+52'; form.telefono_numero.value = ''; return; }
+      if (!limpio) {
+        selectCodigoTel.value = '+52'; form.telefono_numero.value = '';
+        actualizarSeleccionTelefono();
+        return;
+      }
       const m = limpio.match(/^(\+\d{1,3})\s*(\d+)/);
       if (m) {
         if (codigosConocidos.includes(m[1])) {
@@ -1006,6 +1036,7 @@
         selectCodigoTel.value = '+52';
         form.telefono_numero.value = limpio.replace(/\D/g, '').slice(0, 10);
       }
+      actualizarSeleccionTelefono();
     }
 
     // --- Dirección: campos separados (calle, número, colonia, código postal) combinados en un solo texto para guardar ---
@@ -1072,6 +1103,23 @@
     // --- Teléfonos registrados del cliente (puede tener más de uno: el suyo, el de su pareja, etc.) ---
     let telefonosClienteActual = [];
 
+    // El pill del teléfono que esté aplicado AHORA mismo a esta reserva se marca con ✓ y fondo
+    // oscuro, para que quede claro cuál es (antes no había ninguna marca, y como el mismo número
+    // también aparece en los campos de abajo, parecía un duplicado sin sentido).
+    function claseTelefonoPill(seleccionado) {
+      return 'btn-telefono-guardado px-2.5 py-1 rounded-xl border-2 text-xs font-semibold transition-colors ' +
+        (seleccionado ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300');
+    }
+
+    function actualizarSeleccionTelefono() {
+      const actual = telefonoCompleto();
+      document.querySelectorAll('.btn-telefono-guardado').forEach(btn => {
+        const seleccionado = !!actual && btn.dataset.telefono === actual;
+        btn.className = claseTelefonoPill(seleccionado);
+        btn.textContent = (seleccionado ? '✓ ' : '') + btn.dataset.telefono;
+      });
+    }
+
     function renderizarTelefonos(telefonos) {
       const cont = document.getElementById('telefonos-cliente');
       const nota = document.getElementById('telefonos-nota');
@@ -1080,13 +1128,12 @@
         nota.textContent = clienteIdSeleccionado ? 'Este cliente todavía no tiene teléfonos guardados.' : '';
         return;
       }
-      nota.textContent = 'Toca uno para usarlo en esta reserva.';
+      nota.textContent = 'Toca uno para usarlo — el que tiene ✓ es el de esta reserva.';
       cont.innerHTML = telefonos.map(t => {
         const escapado = escapeHtml(t.telefono);
         return `
           <span class="relative inline-flex" data-telefono-wrap="${t.id}">
-            <button type="button" data-telefono="${escapado}"
-              class="btn-telefono-guardado px-3 py-1.5 rounded-xl border-2 border-slate-200 bg-white text-slate-600 text-xs font-semibold hover:border-slate-300">${escapado}</button>
+            <button type="button" data-telefono="${escapado}" class="${claseTelefonoPill(false)}">${escapado}</button>
             <button type="button" data-id="${t.id}" data-telefono="${escapado}" title="Eliminar este teléfono"
               class="btn-borrar-telefono absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] leading-4 flex items-center justify-center hover:bg-rose-600">×</button>
           </span>
@@ -1106,6 +1153,7 @@
           renderizarTelefonos(telefonosClienteActual);
         });
       });
+      actualizarSeleccionTelefono();
     }
 
     async function cargarTelefonosDeCliente(clienteId) {
