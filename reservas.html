@@ -685,9 +685,11 @@
         <tr class="border-b border-slate-100 hover:bg-slate-50">
           <td class="py-2 px-3 text-slate-400 font-mono text-xs">${r.numero_orden ? '#' + String(r.numero_orden).padStart(4, '0') : '—'}</td>
           <td class="py-2 px-3">
-            ${escapeHtml(r.cliente_nombre)}
-            ${activa ? '<span class="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">🏠 en curso</span>' : ''}
-            ${faltan.length ? `<span title="Faltan: ${escapeHtml(faltan.join(', '))}" class="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 cursor-help">⚠️ faltan datos</span>` : ''}
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span>${escapeHtml(r.cliente_nombre)}</span>
+              ${activa ? '<span class="shrink-0 whitespace-nowrap text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">🏠 en curso</span>' : ''}
+              ${faltan.length ? `<span title="Faltan: ${escapeHtml(faltan.join(', '))}" class="shrink-0 whitespace-nowrap text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 cursor-help">⚠️ faltan datos</span>` : ''}
+            </div>
           </td>
           <td class="py-2 px-3 text-slate-500">${escapeHtml(r.mascota_nombre) || '—'}</td>
           <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha_entrada)}</td>
