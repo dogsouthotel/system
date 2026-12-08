@@ -164,6 +164,10 @@
             <input id="direccion-colonia" placeholder="Colonia" class="col-span-2 border border-slate-300 rounded-lg px-3 py-2 text-sm">
             <input id="direccion-cp" placeholder="Código postal" inputmode="numeric" maxlength="5" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
           </div>
+          <div class="mt-2">
+            <label class="block text-xs text-slate-500 mb-1">Link de Google Maps <span class="text-slate-400">(opcional, para direcciones que Maps no encuentra bien por texto)</span></label>
+            <input id="direccion-link-maps" type="url" placeholder="https://maps.app.goo.gl/..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+          </div>
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Notas internas del cliente <span class="text-slate-400">(no se comparten con él)</span></label>
@@ -720,7 +724,7 @@
     // todas las reservas (y les actualiza cliente_nombre, que queda "congelado" por reserva), y
     // rescata dirección/notas si el cliente que se queda no las tenía. Al final borra el duplicado.
     async function combinarClientes(idMantener, idEliminar) {
-      const { data: clienteMantener } = await supabase.from('clientes').select('nombre, direccion, notas').eq('id', idMantener).single();
+      const { data: clienteMantener } = await supabase.from('clientes').select('nombre, direccion, link_maps, notas').eq('id', idMantener).single();
       const nombreFinal = clienteMantener.nombre;
 
       const [{ data: perrosMantener }, { data: perrosEliminar }] = await Promise.all([
@@ -750,9 +754,10 @@
       const { error: errorReservas } = await supabase.from('reservas').update({ cliente_id: idMantener, cliente_nombre: nombreFinal }).eq('cliente_id', idEliminar);
       if (errorReservas) throw errorReservas;
 
-      const { data: otroCliente } = await supabase.from('clientes').select('direccion, notas').eq('id', idEliminar).single();
+      const { data: otroCliente } = await supabase.from('clientes').select('direccion, link_maps, notas').eq('id', idEliminar).single();
       const actualizacionCliente = {};
       if (!clienteMantener.direccion && otroCliente?.direccion) actualizacionCliente.direccion = otroCliente.direccion;
+      if (!clienteMantener.link_maps && otroCliente?.link_maps) actualizacionCliente.link_maps = otroCliente.link_maps;
       if (!clienteMantener.notas && otroCliente?.notas) actualizacionCliente.notas = otroCliente.notas;
       if (Object.keys(actualizacionCliente).length) await supabase.from('clientes').update(actualizacionCliente).eq('id', idMantener);
 
@@ -1220,6 +1225,7 @@
     const campoNumero = document.getElementById('direccion-numero');
     const campoColonia = document.getElementById('direccion-colonia');
     const campoCp = document.getElementById('direccion-cp');
+    const campoLinkMaps = document.getElementById('direccion-link-maps');
 
     campoCp.addEventListener('input', () => { campoCp.value = campoCp.value.replace(/\D/g, '').slice(0, 5); });
     [campoCalle, campoNumero, campoColonia, campoCp].forEach(el => el.addEventListener('change', actualizarAvisoDatosFaltantes));
@@ -1255,6 +1261,8 @@
         campoColonia.value = resto.join(', ');
       }
     }
+
+    function aplicarLinkMaps(url) { campoLinkMaps.value = url || ''; }
 
     // Busca un cliente que ya exista con ese nombre exacto, o lo crea si no existe.
     async function resolverClienteId(nombre, direccion) {
@@ -1585,6 +1593,7 @@
         form.transporte_entrada.checked = !!reserva.transporte_entrada;
         form.transporte_salida.checked = !!reserva.transporte_salida;
         aplicarDireccion(reserva.direccion || '');
+        aplicarLinkMaps(reserva.link_maps || '');
         aplicarTelefono(reserva.telefono_cliente || '');
         form.anticipo.value = reserva.anticipo ?? '';
         form.liquidacion.value = reserva.liquidacion ?? '';
@@ -1596,6 +1605,7 @@
         form.estatus_pago.value = 'pendiente';
         aplicarTelefono('');
         aplicarDireccion('');
+        aplicarLinkMaps('');
       }
       document.getElementById('notas-cliente').value = '';
       actualizarBadgeEstatus();
@@ -1604,8 +1614,9 @@
       // tabla de clientes (igual que teléfono/dirección cuando la reserva no tenía su propio dato).
       if (reserva && clienteIdSeleccionado) {
         if (!reserva.telefono_cliente && telefonosClienteActual.length > 0) aplicarTelefono(telefonosClienteActual[0].telefono);
-        const { data: clienteActual } = await supabase.from('clientes').select('direccion, notas').eq('id', clienteIdSeleccionado).single();
+        const { data: clienteActual } = await supabase.from('clientes').select('direccion, link_maps, notas').eq('id', clienteIdSeleccionado).single();
         if (!reserva.direccion && clienteActual?.direccion) aplicarDireccion(clienteActual.direccion);
+        if (!reserva.link_maps && clienteActual?.link_maps) aplicarLinkMaps(clienteActual.link_maps);
         document.getElementById('notas-cliente').value = clienteActual?.notas || '';
       }
       actualizarCostoSugerido();
@@ -1745,14 +1756,16 @@
       if (!(await validarTransporte())) return;
       if (!(await validarCapacidadHotel())) return;
       const direccion = direccionCompleta();
+      const linkMaps = campoLinkMaps.value.trim();
       const telefono = telefonoCompleto();
       const clienteNombreValor = fd.get('cliente_nombre').trim();
       // Si Cliente quedó en blanco (permitido cuando Ajustes ya no lo tiene como obligatorio),
       // no se busca ni se crea ningún cliente — evita dejar un registro de cliente sin nombre.
       const clienteId = clienteNombreValor ? await resolverClienteId(clienteNombreValor, direccion) : null;
-      // La dirección y el teléfono quedan guardados también en el cliente (no solo en esta
-      // reserva), para que la próxima vez que reserve ya estén disponibles.
+      // La dirección, el link de Maps y el teléfono quedan guardados también en el cliente (no
+      // solo en esta reserva), para que la próxima vez que reserve ya estén disponibles.
       if (clienteId && direccion) await supabase.from('clientes').update({ direccion }).eq('id', clienteId);
+      if (clienteId) await supabase.from('clientes').update({ link_maps: linkMaps || null }).eq('id', clienteId);
       if (clienteId) await guardarTelefonoSiNuevo(clienteId, telefono);
       if (clienteId) await supabase.from('clientes').update({ notas: document.getElementById('notas-cliente').value.trim() || null }).eq('id', clienteId);
       const payload = {
@@ -1764,6 +1777,7 @@
         transporte_entrada: form.transporte_entrada.checked,
         transporte_salida: form.transporte_salida.checked,
         direccion: direccion || null,
+        link_maps: linkMaps || null,
         telefono_cliente: telefono || null,
         anticipo: fd.get('anticipo') ? Number(fd.get('anticipo')) : null,
         liquidacion: fd.get('liquidacion') ? Number(fd.get('liquidacion')) : null,

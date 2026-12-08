@@ -155,7 +155,7 @@
         document.getElementById('rango-label').textContent = fmtMesLargo(fecha);
       }
 
-      const camposReserva = 'id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, transporte_entrada, transporte_salida, direccion, telefono_cliente, total, anticipo, liquidacion, estatus_pago';
+      const camposReserva = 'id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, transporte_entrada, transporte_salida, direccion, link_maps, telefono_cliente, total, anticipo, liquidacion, estatus_pago';
       const [{ data: entradas, error: err1 }, { data: salidas, error: err2 }] = await Promise.all([
         supabase.from('vista_transporte_calendario').select(camposReserva).gte('fecha_entrada', desde).lte('fecha_entrada', hasta).order('fecha_entrada'),
         supabase.from('vista_transporte_calendario').select(camposReserva).gte('fecha_salida', desde).lte('fecha_salida', hasta).order('fecha_salida'),
@@ -211,7 +211,9 @@
             ${fechaComplementaria ? `<p class="text-xs text-slate-400 mt-0.5">${fechaComplementaria}</p>` : ''}
             <div class="flex flex-wrap gap-1.5 mt-1.5">
               ${r.direccion
-                ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.direccion)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100">📍 <span class="underline">${escapeHtml(r.direccion)}</span></a>`
+                ? `<a href="${r.link_maps ? escapeHtml(r.link_maps) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.direccion)}`}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100">📍 <span class="underline">${escapeHtml(r.direccion)}</span></a>`
+                : r.link_maps
+                ? `<a href="${escapeHtml(r.link_maps)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100">📍 <span class="underline">Ver ubicación en Maps</span></a>`
                 : `<span class="text-xs text-slate-300 italic">📍 Sin dirección registrada</span>`}
               ${telLimpio
                 ? `<a href="tel:${escapeHtml(telLimpio)}" class="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100">📞 <span class="underline">${escapeHtml(r.telefono_cliente)}</span></a>`
