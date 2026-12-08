@@ -96,6 +96,29 @@ export function money(n) {
   return v.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
 }
 
+// Pone un valor dentro de comillas si hace falta (si tiene coma, comilla o salto de línea),
+// para que el CSV se abra bien en Excel/Sheets aunque el texto tenga esos caracteres.
+export function celdaCsv(valor) {
+  const texto = valor === null || valor === undefined ? '' : String(valor);
+  if (/[",\n]/.test(texto)) return '"' + texto.replace(/"/g, '""') + '"';
+  return texto;
+}
+
+// Arma un CSV (con BOM para que Excel detecte bien los acentos) y dispara su descarga.
+// filas: arreglo de arreglos de valores, en el mismo orden que encabezados.
+export function descargarCSV(nombreArchivo, encabezados, filas) {
+  const csv = '﻿' + [encabezados.join(','), ...filas.map(fila => fila.map(celdaCsv).join(','))].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombreArchivo;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 export function fmtDate(d) {
   if (!d) return '—';
   const dt = new Date(d + 'T00:00:00');

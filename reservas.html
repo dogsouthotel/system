@@ -64,6 +64,7 @@
         </select>
       </div>
       <button id="btn-filtrar" class="text-sm text-slate-600 border border-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-50">Filtrar</button>
+      <button id="btn-exportar" class="text-sm text-slate-600 border border-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-50">⬇ Exportar CSV</button>
       <span id="contador" class="text-xs text-slate-400 ml-auto"></span>
     </div>
 
@@ -300,7 +301,7 @@
   </div>
 
   <script type="module">
-    import { supabase, requireAccess, money, fmtDate, escapeHtml } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, escapeHtml, descargarCSV } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     const acceso = await requireAccess('reservas');
@@ -554,16 +555,15 @@
       });
     }
 
-    async function cargarReservas() {
-      document.getElementById('tabla-reservas').innerHTML = '<tr><td colspan="11" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
+    // Aplica a una query de "reservas" los mismos filtros/orden del panel de arriba, para que la
+    // lista paginada y la exportación a CSV siempre busquen exactamente lo mismo.
+    function aplicarFiltrosReserva(q) {
       const cliente = document.getElementById('f-cliente').value.trim().replace(/,/g, ' ');
       const estatus = document.getElementById('f-estatus').value;
       const desdeFecha = document.getElementById('f-desde').value;
       const hastaFecha = document.getElementById('f-hasta').value;
       const orden = document.getElementById('f-orden').value;
       const hoy = hoyLocal();
-
-      let q = supabase.from('reservas').select('*, mascotas(raza, alergias)', { count: 'exact' });
       if (cliente) q = q.or(`cliente_nombre.ilike.%${cliente}%,mascota_nombre.ilike.%${cliente}%`);
       if (estatus) q = q.eq('estatus_pago', estatus);
       if (desdeFecha) q = q.gte('fecha_entrada', desdeFecha);
@@ -579,6 +579,14 @@
       else if (orden === 'salida_asc') q = q.gte('fecha_salida', hoy).order('fecha_salida', { ascending: true, nullsFirst: false });
       else if (orden === 'creado_desc') q = q.order('created_at', { ascending: false });
       else q = q.order('fecha_entrada', { ascending: false, nullsFirst: false });
+      return q;
+    }
+
+    async function cargarReservas() {
+      document.getElementById('tabla-reservas').innerHTML = '<tr><td colspan="11" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
+      const hoy = hoyLocal();
+      let q = supabase.from('reservas').select('*, mascotas(raza, alergias)', { count: 'exact' });
+      q = aplicarFiltrosReserva(q);
 
       const desdeIdx = paginaReservas * PAGE_SIZE;
       q = q.range(desdeIdx, desdeIdx + PAGE_SIZE - 1);
@@ -649,6 +657,39 @@
       });
 
     }
+
+    // Exporta a CSV todas las reservas que cumplen los filtros actuales (sin paginar), para
+    // poder revisarlas o compartirlas fuera de la app (ej. en Excel).
+    async function exportarCSV() {
+      const btn = document.getElementById('btn-exportar');
+      btn.disabled = true;
+      try {
+        let q = supabase.from('reservas').select('*');
+        q = aplicarFiltrosReserva(q);
+        const { data, error } = await q;
+        if (error) { alert('No se pudo exportar: ' + error.message); return; }
+        const encabezados = ['Orden', 'Cliente', 'Mascota', 'Entrada', 'Salida', 'Transporte entrada', 'Transporte salida', 'Teléfono', 'Dirección', 'Anticipo', 'Liquidación', 'Total', 'Le falta pagar', 'Estatus', 'Notas'];
+        const filas = data.map(r => {
+          const pagado = Number(r.anticipo || 0) + Number(r.liquidacion || 0);
+          const saldo = Number(r.total || 0) - pagado;
+          const estatusCalculado = calcularEstatus(pagado, Number(r.total || 0));
+          return [
+            r.numero_orden ? String(r.numero_orden).padStart(4, '0') : '',
+            r.cliente_nombre || '', r.mascota_nombre || '',
+            r.fecha_entrada || '', r.fecha_salida || '',
+            r.transporte_entrada ? 'Sí' : 'No', r.transporte_salida ? 'Sí' : 'No',
+            r.telefono_cliente || '', r.direccion || '',
+            r.anticipo ?? '', r.liquidacion ?? '', r.total ?? '', saldo,
+            ETIQUETAS_ESTATUS[estatusCalculado] || '', r.notas || '',
+          ];
+        });
+        descargarCSV(`reservas_${hoyLocal()}.csv`, encabezados, filas);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById('btn-exportar').addEventListener('click', exportarCSV);
 
     document.getElementById('btn-filtrar').addEventListener('click', () => { paginaReservas = 0; cargarReservas(); });
     document.getElementById('f-cliente').addEventListener('keydown', e => { if (e.key === 'Enter') { paginaReservas = 0; cargarReservas(); } });

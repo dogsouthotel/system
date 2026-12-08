@@ -81,6 +81,7 @@
         </div>
         <button id="btn-filtrar-gastos" class="text-sm text-slate-600 border border-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-50">Filtrar</button>
         <button id="btn-limpiar-gastos" class="text-sm text-slate-500 hover:text-slate-900 px-2 py-1.5">Limpiar</button>
+        <button id="btn-exportar-gastos" class="text-sm text-slate-600 border border-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-50">⬇ Exportar CSV</button>
         <span id="contador-gastos" class="text-xs text-slate-400 ml-auto"></span>
       </div>
 
@@ -356,7 +357,7 @@
   </div>
 
   <script type="module">
-    import { supabase, requireAccess, money, fmtDate, escapeHtml } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, escapeHtml, descargarCSV } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     const PAGE_SIZE = 50;
@@ -425,16 +426,11 @@
         categoriasData.map(c => `<option value="${c.id}">${escapeHtml(c.nombre)}</option>`).join('');
     }
 
-    async function cargarGastos() {
-      document.getElementById('tabla-gastos').innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
+    // Aplica a una query de "gastos" los mismos filtros del panel de arriba, para que la lista
+    // paginada y la exportación a CSV siempre busquen exactamente lo mismo.
+    function aplicarFiltrosGasto(q) {
       const mes = document.getElementById('f-mes').value; // "YYYY-MM" o ""
       const categoriaId = document.getElementById('f-categoria').value;
-
-      let q = supabase
-        .from('gastos')
-        .select('id, fecha, descripcion, monto, categoria_id, recurrente_id, categorias_gasto(nombre)', { count: 'exact' })
-        .order('fecha', { ascending: false });
-
       if (mes) {
         const [anio, mesNum] = mes.split('-').map(Number);
         const desde = `${mes}-01`;
@@ -443,6 +439,16 @@
         q = q.gte('fecha', desde).lt('fecha', hasta);
       }
       if (categoriaId) q = q.eq('categoria_id', categoriaId);
+      return q;
+    }
+
+    async function cargarGastos() {
+      document.getElementById('tabla-gastos').innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
+      let q = supabase
+        .from('gastos')
+        .select('id, fecha, descripcion, monto, categoria_id, recurrente_id, categorias_gasto(nombre)', { count: 'exact' })
+        .order('fecha', { ascending: false });
+      q = aplicarFiltrosGasto(q);
 
       const desdeIdx = paginaGastos * PAGE_SIZE;
       q = q.range(desdeIdx, desdeIdx + PAGE_SIZE - 1);
@@ -482,6 +488,25 @@
         });
       });
     }
+
+    // Exporta a CSV todos los gastos que cumplen los filtros actuales (sin paginar).
+    async function exportarGastosCSV() {
+      const btn = document.getElementById('btn-exportar-gastos');
+      btn.disabled = true;
+      try {
+        let q = supabase.from('gastos').select('fecha, descripcion, monto, categorias_gasto(nombre)').order('fecha', { ascending: false });
+        q = aplicarFiltrosGasto(q);
+        const { data, error } = await q;
+        if (error) { alert('No se pudo exportar: ' + error.message); return; }
+        const encabezados = ['Fecha', 'Categoría', 'Descripción', 'Monto'];
+        const filas = (data || []).map(g => [g.fecha || '', g.categorias_gasto?.nombre || 'Sin categoría', g.descripcion || '', g.monto ?? '']);
+        descargarCSV(`gastos_${hoyLocal()}.csv`, encabezados, filas);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById('btn-exportar-gastos').addEventListener('click', exportarGastosCSV);
 
     document.getElementById('btn-filtrar-gastos').addEventListener('click', () => { paginaGastos = 0; cargarGastos(); });
     document.getElementById('btn-limpiar-gastos').addEventListener('click', () => {
