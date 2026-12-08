@@ -345,12 +345,20 @@
       if ((r.transporte_entrada || r.transporte_salida) && !r.direccion) faltan.push('Dirección');
       if (camposImportantesActivos.has('telefono_cliente') && !r.telefono_cliente) faltan.push('Teléfono');
       if (camposImportantesActivos.has('fecha_salida') && !r.fecha_salida) faltan.push('Fecha de salida');
-      if (camposImportantesActivos.has('mascota_alergias') || camposImportantesActivos.has('mascota_raza')) {
+      const CAMPOS_PERRO = [
+        { clave: 'mascota_alergias', etiqueta: 'Alergias del perro', faltaSi: p => !p.alergias },
+        { clave: 'mascota_raza', etiqueta: 'Raza del perro', faltaSi: p => !p.raza },
+        { clave: 'mascota_sexo', etiqueta: 'Sexo del perro', faltaSi: p => !p.sexo },
+        { clave: 'mascota_esterilizado', etiqueta: 'Esterilizado (perro)', faltaSi: p => !p.esterilizado },
+        { clave: 'mascota_temperamento', etiqueta: 'Temperamento del perro', faltaSi: p => !p.temperamento || !p.temperamento.length },
+      ];
+      if (CAMPOS_PERRO.some(c => camposImportantesActivos.has(c.clave))) {
         const nombresReserva = parsearNombresMascotas(r.mascota_nombre).map(normalizarNombre);
         const perrosReserva = (perrosDelCliente || []).filter(p => nombresReserva.includes(normalizarNombre(p.nombre)));
         if (perrosReserva.length) {
-          if (camposImportantesActivos.has('mascota_alergias') && perrosReserva.some(p => !p.alergias)) faltan.push('Alergias del perro');
-          if (camposImportantesActivos.has('mascota_raza') && perrosReserva.some(p => !p.raza)) faltan.push('Raza del perro');
+          CAMPOS_PERRO.forEach(c => {
+            if (camposImportantesActivos.has(c.clave) && perrosReserva.some(c.faltaSi)) faltan.push(c.etiqueta);
+          });
         }
       }
       return faltan;
@@ -706,7 +714,7 @@
       const clienteIdsPagina = [...new Set(data.map(r => r.cliente_id).filter(Boolean))];
       const mascotasPorCliente = {};
       if (clienteIdsPagina.length) {
-        const { data: mascotasPagina } = await supabase.from('mascotas').select('cliente_id, nombre, alergias, raza').in('cliente_id', clienteIdsPagina);
+        const { data: mascotasPagina } = await supabase.from('mascotas').select('cliente_id, nombre, alergias, raza, sexo, esterilizado, temperamento').in('cliente_id', clienteIdsPagina);
         (mascotasPagina || []).forEach(m => {
           if (!mascotasPorCliente[m.cliente_id]) mascotasPorCliente[m.cliente_id] = [];
           mascotasPorCliente[m.cliente_id].push(m);
