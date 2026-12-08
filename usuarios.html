@@ -36,6 +36,20 @@
       </p>
     </div>
 
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-2">
+      <p class="text-sm font-medium text-slate-800">Invitar a alguien nuevo</p>
+      <p class="text-xs text-slate-500">
+        Escribe su correo y marca qué va a poder usar. Avísale que entre a la página de inicio de
+        sesión y cree su cuenta con ese mismo correo — en cuanto lo haga, va a tener estos
+        permisos puestos automáticamente, sin que tengas que volver a configurar nada.
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <input id="invitar-email" type="email" placeholder="correo@ejemplo.com" class="flex-1 min-w-[12rem] border border-slate-300 rounded-lg px-3 py-2 text-sm">
+        <button type="button" id="btn-invitar" class="text-sm bg-slate-900 text-white rounded-lg px-4 py-2 hover:bg-slate-800 whitespace-nowrap">+ Invitar</button>
+      </div>
+    </div>
+
+    <div id="lista-invitaciones" class="space-y-3"></div>
     <div id="lista-usuarios" class="space-y-3"></div>
   </main>
 
@@ -62,6 +76,9 @@
       { key: 'transporte', label: 'Transporte', emoji: '🚐', color: 'bg-sky-50 border-sky-300 text-sky-700' },
       { key: 'ajustes', label: 'Ajustes', emoji: '⚙️', color: 'bg-violet-50 border-violet-300 text-violet-700' },
     ];
+
+    let invitacionesActuales = [];
+    let usuariosActuales = [];
 
     const acceso = await requireAdmin();
     if (acceso) {
@@ -93,21 +110,35 @@
     async function cargarUsuarios() {
       const { data: { user } } = await supabase.auth.getUser();
       const miId = user?.id;
-      const { data, error } = await supabase.from('perfiles').select('*').order('created_at');
+      const [{ data: usuarios, error: errUsuarios }, { data: invitaciones, error: errInv }] = await Promise.all([
+        supabase.from('perfiles').select('*').order('created_at'),
+        supabase.from('invitaciones').select('*').order('created_at'),
+      ]);
+
+      const contInv = document.getElementById('lista-invitaciones');
+      if (errInv) {
+        console.error(errInv);
+        contInv.innerHTML = '';
+      } else {
+        invitacionesActuales = invitaciones || [];
+        contInv.innerHTML = invitacionesActuales.map(i => tarjetaInvitacion(i)).join('');
+      }
+
       const cont = document.getElementById('lista-usuarios');
-      if (error) {
-        console.error(error);
+      if (errUsuarios) {
+        console.error(errUsuarios);
         cont.innerHTML = '<p class="text-center text-rose-500 text-sm py-6">No se pudieron cargar los usuarios. Intenta recargar la página.</p>';
         return;
       }
-      if (!data || !data.length) {
+      if (!usuarios || !usuarios.length) {
         cont.innerHTML = '<p class="text-center text-slate-400 text-sm py-6">Sin usuarios</p>';
         return;
       }
 
-      cont.innerHTML = data.map(u => tarjetaUsuario(u, miId)).join('');
+      usuariosActuales = usuarios;
+      cont.innerHTML = usuarios.map(u => tarjetaUsuario(u, miId)).join('');
 
-      data.forEach(u => {
+      usuarios.forEach(u => {
         const esMiPropiaCuenta = u.id === miId;
 
         const toggleAdmin = document.getElementById(`admin-${u.id}`);
@@ -139,6 +170,96 @@
         });
       });
     }
+
+    // --- Invitaciones: misma tarjeta visual que un usuario ya registrado, pero escribiendo en
+    // la tabla "invitaciones" en vez de "perfiles". Usa delegación de eventos (un solo listener
+    // en el contenedor) porque el correo, al tener "@" y ".", no sirve como id de elemento.
+    function tarjetaInvitacion(inv) {
+      const esAdmin = inv.rol === 'admin';
+      const permitidas = inv.paginas_permitidas || [];
+      return `
+        <div class="bg-white rounded-xl shadow-sm border border-dashed border-slate-300 p-4 space-y-3" data-invitacion="${escapeHtml(inv.email)}">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <p class="text-sm font-medium text-slate-900">${escapeHtml(inv.email)} <span class="text-xs text-amber-600 font-normal">· invitación pendiente</span></p>
+              <p class="text-xs text-slate-400">Va a tener estos permisos en cuanto cree su cuenta con este correo.</p>
+            </div>
+            <button class="btn-inv-admin flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full border ${esAdmin ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'}">
+              <span class="toggle-admin w-9 h-5 rounded-full flex items-center px-0.5 ${esAdmin ? 'bg-amber-400 justify-end' : 'bg-slate-300 justify-start'}">
+                <span class="toggle-admin-dot w-4 h-4 rounded-full bg-white shadow"></span>
+              </span>
+              <span class="text-xs font-semibold ${esAdmin ? 'text-amber-700' : 'text-slate-500'}">⭐ Administrador</span>
+            </button>
+          </div>
+
+          ${esAdmin ? `
+            <p class="text-xs text-slate-400 bg-slate-50 rounded-lg px-3 py-2">Como administrador, va a ver y poder usar todas las pestañas automáticamente.</p>
+          ` : `
+            <div>
+              <p class="text-xs text-slate-500 mb-1.5">Va a poder entrar a:</p>
+              <div class="flex flex-wrap gap-1.5">
+                ${PAGINAS.map(p => {
+                  const activa = permitidas.includes(p.key);
+                  return `
+                    <button class="btn-inv-pagina pill text-xs font-medium px-3 py-1.5 rounded-full border ${activa ? p.color : 'bg-white border-slate-200 text-slate-400 hover:border-slate-300'}" data-key="${p.key}">
+                      ${p.emoji} ${p.label}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              ${!permitidas.length ? '<p class="text-xs text-slate-400 mt-2">Sin pestañas asignadas todavía.</p>' : ''}
+            </div>
+          `}
+          <button type="button" class="btn-cancelar-invitacion text-xs text-rose-500 hover:text-rose-700">Cancelar invitación</button>
+        </div>
+      `;
+    }
+
+    document.getElementById('lista-invitaciones').addEventListener('click', async (e) => {
+      const card = e.target.closest('[data-invitacion]');
+      if (!card) return;
+      const email = card.dataset.invitacion;
+      const inv = invitacionesActuales.find(i => i.email === email);
+      if (!inv) return;
+
+      if (e.target.closest('.btn-inv-admin')) {
+        const nuevoRol = inv.rol === 'admin' ? 'sin_asignar' : 'admin';
+        const { error } = await supabase.from('invitaciones').update({ rol: nuevoRol }).eq('email', email);
+        if (error) { alert(error.message); return; }
+        await cargarUsuarios();
+      } else if (e.target.closest('.btn-inv-pagina')) {
+        const key = e.target.closest('.btn-inv-pagina').dataset.key;
+        const actuales = inv.paginas_permitidas || [];
+        const nuevas = actuales.includes(key) ? actuales.filter(x => x !== key) : [...actuales, key];
+        const { error } = await supabase.from('invitaciones').update({ paginas_permitidas: nuevas }).eq('email', email);
+        if (error) { alert(error.message); return; }
+        await cargarUsuarios();
+      } else if (e.target.closest('.btn-cancelar-invitacion')) {
+        const ok = await pedirConfirmacion(`¿Cancelar la invitación a ${email}? Si esa persona ya tenía el link para registrarse, podrá crear su cuenta igual, pero no va a tener ningún permiso puesto.`);
+        if (!ok) return;
+        const { error } = await supabase.from('invitaciones').delete().eq('email', email);
+        if (error) { alert(error.message); return; }
+        await cargarUsuarios();
+      }
+    });
+
+    document.getElementById('btn-invitar').addEventListener('click', async () => {
+      const input = document.getElementById('invitar-email');
+      const email = input.value.trim().toLowerCase();
+      if (!email || !email.includes('@')) { alert('Escribe un correo válido.'); return; }
+      if (usuariosActuales.some(u => (u.email || '').toLowerCase() === email)) {
+        alert('Esa persona ya tiene cuenta — edita sus permisos en la lista de abajo.');
+        return;
+      }
+      if (invitacionesActuales.some(i => i.email === email)) {
+        alert('Ya hay una invitación pendiente para ese correo.');
+        return;
+      }
+      const { error } = await supabase.from('invitaciones').insert({ email });
+      if (error) { alert(error.message); return; }
+      input.value = '';
+      await cargarUsuarios();
+    });
 
     function tarjetaUsuario(u, miId) {
       const esAdmin = u.rol === 'admin';

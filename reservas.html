@@ -287,9 +287,12 @@
           <textarea id="perfil-notas" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
         </div>
       </div>
-      <div class="flex justify-end gap-2 mt-5">
-        <button type="button" id="perfil-cancelar" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
-        <button type="button" id="perfil-guardar" class="px-4 py-2 text-sm rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Guardar</button>
+      <div class="flex justify-between items-center gap-2 mt-5">
+        <button type="button" id="perfil-eliminar" class="text-sm text-rose-500 hover:text-rose-700">Eliminar perro</button>
+        <div class="flex gap-2">
+          <button type="button" id="perfil-cancelar" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
+          <button type="button" id="perfil-guardar" class="px-4 py-2 text-sm rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Guardar</button>
+        </div>
       </div>
     </div>
   </div>
@@ -899,28 +902,14 @@
             <button type="button" data-nombre="${nombreEscapado}" data-activo="${marcado ? '1' : ''}">${nombreEscapado}</button>
             <button type="button" data-id="${p.id}" title="Ver/editar perfil"
               class="btn-editar-perro absolute -top-1.5 -left-1.5 w-4 h-4 rounded-full bg-slate-500 text-white text-[10px] leading-4 flex items-center justify-center hover:bg-slate-600">✎</button>
-            <button type="button" data-id="${p.id}" data-nombre="${nombreEscapado}" title="Eliminar a este perro"
-              class="btn-borrar-perro absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] leading-4 flex items-center justify-center hover:bg-rose-600">×</button>
           </span>
         `;
       }).join('');
-      cont.querySelectorAll('button[data-nombre]:not(.btn-borrar-perro)').forEach(btn => {
+      cont.querySelectorAll('button[data-nombre]').forEach(btn => {
         estiloBotonPerro(btn);
         btn.addEventListener('click', () => {
           btn.dataset.activo = btn.dataset.activo === '1' ? '' : '1';
           estiloBotonPerro(btn);
-          actualizarMascotaDesdeCheckboxes();
-        });
-      });
-      cont.querySelectorAll('.btn-borrar-perro').forEach(btn => {
-        btn.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          const ok = await pedirConfirmacion(`¿Seguro que quieres eliminar a ${btn.dataset.nombre}? Esta acción no se puede deshacer.`);
-          if (!ok) return;
-          const { error } = await supabase.from('mascotas').delete().eq('id', btn.dataset.id);
-          if (error) { alert(error.message); return; }
-          perrosClienteActual = perrosClienteActual.filter(p => p.id !== btn.dataset.id);
-          renderizarPerros(perrosClienteActual);
           actualizarMascotaDesdeCheckboxes();
         });
       });
@@ -974,6 +963,19 @@
 
     document.getElementById('perfil-cancelar').addEventListener('click', cerrarPerfilPerro);
 
+    document.getElementById('perfil-eliminar').addEventListener('click', async () => {
+      const id = document.getElementById('perfil-perro-id').value;
+      const nombre = document.getElementById('perfil-perro-nombre').textContent;
+      const ok = await pedirConfirmacion(`¿Seguro que quieres eliminar a ${nombre}? Esta acción no se puede deshacer.`);
+      if (!ok) return;
+      const { error } = await supabase.from('mascotas').delete().eq('id', id);
+      if (error) { alert(error.message); return; }
+      perrosClienteActual = perrosClienteActual.filter(p => p.id !== id);
+      renderizarPerros(perrosClienteActual);
+      actualizarMascotaDesdeCheckboxes();
+      cerrarPerfilPerro();
+    });
+
     document.getElementById('perfil-guardar').addEventListener('click', async () => {
       const id = document.getElementById('perfil-perro-id').value;
       const esterilizadoValor = document.getElementById('perfil-esterilizado').value;
@@ -1008,7 +1010,7 @@
       inputPerro.value = '';
       perrosClienteActual.push(nuevoPerro);
       renderizarPerros(perrosClienteActual);
-      const nuevoBtn = document.querySelector(`#perros-cliente button[data-nombre="${CSS.escape(nuevoPerro.nombre)}"]:not(.btn-borrar-perro)`);
+      const nuevoBtn = document.querySelector(`#perros-cliente button[data-nombre="${CSS.escape(nuevoPerro.nombre)}"]`);
       if (nuevoBtn) { nuevoBtn.dataset.activo = '1'; estiloBotonPerro(nuevoBtn); }
       actualizarMascotaDesdeCheckboxes();
     });
