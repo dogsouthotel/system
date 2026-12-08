@@ -598,12 +598,16 @@
       const saldoEl = document.getElementById(`saldo-${id}`);
       const estatusEl = document.getElementById(`estatus-${id}`);
       if (!inputAnticipo || !inputLiquidacion || !totalEl || !saldoEl || !estatusEl) return;
-      const total = Number(totalEl.dataset.total || 0);
+      const sinTotal = totalEl.dataset.total === '';
+      const total = sinTotal ? 0 : Number(totalEl.dataset.total);
       const pagado = Number(inputAnticipo.value || 0) + Number(inputLiquidacion.value || 0);
-      const saldo = total - pagado;
-      if (saldo > 0) { saldoEl.textContent = money(saldo); saldoEl.className = 'text-amber-600'; }
-      else if (saldo < 0) { saldoEl.textContent = `+${money(-saldo)} de más`; saldoEl.className = 'text-sky-600'; }
-      else { saldoEl.textContent = money(0); saldoEl.className = 'text-emerald-600'; }
+      if (sinTotal) { saldoEl.textContent = '—'; saldoEl.className = 'text-slate-400'; }
+      else {
+        const saldo = total - pagado;
+        if (saldo > 0) { saldoEl.textContent = money(saldo); saldoEl.className = 'text-amber-600'; }
+        else if (saldo < 0) { saldoEl.textContent = `+${money(-saldo)} de más`; saldoEl.className = 'text-sky-600'; }
+        else { saldoEl.textContent = money(0); saldoEl.className = 'text-emerald-600'; }
+      }
       const estatusCalculado = calcularEstatus(pagado, total);
       estatusEl.className = 'inline-block text-xs font-medium px-3 py-1.5 rounded-full ' + estatusBadge(estatusCalculado);
       estatusEl.textContent = ETIQUETAS_ESTATUS[estatusCalculado];
@@ -754,12 +758,18 @@
       document.getElementById('btn-pag-next').disabled = paginaReservas >= totalPaginas - 1;
       document.getElementById('tabla-reservas').innerHTML = data.map(r => {
         const pagado = Number(r.anticipo || 0) + Number(r.liquidacion || 0);
-        const saldo = Number(r.total || 0) - pagado;
+        const sinTotal = r.total === null || r.total === undefined;
         const estatusCalculado = calcularEstatus(pagado, Number(r.total || 0));
         let saldoTexto, saldoClase;
-        if (saldo > 0) { saldoTexto = money(saldo); saldoClase = 'text-amber-600'; }
-        else if (saldo < 0) { saldoTexto = `+${money(-saldo)} de más`; saldoClase = 'text-sky-600'; }
-        else { saldoTexto = money(0); saldoClase = 'text-emerald-600'; }
+        // Con Total sin definir (ahora permitido), "pagado - total" daría $0 y se vería como ya
+        // saldado — mejor avisar que falta ponerle precio en vez de sugerir que no debe nada.
+        if (sinTotal) { saldoTexto = '—'; saldoClase = 'text-slate-400'; }
+        else {
+          const saldo = Number(r.total) - pagado;
+          if (saldo > 0) { saldoTexto = money(saldo); saldoClase = 'text-amber-600'; }
+          else if (saldo < 0) { saldoTexto = `+${money(-saldo)} de más`; saldoClase = 'text-sky-600'; }
+          else { saldoTexto = money(0); saldoClase = 'text-emerald-600'; }
+        }
         const activa = r.fecha_entrada && r.fecha_salida && r.fecha_entrada <= hoy && r.fecha_salida >= hoy;
         const faltan = datosFaltantes(r, mascotasPorCliente[r.cliente_id]);
         return `
@@ -781,7 +791,7 @@
           <td class="py-2 px-3 text-right">
             <input type="number" step="500" min="0" value="${r.liquidacion ?? ''}" data-id="${r.id}" data-campo="liquidacion" class="w-24 border border-slate-200 rounded px-2 py-1 text-right text-sm campo-editable">
           </td>
-          <td class="py-2 px-3 text-right font-medium" id="total-${r.id}" data-total="${r.total || 0}">${r.total == null ? 'Sin definir' : money(r.total)}</td>
+          <td class="py-2 px-3 text-right font-medium" id="total-${r.id}" data-total="${r.total ?? ''}">${r.total == null ? 'Sin definir' : money(r.total)}</td>
           <td class="py-2 px-3 text-right font-medium">
             <span id="saldo-${r.id}" class="${saldoClase}">${saldoTexto}</span>
           </td>

@@ -433,16 +433,21 @@
     function renderTablaPendientes(lista, { buscando }) {
       const tbody = document.getElementById('tabla-pendientes');
       const filas = buscando ? lista : lista.slice(0, 10);
-      tbody.innerHTML = filas.map(r => `
+      tbody.innerHTML = filas.map(r => {
+        // Con Total sin definir (ahora permitido en Reservas), total/saldo vienen null de la
+        // vista — mostrarlos como "$0" se vería como ya saldado, así que se avisa en vez de eso.
+        const sinTotal = r.total === null || r.total === undefined;
+        return `
         <tr class="border-b border-slate-100">
           <td class="py-2 pr-4">${escapeHtml(r.cliente_nombre) || '—'}</td>
           <td class="py-2 pr-4 text-slate-500">${escapeHtml(r.mascota_nombre) || '—'}</td>
           <td class="py-2 pr-4 text-slate-500">${fmtDate(r.fecha_entrada)}</td>
-          <td class="py-2 pr-4 text-right">${money(r.total)}</td>
+          <td class="py-2 pr-4 text-right ${sinTotal ? 'text-slate-400' : ''}">${sinTotal ? 'Sin definir' : money(r.total)}</td>
           <td class="py-2 pr-4 text-right text-slate-500">${money(r.pagado)}</td>
-          <td class="py-2 pr-4 text-right font-medium text-amber-600">${money(r.saldo)}</td>
+          <td class="py-2 pr-4 text-right font-medium ${sinTotal ? 'text-slate-400' : 'text-amber-600'}">${sinTotal ? '—' : money(r.saldo)}</td>
         </tr>
-      `).join('') || `<tr><td colspan="6" class="py-4 text-center text-slate-400">${buscando ? 'Sin resultados' : 'Sin pagos pendientes 🎉'}</td></tr>`;
+      `;
+      }).join('') || `<tr><td colspan="6" class="py-4 text-center text-slate-400">${buscando ? 'Sin resultados' : 'Sin pagos pendientes 🎉'}</td></tr>`;
     }
 
     document.getElementById('buscar-pendiente').addEventListener('input', (e) => {
