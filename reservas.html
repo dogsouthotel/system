@@ -71,6 +71,7 @@
       <table class="w-full text-sm">
         <thead class="bg-slate-50">
           <tr class="text-left text-slate-500 border-b border-slate-200">
+            <th class="py-2 px-3">Orden</th>
             <th class="py-2 px-3">Cliente</th>
             <th class="py-2 px-3">Mascota</th>
             <th class="py-2 px-3">Entrada</th>
@@ -127,6 +128,7 @@
           <label class="block text-xs text-slate-500 mb-1">Fecha salida</label>
           <input name="fecha_salida" type="date" required class="w-full border border-slate-300 rounded-lg px-3 py-2 campo-calculo">
         </div>
+        <p id="capacidad-hotel-aviso" class="col-span-2 text-xs text-amber-600 -mt-1 hidden"></p>
         <div>
           <label class="block text-xs text-slate-500 mb-1"># de perros</label>
           <div class="w-full border border-slate-200 bg-slate-50 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700">
@@ -302,11 +304,30 @@
     import { renderNav } from './assets/nav.js';
 
     const acceso = await requireAccess('reservas');
-    let tarifas = { precio_noche_base: 500, precio_noche_adicional: 250, costo_transporte_tramo: 500, capacidad_transporte_dia: 0, capacidad_solo_aviso: 0, bloquear_domingos: 1 };
+    let tarifas = { precio_noche_base: 500, precio_noche_adicional: 250, costo_transporte_tramo: 500, capacidad_transporte_dia: 0, capacidad_solo_aviso: 0, bloquear_domingos: 1, capacidad_hotel_perros: 0, capacidad_hotel_solo_aviso: 0 };
     let diasFestivos = [];
+    let camposImportantesActivos = new Set();
     const PAGE_SIZE = 50;
     let paginaReservas = 0;
     let vistaActiva = 'todas';
+
+    // Qué cuenta como "dato importante" (se configura en Ajustes) y cómo se detecta que falta en
+    // una reserva. La dirección no está aquí: tiene su propia regla, solo cuenta si hay transporte.
+    const CAMPOS_IMPORTANTES_DEF = {
+      telefono_cliente: { etiqueta: 'Teléfono', falta: r => !r.telefono_cliente },
+      fecha_salida: { etiqueta: 'Fecha de salida', falta: r => !r.fecha_salida },
+      mascota_alergias: { etiqueta: 'Alergias del perro', falta: r => !r.mascotas?.alergias },
+      mascota_raza: { etiqueta: 'Raza del perro', falta: r => !r.mascotas?.raza },
+    };
+
+    function datosFaltantes(r) {
+      const faltan = [];
+      if ((r.transporte_entrada || r.transporte_salida) && !r.direccion) faltan.push('Dirección');
+      for (const [clave, def] of Object.entries(CAMPOS_IMPORTANTES_DEF)) {
+        if (camposImportantesActivos.has(clave) && def.falta(r)) faltan.push(def.etiqueta);
+      }
+      return faltan;
+    }
 
     function hoyLocal() {
       const d = new Date();
@@ -317,6 +338,7 @@
       await renderNav('reservas');
       await cargarTarifas();
       await cargarDiasFestivos();
+      await cargarCamposImportantes();
       await cargarReservas();
     }
 
@@ -329,6 +351,11 @@
     async function cargarDiasFestivos() {
       const { data } = await supabase.from('dias_festivos').select('fecha, nombre, recurrente');
       diasFestivos = data || [];
+    }
+
+    async function cargarCamposImportantes() {
+      const { data } = await supabase.from('ajustes_campos_importantes').select('clave, activo');
+      camposImportantesActivos = new Set((data || []).filter(c => c.activo).map(c => c.clave));
     }
 
     // Domingo se calcula a partir de los números de la fecha (no con "new Date(texto)" a secas,
@@ -393,6 +420,32 @@
       aviso.textContent = avisos.join(' ');
       aviso.classList.toggle('hidden', avisos.length === 0);
       return !hayBloqueo;
+    }
+
+    // Revisa que el hotel no quede por encima de su capacidad máxima en ningún día del rango de
+    // esta reserva (cuenta reservas traslapadas, no perros individuales — igual que el transporte).
+    async function validarCapacidadHotel() {
+      const aviso = document.getElementById('capacidad-hotel-aviso');
+      aviso.classList.add('hidden');
+      const entrada = form.fecha_entrada.value;
+      const salida = form.fecha_salida.value;
+      if (!entrada || !salida || !tarifas.capacidad_hotel_perros) return true;
+      const { data: pico, error } = await supabase.rpc('pico_ocupacion_hotel', {
+        p_entrada: entrada, p_salida: salida, p_excluir_id: form.id.value || null,
+      });
+      if (error) { console.error(error); return true; }
+      const nuevoTotal = (pico || 0) + 1;
+      if (nuevoTotal > tarifas.capacidad_hotel_perros) {
+        if (tarifas.capacidad_hotel_solo_aviso) {
+          aviso.textContent = `Aviso: el hotel llegaría a ${nuevoTotal}/${tarifas.capacidad_hotel_perros} reservas al mismo tiempo en esas fechas, pero se puede guardar igual.`;
+          aviso.classList.remove('hidden');
+          return true;
+        }
+        aviso.textContent = `No se puede guardar: el hotel ya estaría lleno (${nuevoTotal}/${tarifas.capacidad_hotel_perros}) en esas fechas.`;
+        aviso.classList.remove('hidden');
+        return false;
+      }
+      return true;
     }
 
     function contarMascotas(texto) {
@@ -476,7 +529,7 @@
     }
 
     async function cargarReservas() {
-      document.getElementById('tabla-reservas').innerHTML = '<tr><td colspan="10" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
+      document.getElementById('tabla-reservas').innerHTML = '<tr><td colspan="11" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
       const cliente = document.getElementById('f-cliente').value.trim().replace(/,/g, ' ');
       const estatus = document.getElementById('f-estatus').value;
       const desdeFecha = document.getElementById('f-desde').value;
@@ -484,7 +537,7 @@
       const orden = document.getElementById('f-orden').value;
       const hoy = hoyLocal();
 
-      let q = supabase.from('reservas').select('*', { count: 'exact' });
+      let q = supabase.from('reservas').select('*, mascotas(raza, alergias)', { count: 'exact' });
       if (cliente) q = q.or(`cliente_nombre.ilike.%${cliente}%,mascota_nombre.ilike.%${cliente}%`);
       if (estatus) q = q.eq('estatus_pago', estatus);
       if (desdeFecha) q = q.gte('fecha_entrada', desdeFecha);
@@ -506,7 +559,7 @@
       const { data, error, count } = await q;
       if (error) {
         console.error(error);
-        document.getElementById('tabla-reservas').innerHTML = '<tr><td colspan="10" class="py-6 text-center text-rose-500">No se pudieron cargar las reservas. Intenta recargar la página.</td></tr>';
+        document.getElementById('tabla-reservas').innerHTML = '<tr><td colspan="11" class="py-6 text-center text-rose-500">No se pudieron cargar las reservas. Intenta recargar la página.</td></tr>';
         return;
       }
       document.getElementById('contador').textContent = `${count ?? data.length} reserva(s)`;
@@ -523,11 +576,14 @@
         else if (saldo < 0) { saldoTexto = `+${money(-saldo)} de más`; saldoClase = 'text-sky-600'; }
         else { saldoTexto = money(0); saldoClase = 'text-emerald-600'; }
         const activa = r.fecha_entrada && r.fecha_salida && r.fecha_entrada <= hoy && r.fecha_salida >= hoy;
+        const faltan = datosFaltantes(r);
         return `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
+          <td class="py-2 px-3 text-slate-400 font-mono text-xs">${r.numero_orden ? '#' + String(r.numero_orden).padStart(4, '0') : '—'}</td>
           <td class="py-2 px-3">
             ${escapeHtml(r.cliente_nombre)}
             ${activa ? '<span class="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">🏠 en curso</span>' : ''}
+            ${faltan.length ? `<span title="Faltan: ${escapeHtml(faltan.join(', '))}" class="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 cursor-help">⚠️ faltan datos</span>` : ''}
           </td>
           <td class="py-2 px-3 text-slate-500">${escapeHtml(r.mascota_nombre) || '—'}</td>
           <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha_entrada)}</td>
@@ -548,7 +604,7 @@
           </td>
         </tr>
       `;
-      }).join('') || '<tr><td colspan="10" class="py-6 text-center text-slate-400">Sin resultados</td></tr>';
+      }).join('') || '<tr><td colspan="11" class="py-6 text-center text-slate-400">Sin resultados</td></tr>';
 
       document.querySelectorAll('[data-celda-acciones]').forEach(celda => activarBotonesAccionesFila(celda));
 
@@ -1016,6 +1072,7 @@
       ocultarSugerencias();
       mostrarNotaCliente('');
       document.getElementById('transporte-aviso').classList.add('hidden');
+      document.getElementById('capacidad-hotel-aviso').classList.add('hidden');
       clienteIdSeleccionado = reserva?.cliente_id || null;
       clienteIdReservaOriginal = reserva?.cliente_id || null;
       document.getElementById('modal-titulo').textContent = reserva ? 'Editar reserva' : 'Nueva reserva';
@@ -1163,6 +1220,7 @@
         return;
       }
       if (!(await validarTransporte())) return;
+      if (!(await validarCapacidadHotel())) return;
       const fd = new FormData(form);
       const direccion = direccionCompleta();
       const telefono = telefonoCompleto();

@@ -32,8 +32,9 @@
 
     <div class="flex gap-1 border-b border-slate-200">
       <button data-tab="tarifas" class="btn-tab px-3 py-2 text-sm font-medium border-b-2 border-slate-900 text-slate-900">Tarifas</button>
-      <button data-tab="capacidad" class="btn-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Capacidad de transporte</button>
+      <button data-tab="capacidad" class="btn-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Capacidad</button>
       <button data-tab="festivos" class="btn-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Días festivos</button>
+      <button data-tab="datos" class="btn-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Datos importantes</button>
     </div>
 
     <!-- Tab: Tarifas -->
@@ -42,25 +43,48 @@
       <div id="lista-tarifas" class="space-y-4"></div>
     </section>
 
-    <!-- Tab: Capacidad de transporte -->
-    <section id="tab-capacidad" class="space-y-4 hidden">
-      <p class="text-sm text-slate-500">Cuántos viajes de transporte (de entrada o de salida, sumados) se pueden hacer como máximo el mismo día.</p>
-      <div id="tarjeta-capacidad" class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4">
-        <div>
-          <p class="text-sm font-medium text-slate-800">Capacidad de transporte por día</p>
-          <p class="text-xs text-slate-500 mt-0.5">Máximo de viajes de transporte (entrada o salida) el mismo día.</p>
+    <!-- Tab: Capacidad -->
+    <section id="tab-capacidad" class="space-y-6 hidden">
+      <div class="space-y-4">
+        <p class="text-sm font-medium text-slate-800">Transporte</p>
+        <p class="text-sm text-slate-500 -mt-2">Cuántos viajes de transporte (de entrada o de salida, sumados) se pueden hacer como máximo el mismo día.</p>
+        <div id="tarjeta-capacidad" class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4">
+          <div>
+            <p class="text-sm font-medium text-slate-800">Capacidad de transporte por día</p>
+            <p class="text-xs text-slate-500 mt-0.5">Máximo de viajes de transporte (entrada o salida) el mismo día.</p>
+          </div>
+          <input id="input-capacidad" type="number" step="1" min="0" class="w-24 border border-slate-300 rounded-lg px-3 py-2 text-sm text-right">
         </div>
-        <input id="input-capacidad" type="number" step="1" min="0" class="w-24 border border-slate-300 rounded-lg px-3 py-2 text-sm text-right">
+        <button type="button" id="toggle-capacidad-aviso" data-on="false" class="w-full bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4 text-left">
+          <div>
+            <p class="text-sm font-medium text-slate-800">Al llegar al máximo</p>
+            <p id="toggle-capacidad-aviso-desc" class="text-xs text-slate-500 mt-0.5">No deja marcar más transporte ese día (bloquea).</p>
+          </div>
+          <span class="toggle-pista shrink-0 w-11 h-6 rounded-full bg-slate-300 flex items-center px-0.5 justify-start">
+            <span class="toggle-bolita w-5 h-5 rounded-full bg-white shadow"></span>
+          </span>
+        </button>
       </div>
-      <button type="button" id="toggle-capacidad-aviso" data-on="false" class="w-full bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4 text-left">
-        <div>
-          <p class="text-sm font-medium text-slate-800">Al llegar al máximo</p>
-          <p id="toggle-capacidad-aviso-desc" class="text-xs text-slate-500 mt-0.5">No deja marcar más transporte ese día (bloquea).</p>
+      <div class="space-y-4 pt-2 border-t border-slate-200">
+        <p class="text-sm font-medium text-slate-800">Hotel</p>
+        <p class="text-sm text-slate-500 -mt-2">Cuántas reservas (estancias) pueden traslaparse al mismo tiempo. Se cuenta por reserva, no por perro — si una reserva trae varios perros, cuenta como una sola. Pon 0 para no poner límite.</p>
+        <div id="tarjeta-capacidad-hotel" class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4">
+          <div>
+            <p class="text-sm font-medium text-slate-800">Capacidad del hotel</p>
+            <p class="text-xs text-slate-500 mt-0.5">Máximo de reservas que pueden estar hospedadas al mismo tiempo.</p>
+          </div>
+          <input id="input-capacidad-hotel" type="number" step="1" min="0" class="w-24 border border-slate-300 rounded-lg px-3 py-2 text-sm text-right">
         </div>
-        <span class="toggle-pista shrink-0 w-11 h-6 rounded-full bg-slate-300 flex items-center px-0.5 justify-start">
-          <span class="toggle-bolita w-5 h-5 rounded-full bg-white shadow"></span>
-        </span>
-      </button>
+        <button type="button" id="toggle-capacidad-hotel-aviso" data-on="false" class="w-full bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4 text-left">
+          <div>
+            <p class="text-sm font-medium text-slate-800">Al llegar al máximo</p>
+            <p id="toggle-capacidad-hotel-aviso-desc" class="text-xs text-slate-500 mt-0.5">No deja guardar una reserva nueva en esas fechas (bloquea).</p>
+          </div>
+          <span class="toggle-pista shrink-0 w-11 h-6 rounded-full bg-slate-300 flex items-center px-0.5 justify-start">
+            <span class="toggle-bolita w-5 h-5 rounded-full bg-white shadow"></span>
+          </span>
+        </button>
+      </div>
     </section>
 
     <!-- Tab: Días festivos -->
@@ -95,6 +119,12 @@
       <div id="lista-festivos" class="space-y-2"></div>
     </section>
 
+    <!-- Tab: Datos importantes -->
+    <section id="tab-datos" class="space-y-4 hidden">
+      <p class="text-sm text-slate-500">Elige qué datos quieres que se avisen si faltan en una reserva. La reserva se puede guardar igual — solo queda marcada con "⚠️ faltan datos" en la lista de Reservas, para completarla después. La dirección no está aquí: se pide aparte, solo si la reserva usa transporte.</p>
+      <div id="lista-campos-importantes" class="space-y-3"></div>
+    </section>
+
     <p id="msg" class="text-sm text-emerald-600 hidden">Guardado ✓</p>
   </main>
 
@@ -119,6 +149,7 @@
       await renderNav('ajustes');
       await cargarTarifas();
       await cargarFestivos();
+      await cargarCamposImportantes();
     }
 
     function pedirConfirmacion(texto) {
@@ -230,7 +261,33 @@
         onChange: async (prendido) => { await guardarTarifaPorClave('bloquear_domingos', prendido ? 1 : 0); }
       });
 
-      const precios = (data || []).filter(t => !['capacidad_transporte_dia', 'capacidad_solo_aviso', 'bloquear_domingos'].includes(t.clave));
+      const capacidadHotel = (data || []).find(t => t.clave === 'capacidad_hotel_perros');
+      if (capacidadHotel) {
+        const inputCapacidadHotel = document.getElementById('input-capacidad-hotel');
+        inputCapacidadHotel.value = capacidadHotel.valor;
+        inputCapacidadHotel.dataset.id = capacidadHotel.id;
+        let timeoutCapHotel;
+        inputCapacidadHotel.addEventListener('change', () => { clearTimeout(timeoutCapHotel); guardarTarifa(inputCapacidadHotel); });
+        inputCapacidadHotel.addEventListener('input', () => { clearTimeout(timeoutCapHotel); timeoutCapHotel = setTimeout(() => guardarTarifa(inputCapacidadHotel), 600); });
+      }
+
+      const soloAvisoHotel = (data || []).find(t => t.clave === 'capacidad_hotel_solo_aviso');
+      const toggleAvisoHotel = document.getElementById('toggle-capacidad-hotel-aviso');
+      const descAvisoHotel = document.getElementById('toggle-capacidad-hotel-aviso-desc');
+      pintarToggle(toggleAvisoHotel, Number(soloAvisoHotel?.valor) === 1);
+      descAvisoHotel.textContent = Number(soloAvisoHotel?.valor) === 1
+        ? 'Solo avisa — se puede guardar la reserva aunque el hotel ya esté lleno.'
+        : 'No deja guardar una reserva nueva en esas fechas (bloquea).';
+      activarToggle(toggleAvisoHotel, {
+        onChange: async (prendido) => {
+          await guardarTarifaPorClave('capacidad_hotel_solo_aviso', prendido ? 1 : 0);
+          descAvisoHotel.textContent = prendido
+            ? 'Solo avisa — se puede guardar la reserva aunque el hotel ya esté lleno.'
+            : 'No deja guardar una reserva nueva en esas fechas (bloquea).';
+        }
+      });
+
+      const precios = (data || []).filter(t => !['capacidad_transporte_dia', 'capacidad_solo_aviso', 'bloquear_domingos', 'capacidad_hotel_perros', 'capacidad_hotel_solo_aviso'].includes(t.clave));
       cont.innerHTML = precios.map(t => `
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4">
           <div>
@@ -259,6 +316,36 @@
       const { error } = await supabase.from('tarifas').update({ valor, updated_at: new Date().toISOString() }).eq('id', id);
       if (error) { alert(error.message); return; }
       mostrarGuardado();
+    }
+
+    // --- Datos importantes (avisos de datos faltantes en Reservas) ---
+    async function cargarCamposImportantes() {
+      const cont = document.getElementById('lista-campos-importantes');
+      cont.innerHTML = '<p class="text-sm text-slate-400 text-center py-6">Cargando...</p>';
+      const { data, error } = await supabase.from('ajustes_campos_importantes').select('*').order('etiqueta');
+      if (error) {
+        console.error(error);
+        cont.innerHTML = '<p class="text-sm text-rose-500 text-center py-6">No se pudieron cargar los datos importantes. Intenta recargar la página.</p>';
+        return;
+      }
+      cont.innerHTML = (data || []).map(c => `
+        <button type="button" data-clave="${escapeHtml(c.clave)}" data-on="${c.activo ? 'true' : 'false'}"
+          class="toggle-campo-importante w-full bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4 text-left">
+          <p class="text-sm font-medium text-slate-800">${escapeHtml(c.etiqueta)}</p>
+          <span class="toggle-pista shrink-0 w-11 h-6 rounded-full ${c.activo ? 'bg-emerald-500 justify-end' : 'bg-slate-300 justify-start'} flex items-center px-0.5">
+            <span class="toggle-bolita w-5 h-5 rounded-full bg-white shadow"></span>
+          </span>
+        </button>
+      `).join('');
+
+      document.querySelectorAll('.toggle-campo-importante').forEach(btn => {
+        activarToggle(btn, {
+          onChange: async (prendido) => {
+            const { error } = await supabase.from('ajustes_campos_importantes').update({ activo: prendido }).eq('clave', btn.dataset.clave);
+            if (error) alert(error.message);
+          }
+        });
+      });
     }
 
     // --- Días festivos ---
