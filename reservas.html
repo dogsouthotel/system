@@ -334,6 +334,8 @@
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
+    const ETIQUETAS_ESTATUS = { pendiente: 'Pendiente', parcial: 'Parcial', pagado: 'Pagado' };
+
     if (acceso) {
       await renderNav('reservas');
       await cargarTarifas();
@@ -470,8 +472,6 @@
       const map = { pagado: 'bg-emerald-100 text-emerald-700', parcial: 'bg-amber-100 text-amber-700', pendiente: 'bg-slate-100 text-slate-600' };
       return map[estatus] || map.pendiente;
     }
-
-    const ETIQUETAS_ESTATUS = { pendiente: 'Pendiente', parcial: 'Parcial', pagado: 'Pagado' };
 
     function calcularEstatus(pagado, total) {
       if (pagado <= 0) return 'pendiente';
