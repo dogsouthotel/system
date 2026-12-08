@@ -321,6 +321,10 @@
     };
 
     function datosFaltantes(r) {
+      // Solo avisamos en reservas futuras: las pasadas (muchas migradas del historial
+      // viejo) casi nunca tienen todos estos datos, y mostrarlo ahí haría que se vea
+      // todo marcado sin que sea algo que de verdad haya que corregir ya.
+      if (!r.fecha_entrada || r.fecha_entrada < hoyLocal()) return [];
       const faltan = [];
       if ((r.transporte_entrada || r.transporte_salida) && !r.direccion) faltan.push('Dirección');
       for (const [clave, def] of Object.entries(CAMPOS_IMPORTANTES_DEF)) {

@@ -144,6 +144,12 @@
     import { supabase, requireAccess, escapeHtml, fmtDate } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
+    const MESES_FESTIVO = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+    function fmtDiaMes(fecha) {
+      const [, m, d] = fecha.split('-').map(Number);
+      return `${d} de ${MESES_FESTIVO[m - 1]}`;
+    }
+
     const acceso = await requireAccess('ajustes');
     if (acceso) {
       await renderNav('ajustes');
@@ -349,12 +355,6 @@
     }
 
     // --- Días festivos ---
-    const MESES_FESTIVO = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-    function fmtDiaMes(fecha) {
-      const [, m, d] = fecha.split('-').map(Number);
-      return `${d} de ${MESES_FESTIVO[m - 1]}`;
-    }
-
     async function cargarFestivos(reintentos = 1) {
       const cont = document.getElementById('lista-festivos');
       if (reintentos === 1) cont.innerHTML = '<p class="text-sm text-slate-400 text-center py-6">Cargando...</p>';
