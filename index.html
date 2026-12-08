@@ -61,6 +61,15 @@
       </div>
     </div>
 
+    <!-- Calendario de ocupación del hotel -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+      <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+        <p class="text-sm font-medium text-slate-700">Ocupación del hotel este mes</p>
+        <p id="ocupacion-leyenda" class="text-xs text-slate-400"></p>
+      </div>
+      <div id="calendario-ocupacion" class="grid grid-cols-7 gap-1.5 text-center text-xs"></div>
+    </div>
+
     <!-- Charts row -->
     <div class="grid lg:grid-cols-3 gap-4">
       <div class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-4">
@@ -157,6 +166,7 @@
     let filasFinanzas = [];
     let pendientesTodos = [];
     let modoTrimestre = 'normal';
+    let capacidadHotel = 0; // 0 = sin límite configurado en Ajustes
 
     const acceso = await requireAccess('dashboard');
     if (acceso) {
@@ -244,6 +254,57 @@
       const porCobrarMes = (reservasMes || []).reduce((s, r) => s + Math.max(Number(r.total || 0) - (Number(r.anticipo || 0) + Number(r.liquidacion || 0)), 0), 0);
       document.getElementById('kpi-cobrado').textContent = money(cobradoMes);
       document.getElementById('kpi-por-cobrar').textContent = money(porCobrarMes);
+      if (miCargaId !== cargaMesId) return; // ya se eligió otro mes mientras esto cargaba
+      await cargarCalendarioOcupacion(anio, mes);
+    }
+
+    // Pinta un calendario del mes con cuántas reservas (estancias, no perros individuales) hay
+    // activas cada día, para ver de un vistazo cuándo el hotel está lleno o casi lleno.
+    async function cargarCalendarioOcupacion(anio, mes) {
+      const cont = document.getElementById('calendario-ocupacion');
+      const inicioMes = `${anio}-${String(mes).padStart(2, '0')}-01`;
+      const finMes = fechaISO(new Date(anio, mes, 0)); // último día del mes
+      const { data, error } = await supabase.from('reservas').select('fecha_entrada, fecha_salida')
+        .not('fecha_entrada', 'is', null).not('fecha_salida', 'is', null)
+        .lte('fecha_entrada', finMes).gte('fecha_salida', inicioMes);
+      if (error) { mostrarErrorDashboard(error); return; }
+      const diasEnMes = new Date(anio, mes, 0).getDate();
+      const ocupacionPorDia = new Array(diasEnMes + 1).fill(0);
+      (data || []).forEach(r => {
+        for (let dia = 1; dia <= diasEnMes; dia++) {
+          const fechaDia = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+          if (r.fecha_entrada <= fechaDia && r.fecha_salida >= fechaDia) ocupacionPorDia[dia]++;
+        }
+      });
+      document.getElementById('ocupacion-leyenda').textContent = capacidadHotel > 0
+        ? `Capacidad configurada: ${capacidadHotel} reservas al mismo tiempo`
+        : 'Sin límite de capacidad configurado en Ajustes';
+      const primerDiaSemana = new Date(anio, mes - 1, 1).getDay(); // 0 = domingo
+      const hoy = hoyLocalIdx(anio, mes);
+      const celdas = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map(d =>
+        `<div class="text-slate-400 font-medium pb-1">${d}</div>`);
+      for (let i = 0; i < primerDiaSemana; i++) celdas.push('<div></div>');
+      for (let dia = 1; dia <= diasEnMes; dia++) {
+        const ocupados = ocupacionPorDia[dia];
+        let clase = 'bg-slate-50 text-slate-600';
+        if (capacidadHotel > 0) {
+          const pct = ocupados / capacidadHotel;
+          if (pct >= 1) clase = 'bg-rose-100 text-rose-700 font-semibold';
+          else if (pct >= 0.7) clase = 'bg-amber-100 text-amber-700 font-medium';
+          else if (ocupados > 0) clase = 'bg-emerald-50 text-emerald-700';
+        } else if (ocupados > 0) {
+          clase = 'bg-sky-50 text-sky-700';
+        }
+        const esHoy = dia === hoy ? ' ring-2 ring-slate-400' : '';
+        celdas.push(`<div class="rounded-lg py-1.5 ${clase}${esHoy}"><div>${dia}</div><div class="text-[11px]">${ocupados || ''}</div></div>`);
+      }
+      cont.innerHTML = celdas.join('');
+    }
+
+    // Si el mes mostrado es el mes actual, regresa el día de hoy (para resaltarlo); si no, null.
+    function hoyLocalIdx(anio, mes) {
+      const hoy = new Date();
+      return (hoy.getFullYear() === anio && hoy.getMonth() + 1 === mes) ? hoy.getDate() : null;
     }
 
     function renderTablaPendientes(lista, { buscando }) {
@@ -276,6 +337,10 @@
     });
 
     async function loadDashboard() {
+      const { data: tarifaCapacidad, error: errCapacidad } = await supabase.from('tarifas').select('valor').eq('clave', 'capacidad_hotel_perros').maybeSingle();
+      if (errCapacidad) mostrarErrorDashboard(errCapacidad);
+      capacidadHotel = Number(tarifaCapacidad?.valor || 0);
+
       const { data: finanzas, error: errFinanzas } = await supabase.from('vista_finanzas_mensual').select('*').order('mes');
       if (errFinanzas) mostrarErrorDashboard(errFinanzas);
       const rows = finanzas || [];
