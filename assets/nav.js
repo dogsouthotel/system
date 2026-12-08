@@ -1,4 +1,4 @@
-import { supabase, signOut, getPerfil, escapeHtml } from './supabase-client.js';
+import { supabase, signOut, getPerfil, escapeHtml, normalizarNombre } from './supabase-client.js';
 
 export async function renderNav(active) {
   const el = document.getElementById('nav');
@@ -87,10 +87,12 @@ function activarBuscadorGlobal(idInput, idResultados) {
 
   async function buscar(texto) {
     if (!texto || texto.trim().length < 2) { cont.classList.add('hidden'); cont.innerHTML = ''; return; }
-    const q = texto.trim();
+    // Se busca sobre nombre_norm (sin acentos, minúsculas) con el texto también sin acentos,
+    // para que buscar "monica" encuentre a "Mónica" igual que si se escribiera con acento.
+    const q = normalizarNombre(texto.trim());
     const [{ data: clientes }, { data: perros }] = await Promise.all([
-      supabase.from('clientes').select('id, nombre').ilike('nombre', `%${q}%`).limit(6),
-      supabase.from('mascotas').select('id, nombre, clientes(nombre)').ilike('nombre', `%${q}%`).limit(6),
+      supabase.from('clientes').select('id, nombre').ilike('nombre_norm', `%${q}%`).limit(6),
+      supabase.from('mascotas').select('id, nombre, clientes(nombre)').ilike('nombre_norm', `%${q}%`).limit(6),
     ]);
     const resultados = [
       ...(clientes || []).map(c => ({ texto: c.nombre, sub: 'Cliente' })),

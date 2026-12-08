@@ -91,6 +91,12 @@ export function escapeHtml(valor) {
     .replace(/'/g, '&#39;');
 }
 
+// Quita acentos/mayúsculas/espacios extra para comparar o buscar nombres sin que acentos o
+// mayúsculas distintas (ej. "Mónica" vs "monica") hagan fallar la comparación o la búsqueda.
+export function normalizarNombre(texto) {
+  return (texto || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+}
+
 export function money(n) {
   const v = Number(n || 0);
   return v.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });

@@ -346,7 +346,7 @@
   </div>
 
   <script type="module">
-    import { supabase, requireAccess, money, fmtDate, escapeHtml, descargarCSV } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, escapeHtml, descargarCSV, normalizarNombre } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     const acceso = await requireAccess('reservas');
@@ -584,12 +584,6 @@
     // Da formato de "Nombre Propio" al nombre del cliente (primera letra de cada palabra en mayúscula).
     function formatearNombre(texto) {
       return texto.trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s-])([a-záéíóúñ])/g, (m, sep, letra) => sep + letra.toUpperCase());
-    }
-
-    // Quita acentos/mayúsculas/espacios extra para comparar nombres sin crear clientes duplicados
-    // por pequeñas diferencias de escritura (ej. "tía Ruth" vs "Tia Ruth").
-    function normalizarNombre(texto) {
-      return (texto || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
     }
 
     // Separa el texto guardado en mascota_nombre ("Rex, Fido y Luna") de vuelta en los nombres
@@ -883,8 +877,10 @@
         // contener paréntesis (ej. "Juan (papá de Firulais)"): sin esto, PostgREST interpreta
         // el paréntesis como parte de su propia sintaxis de agrupación y la búsqueda no encuentra
         // nada, aunque el cliente sí exista.
-        const clienteEscapado = cliente.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-        q = q.or(`cliente_nombre.ilike."%${clienteEscapado}%",mascota_nombre.ilike."%${clienteEscapado}%"`);
+        // Se busca sobre cliente_nombre_norm/mascota_nombre_norm (columnas generadas sin acentos)
+        // con el texto también sin acentos, para que buscar "monica" encuentre a "Mónica".
+        const clienteEscapado = normalizarNombre(cliente).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+        q = q.or(`cliente_nombre_norm.ilike."%${clienteEscapado}%",mascota_nombre_norm.ilike."%${clienteEscapado}%"`);
       }
       // Sin ninguno marcado = sin filtro (todos los estatus); con uno o más marcados, solo esos.
       if (estatusFiltroActivos.size) q = q.in('estatus_pago', Array.from(estatusFiltroActivos));
@@ -1108,7 +1104,7 @@
     // todos los clientes, y al escribir se filtra por nombre de cliente o nombre de perro.
     async function mostrarListaClientes(texto) {
       const [{ data: clientes }, { data: perros }, { data: telefonos }] = await Promise.all([
-        supabase.from('clientes').select('id, nombre, direccion, notas').order('nombre'),
+        supabase.from('clientes').select('id, nombre, direccion, link_maps, notas').order('nombre'),
         supabase.from('mascotas').select('cliente_id, nombre'),
         supabase.from('telefonos').select('cliente_id, telefono'),
       ]);
@@ -1128,7 +1124,7 @@
       cajaSugerencias.innerHTML = resultados.map(({ cliente: c, perro }) => {
         const telCliente = (telefonos || []).find(t => t.cliente_id === c.id);
         return `
-        <button type="button" data-id="${c.id}" data-nombre="${escapeHtml(c.nombre)}" data-telefono="${escapeHtml(telCliente?.telefono || '')}" data-direccion="${escapeHtml(c.direccion || '')}" data-notas="${escapeHtml(c.notas || '')}"
+        <button type="button" data-id="${c.id}" data-nombre="${escapeHtml(c.nombre)}" data-telefono="${escapeHtml(telCliente?.telefono || '')}" data-direccion="${escapeHtml(c.direccion || '')}" data-link-maps="${escapeHtml(c.link_maps || '')}" data-notas="${escapeHtml(c.notas || '')}"
           class="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 border-b border-slate-50 last:border-0 sugerencia-cliente">
           <span class="font-medium text-slate-800">${escapeHtml(c.nombre)}</span>
           ${perro ? `<span class="text-slate-400"> — perro: ${escapeHtml(perro)}</span>` : (telCliente ? `<span class="text-slate-400"> — ${escapeHtml(telCliente.telefono)}</span>` : '')}
@@ -1142,6 +1138,7 @@
           clienteIdSeleccionado = btn.dataset.id;
           if (!form.telefono_numero.value) aplicarTelefono(btn.dataset.telefono);
           aplicarDireccion(btn.dataset.direccion);
+          aplicarLinkMaps(btn.dataset.linkMaps);
           document.getElementById('notas-cliente').value = btn.dataset.notas || '';
           mostrarNotaCliente('Cliente ya registrado ✓ (se usarán sus datos)');
           ocultarSugerencias();
