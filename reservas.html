@@ -324,7 +324,7 @@
     }
 
     async function cargarDiasFestivos() {
-      const { data } = await supabase.from('dias_festivos').select('fecha, nombre');
+      const { data } = await supabase.from('dias_festivos').select('fecha, nombre, recurrente');
       diasFestivos = data || [];
     }
 
@@ -337,7 +337,8 @@
     }
 
     function festivoDeFecha(fechaStr) {
-      return diasFestivos.find(f => f.fecha === fechaStr);
+      const mesDia = fechaStr.slice(5); // "MM-DD", para comparar los recurrentes sin importar el año
+      return diasFestivos.find(f => f.fecha === fechaStr || (f.recurrente && f.fecha.slice(5) === mesDia));
     }
 
     // Cuenta cuántos viajes de transporte (entrada o salida) ya están agendados para esa fecha,
