@@ -60,7 +60,10 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'La contraseña debe tener al menos 6 caracteres.' }, 400);
     }
 
-    const { data: existente } = await admin.from('perfiles').select('id').ilike('username', username).maybeSingle();
+    // eq (no ilike): username ya viene en minúsculas arriba, e ilike trataría un "_" literal
+    // del nombre de usuario como wildcard de SQL ("coincide con cualquier caracter"), dando
+    // falsos "ya existe" para usuarios con guión bajo que en realidad están libres.
+    const { data: existente } = await admin.from('perfiles').select('id').eq('username', username).maybeSingle();
     if (existente) return jsonResponse({ error: 'Ese usuario ya existe. Elige otro.' }, 400);
 
     const email = `${username}@${DOMINIO_USUARIO}`;
@@ -68,7 +71,12 @@ Deno.serve(async (req) => {
     if (errCrear) return jsonResponse({ error: errCrear.message }, 400);
 
     const { error: errActualizar } = await admin.from('perfiles').update({ username, nombre }).eq('id', nuevo.user.id);
-    if (errActualizar) return jsonResponse({ error: errActualizar.message }, 400);
+    if (errActualizar) {
+      // Si esto falla (ej. carrera rara con el mismo username), no dejamos un usuario de auth
+      // huérfano sin username: se deshace la creación para que la persona pueda reintentar limpio.
+      await admin.auth.admin.deleteUser(nuevo.user.id);
+      return jsonResponse({ error: errActualizar.message }, 400);
+    }
 
     return jsonResponse({ ok: true, id: nuevo.user.id });
   }
