@@ -99,34 +99,34 @@
   <!-- Modal nueva/editar reserva -->
   <div id="modal" class="fixed inset-0 bg-black/40 hidden items-start justify-center p-4 z-50 overflow-y-auto">
     <div class="bg-white rounded-2xl shadow-lg w-full max-w-lg p-6 my-8 mx-auto">
-      <h2 id="modal-titulo" class="text-base font-semibold mb-4">Nueva reserva</h2>
+      <h2 id="modal-titulo" class="text-base font-semibold mb-1">Nueva reserva</h2>
+      <p class="text-xs text-slate-400 mb-3">Los campos con <span class="text-rose-500">*</span> son obligatorios para guardar.</p>
+      <p id="aviso-datos-faltantes" class="hidden text-xs bg-amber-50 border border-amber-200 text-amber-700 rounded-lg px-3 py-2 mb-3"></p>
       <form id="form-reserva" class="grid grid-cols-2 gap-3 text-sm">
         <input type="hidden" name="id">
+        <input type="hidden" name="mascota_nombre">
         <div class="col-span-2 relative">
-          <label class="block text-xs text-slate-500 mb-1">Cliente</label>
+          <label class="block text-xs text-slate-500 mb-1">Cliente <span class="text-rose-500">*</span></label>
           <input name="cliente_nombre" required autocomplete="off" class="w-full border border-slate-300 rounded-lg px-3 py-2">
           <p id="cliente-nota" class="text-xs text-emerald-600 mt-1 hidden"></p>
           <div id="cliente-sugerencias" class="hidden absolute z-10 left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-lg mt-1 max-h-48 overflow-y-auto"></div>
         </div>
         <div class="col-span-2">
-          <label class="block text-xs text-slate-500 mb-1">Perros de este cliente</label>
+          <label class="block text-xs text-slate-500 mb-1">Perros de este cliente <span class="text-rose-500">*</span> <span class="text-slate-400 font-normal">(marca al menos uno)</span></label>
           <div id="perros-cliente" class="flex flex-wrap gap-2 mb-1.5"></div>
           <p id="perros-nota" class="text-xs text-slate-400 mb-2"></p>
           <p class="text-xs text-slate-400 mb-2 -mt-1">Toca ✎ en un perro para ver o completar su perfil (raza, edad, peso, temperamento...).</p>
-          <div class="flex gap-2 mb-3">
+          <div class="flex gap-2">
             <input id="nuevo-perro-nombre" type="text" placeholder="Nombre de un perro nuevo..." class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm">
             <button type="button" id="btn-agregar-perro" class="text-xs bg-slate-100 text-slate-700 rounded-lg px-3 py-2 hover:bg-slate-200 whitespace-nowrap">+ Agregar perro</button>
           </div>
-          <label class="block text-xs text-slate-500 mb-1">Mascota(s) en esta reserva</label>
-          <input name="mascota_nombre" readonly tabindex="-1" placeholder="Marca arriba los perros que vienen en esta reserva"
-            class="w-full border border-slate-200 bg-slate-50 text-slate-600 rounded-lg px-3 py-2 cursor-default">
         </div>
         <div>
-          <label class="block text-xs text-slate-500 mb-1">Fecha entrada</label>
+          <label class="block text-xs text-slate-500 mb-1">Fecha entrada <span class="text-rose-500">*</span></label>
           <input name="fecha_entrada" type="date" required class="w-full border border-slate-300 rounded-lg px-3 py-2 campo-calculo">
         </div>
         <div>
-          <label class="block text-xs text-slate-500 mb-1">Fecha salida</label>
+          <label class="block text-xs text-slate-500 mb-1">Fecha salida <span class="text-rose-500">*</span></label>
           <input name="fecha_salida" type="date" required class="w-full border border-slate-300 rounded-lg px-3 py-2 campo-calculo">
         </div>
         <p id="capacidad-hotel-aviso" class="col-span-2 text-xs text-amber-600 -mt-1 hidden"></p>
@@ -200,7 +200,7 @@
         </div>
         <input type="hidden" name="liquidacion" value="">
         <div class="col-span-2">
-          <label class="block text-xs text-slate-500 mb-1">Total</label>
+          <label class="block text-xs text-slate-500 mb-1">Total <span class="text-rose-500">*</span></label>
           <input name="total" type="number" step="500" min="0" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <p id="saldo-pendiente" class="col-span-2 text-sm font-medium text-amber-600 -mt-1"></p>
@@ -325,26 +325,54 @@
     let paginaReservas = 0;
     let vistaActiva = 'todas';
 
-    // Qué cuenta como "dato importante" (se configura en Ajustes) y cómo se detecta que falta en
-    // una reserva. La dirección no está aquí: tiene su propia regla, solo cuenta si hay transporte.
-    const CAMPOS_IMPORTANTES_DEF = {
-      telefono_cliente: { etiqueta: 'Teléfono', falta: r => !r.telefono_cliente },
-      fecha_salida: { etiqueta: 'Fecha de salida', falta: r => !r.fecha_salida },
-      mascota_alergias: { etiqueta: 'Alergias del perro', falta: r => !r.mascotas?.alergias },
-      mascota_raza: { etiqueta: 'Raza del perro', falta: r => !r.mascotas?.raza },
-    };
-
-    function datosFaltantes(r) {
-      // Solo avisamos en reservas futuras: las pasadas (muchas migradas del historial
-      // viejo) casi nunca tienen todos estos datos, y mostrarlo ahí haría que se vea
-      // todo marcado sin que sea algo que de verdad haya que corregir ya.
-      if (!r.fecha_entrada || r.fecha_entrada < hoyLocal()) return [];
+    // Qué cuenta como "dato importante" (se configura en Ajustes) y qué devuelve datosFaltantes
+    // para avisar en la lista y en el formulario de reserva. La dirección no está aquí: tiene su
+    // propia regla, solo cuenta si hay transporte. Nota: reservas.mascota_id nunca se llena (una
+    // reserva puede traer varios perros, y ese campo solo guarda uno), así que las alergias/raza
+    // se checan buscando por NOMBRE a cada perro de la reserva en el perfil del cliente, no por
+    // ese id — si se buscara por mascota_id, siempre saldría "falta" aunque el perro sí tenga el
+    // dato guardado.
+    //
+    // perrosDelCliente: lista de perros de ese cliente ({ nombre, alergias, raza }), para buscar
+    // los que están en esta reserva. ignorarFecha=true se usa en el formulario, que siempre debe
+    // mostrar lo que falta mientras se llena, sin importar si la fecha de entrada ya pasó.
+    function datosFaltantes(r, perrosDelCliente, { ignorarFecha } = {}) {
+      // En la lista solo avisamos en reservas futuras: las pasadas (muchas migradas del
+      // historial viejo) casi nunca tienen todos estos datos, y mostrarlo ahí haría que se
+      // vea todo marcado sin que sea algo que de verdad haya que corregir ya.
+      if (!ignorarFecha && (!r.fecha_entrada || r.fecha_entrada < hoyLocal())) return [];
       const faltan = [];
       if ((r.transporte_entrada || r.transporte_salida) && !r.direccion) faltan.push('Dirección');
-      for (const [clave, def] of Object.entries(CAMPOS_IMPORTANTES_DEF)) {
-        if (camposImportantesActivos.has(clave) && def.falta(r)) faltan.push(def.etiqueta);
+      if (camposImportantesActivos.has('telefono_cliente') && !r.telefono_cliente) faltan.push('Teléfono');
+      if (camposImportantesActivos.has('fecha_salida') && !r.fecha_salida) faltan.push('Fecha de salida');
+      if (camposImportantesActivos.has('mascota_alergias') || camposImportantesActivos.has('mascota_raza')) {
+        const nombresReserva = parsearNombresMascotas(r.mascota_nombre).map(normalizarNombre);
+        const perrosReserva = (perrosDelCliente || []).filter(p => nombresReserva.includes(normalizarNombre(p.nombre)));
+        if (perrosReserva.length) {
+          if (camposImportantesActivos.has('mascota_alergias') && perrosReserva.some(p => !p.alergias)) faltan.push('Alergias del perro');
+          if (camposImportantesActivos.has('mascota_raza') && perrosReserva.some(p => !p.raza)) faltan.push('Raza del perro');
+        }
       }
       return faltan;
+    }
+
+    // Arma el mismo chequeo de datosFaltantes() pero con los valores que hay AHORA en el
+    // formulario (no los ya guardados), para poder avisar mientras se llena una reserva, no solo
+    // después de guardarla. Se llama cada vez que cambia algo que pueda afectar el resultado.
+    function actualizarAvisoDatosFaltantes() {
+      const aviso = document.getElementById('aviso-datos-faltantes');
+      const r = {
+        telefono_cliente: telefonoCompleto(),
+        fecha_salida: form.fecha_salida.value,
+        direccion: direccionCompleta(),
+        transporte_entrada: form.transporte_entrada.checked,
+        transporte_salida: form.transporte_salida.checked,
+        mascota_nombre: form.mascota_nombre.value,
+      };
+      const faltan = datosFaltantes(r, perrosClienteActual, { ignorarFecha: true });
+      if (faltan.length === 0) { aviso.classList.add('hidden'); aviso.textContent = ''; return; }
+      aviso.textContent = `⚠️ Faltan estos datos (no impiden guardar, pero conviene completarlos): ${faltan.join(', ')}.`;
+      aviso.classList.remove('hidden');
     }
 
     // Convierte un Date a "YYYY-MM-DD" usando la hora LOCAL (no UTC, a diferencia de
@@ -494,6 +522,13 @@
     // por pequeñas diferencias de escritura (ej. "tía Ruth" vs "Tia Ruth").
     function normalizarNombre(texto) {
       return (texto || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+    }
+
+    // Separa el texto guardado en mascota_nombre ("Rex, Fido y Luna") de vuelta en los nombres
+    // individuales, para poder buscar cada perro en el perfil del cliente (alergias, raza, etc.).
+    function parsearNombresMascotas(texto) {
+      if (!texto) return [];
+      return texto.replace(/\s+y\s+/gi, ', ').split(',').map(s => s.trim()).filter(Boolean);
     }
 
     function estatusBadge(estatus) {
@@ -655,7 +690,7 @@
     async function cargarReservas() {
       document.getElementById('tabla-reservas').innerHTML = '<tr><td colspan="11" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
       const hoy = hoyLocal();
-      let q = supabase.from('reservas').select('*, mascotas(raza, alergias)', { count: 'exact' });
+      let q = supabase.from('reservas').select('*', { count: 'exact' });
       q = aplicarFiltrosReserva(q);
 
       const desdeIdx = paginaReservas * PAGE_SIZE;
@@ -665,6 +700,17 @@
         console.error(error);
         document.getElementById('tabla-reservas').innerHTML = '<tr><td colspan="11" class="py-6 text-center text-rose-500">No se pudieron cargar las reservas. Intenta recargar la página.</td></tr>';
         return;
+      }
+      // Para saber si falta raza/alergias hay que buscar los perros de esta reserva por nombre
+      // (reservas.mascota_id nunca se llena, y una reserva puede traer más de un perro).
+      const clienteIdsPagina = [...new Set(data.map(r => r.cliente_id).filter(Boolean))];
+      const mascotasPorCliente = {};
+      if (clienteIdsPagina.length) {
+        const { data: mascotasPagina } = await supabase.from('mascotas').select('cliente_id, nombre, alergias, raza').in('cliente_id', clienteIdsPagina);
+        (mascotasPagina || []).forEach(m => {
+          if (!mascotasPorCliente[m.cliente_id]) mascotasPorCliente[m.cliente_id] = [];
+          mascotasPorCliente[m.cliente_id].push(m);
+        });
       }
       document.getElementById('contador').textContent = `${count ?? data.length} reserva(s)`;
       const totalPaginas = Math.max(1, Math.ceil((count || 0) / PAGE_SIZE));
@@ -680,7 +726,7 @@
         else if (saldo < 0) { saldoTexto = `+${money(-saldo)} de más`; saldoClase = 'text-sky-600'; }
         else { saldoTexto = money(0); saldoClase = 'text-emerald-600'; }
         const activa = r.fecha_entrada && r.fecha_salida && r.fecha_entrada <= hoy && r.fecha_salida >= hoy;
-        const faltan = datosFaltantes(r);
+        const faltan = datosFaltantes(r, mascotasPorCliente[r.cliente_id]);
         return `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
           <td class="py-2 px-3 text-slate-400 font-mono text-xs">${r.numero_orden ? '#' + String(r.numero_orden).padStart(4, '0') : '—'}</td>
@@ -896,6 +942,7 @@
       const v = form.telefono_numero.value.trim();
       document.getElementById('telefono-error').classList.toggle('hidden', !v || v.length === 10);
     });
+    form.telefono_numero.addEventListener('change', actualizarAvisoDatosFaltantes);
 
     function telefonoCompleto() {
       const numero = form.telefono_numero.value.trim();
@@ -934,6 +981,7 @@
     const campoCp = document.getElementById('direccion-cp');
 
     campoCp.addEventListener('input', () => { campoCp.value = campoCp.value.replace(/\D/g, '').slice(0, 5); });
+    [campoCalle, campoNumero, campoColonia, campoCp].forEach(el => el.addEventListener('change', actualizarAvisoDatosFaltantes));
 
     function direccionCompleta() {
       const calle = campoCalle.value.trim();
@@ -1071,6 +1119,7 @@
       form.mascota_nombre.value = textoMascotas(marcados);
       form.num_mascotas.value = Math.max(1, marcados.length);
       actualizarCostoSugerido();
+      actualizarAvisoDatosFaltantes();
     }
 
     function estiloBotonPerro(btn) {
@@ -1231,6 +1280,7 @@
       if (error) { alert(error.message); return; }
       const perro = perrosClienteActual.find(p => p.id === id);
       if (perro) Object.assign(perro, cambios);
+      actualizarAvisoDatosFaltantes();
       cerrarPerfilPerro();
     });
 
@@ -1296,6 +1346,7 @@
       }
       actualizarCostoSugerido();
       actualizarSaldoUI();
+      actualizarAvisoDatosFaltantes();
       document.getElementById('btn-eliminar-reserva').classList.toggle('hidden', !reserva);
       modal.classList.remove('hidden'); modal.classList.add('flex');
     }
@@ -1342,6 +1393,7 @@
       el.addEventListener('change', actualizarCostoSugerido);
       el.addEventListener('change', validarTransporte);
       el.addEventListener('change', validarCapacidadHotel);
+      el.addEventListener('change', actualizarAvisoDatosFaltantes);
     });
 
     document.getElementById('btn-usar-sugerido').addEventListener('click', () => {
