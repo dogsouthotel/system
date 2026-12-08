@@ -23,7 +23,10 @@
   <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
     <div class="flex items-center justify-between flex-wrap gap-2">
       <h1 class="text-lg font-display font-bold text-slate-900">Reservas</h1>
-      <button id="btn-nueva" class="bg-slate-900 text-white text-sm font-medium rounded-lg px-4 py-2 hover:bg-slate-800">+ Nueva reserva</button>
+      <div class="flex gap-2">
+        <button id="btn-combinar-clientes" class="hidden text-sm border border-slate-300 text-slate-600 font-medium rounded-lg px-4 py-2 hover:bg-slate-50">🔗 Combinar clientes duplicados</button>
+        <button id="btn-nueva" class="bg-slate-900 text-white text-sm font-medium rounded-lg px-4 py-2 hover:bg-slate-800">+ Nueva reserva</button>
+      </div>
     </div>
 
     <div class="flex flex-wrap gap-2">
@@ -221,6 +224,31 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal combinar clientes duplicados (solo admin) -->
+  <div id="modal-combinar" class="fixed inset-0 bg-black/40 hidden items-start justify-center p-4 z-50 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-lg w-full max-w-md p-6 my-8 mx-auto">
+      <h2 class="text-base font-semibold mb-1">Combinar clientes duplicados</h2>
+      <p class="text-xs text-slate-500 mb-4">Para cuando el mismo cliente quedó registrado dos veces (ej. una vez con apodo y otra con su nombre completo). Se juntan todas sus reservas, perros y teléfonos en uno solo, y se borra el duplicado.</p>
+      <div class="space-y-3 text-sm">
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Cliente que se queda (su nombre se usará en todo)</label>
+          <input id="combinar-mantener" type="text" list="lista-clientes-combinar" autocomplete="off" placeholder="Ej. Alexander Monter" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Cliente duplicado (se elimina después de mover todo)</label>
+          <input id="combinar-eliminar" type="text" list="lista-clientes-combinar" autocomplete="off" placeholder="Ej. Alexander" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <datalist id="lista-clientes-combinar"></datalist>
+        <div id="combinar-preview" class="hidden text-xs bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1"></div>
+        <p id="combinar-error" class="hidden text-xs text-rose-600"></p>
+      </div>
+      <div class="flex justify-end gap-2 mt-5">
+        <button type="button" id="btn-cancelar-combinar" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
+        <button type="button" id="btn-confirmar-combinar" class="px-4 py-2 text-sm rounded-lg bg-rose-600 text-white hover:bg-rose-700">Combinar y eliminar duplicado</button>
+      </div>
     </div>
   </div>
 
@@ -423,6 +451,7 @@
 
     if (acceso) {
       await renderNav('reservas');
+      if (acceso.perfil?.rol === 'admin') document.getElementById('btn-combinar-clientes').classList.remove('hidden');
       await cargarTarifas();
       await cargarDiasFestivos();
       await cargarNivelesCampos();
@@ -635,6 +664,143 @@
         btnCancelar.addEventListener('click', onCancelar);
       });
     }
+
+    // ---- Combinar clientes duplicados (solo admin) ----
+    // Pasa todas las reservas, perros y teléfonos de un cliente duplicado a otro, y borra el
+    // duplicado. Útil porque el mismo cliente real a veces queda registrado dos veces (ej. una
+    // reserva con solo su apodo y otras con su nombre completo), y renombrar en una sola reserva
+    // no corrige las demás si el nombre nuevo ya coincide con ese otro cliente existente.
+    let clientesParaCombinar = [];
+
+    async function cargarListaClientesCombinar() {
+      const { data } = await supabase.from('clientes').select('id, nombre').order('nombre');
+      clientesParaCombinar = data || [];
+      document.getElementById('lista-clientes-combinar').innerHTML = clientesParaCombinar.map(c => `<option value="${escapeHtml(c.nombre)}">`).join('');
+    }
+
+    function buscarClienteCombinarPorNombre(texto) {
+      const norm = normalizarNombre(texto);
+      if (!norm) return null;
+      return clientesParaCombinar.find(c => normalizarNombre(c.nombre) === norm) || null;
+    }
+
+    async function actualizarPreviewCombinar() {
+      const preview = document.getElementById('combinar-preview');
+      const error = document.getElementById('combinar-error');
+      error.classList.add('hidden');
+      const cMantener = buscarClienteCombinarPorNombre(document.getElementById('combinar-mantener').value);
+      const cEliminar = buscarClienteCombinarPorNombre(document.getElementById('combinar-eliminar').value);
+      if (!cMantener || !cEliminar) { preview.classList.add('hidden'); return; }
+      if (cMantener.id === cEliminar.id) {
+        preview.classList.add('hidden');
+        error.textContent = 'Escribe (o elige de la lista) dos clientes existentes y distintos.';
+        error.classList.remove('hidden');
+        return;
+      }
+      const [{ count: nMantener }, { count: nEliminar }, { data: pMantener }, { data: pEliminar }] = await Promise.all([
+        supabase.from('reservas').select('id', { count: 'exact', head: true }).eq('cliente_id', cMantener.id),
+        supabase.from('reservas').select('id', { count: 'exact', head: true }).eq('cliente_id', cEliminar.id),
+        supabase.from('mascotas').select('nombre').eq('cliente_id', cMantener.id),
+        supabase.from('mascotas').select('nombre').eq('cliente_id', cEliminar.id),
+      ]);
+      preview.innerHTML = `
+        <p><strong>${escapeHtml(cMantener.nombre)}</strong> (se queda): ${nMantener ?? 0} reserva(s). Perros: ${(pMantener || []).map(p => escapeHtml(p.nombre)).join(', ') || 'ninguno'}.</p>
+        <p class="mt-1"><strong>${escapeHtml(cEliminar.nombre)}</strong> (se elimina): ${nEliminar ?? 0} reserva(s). Perros: ${(pEliminar || []).map(p => escapeHtml(p.nombre)).join(', ') || 'ninguno'}.</p>
+        <p class="mt-2 text-amber-600">Las ${nEliminar ?? 0} reserva(s) de "${escapeHtml(cEliminar.nombre)}" pasarán a "${escapeHtml(cMantener.nombre)}".</p>
+      `;
+      preview.classList.remove('hidden');
+    }
+
+    function cerrarModalCombinar() {
+      document.getElementById('modal-combinar').classList.add('hidden');
+      document.getElementById('modal-combinar').classList.remove('flex');
+    }
+
+    // Mueve perros y teléfonos (sin duplicar los que ya tenga el cliente que se queda), mueve
+    // todas las reservas (y les actualiza cliente_nombre, que queda "congelado" por reserva), y
+    // rescata dirección/notas si el cliente que se queda no las tenía. Al final borra el duplicado.
+    async function combinarClientes(idMantener, idEliminar) {
+      const { data: clienteMantener } = await supabase.from('clientes').select('nombre, direccion, notas').eq('id', idMantener).single();
+      const nombreFinal = clienteMantener.nombre;
+
+      const [{ data: perrosMantener }, { data: perrosEliminar }] = await Promise.all([
+        supabase.from('mascotas').select('id, nombre').eq('cliente_id', idMantener),
+        supabase.from('mascotas').select('id, nombre').eq('cliente_id', idEliminar),
+      ]);
+      for (const perro of (perrosEliminar || [])) {
+        const equivalente = (perrosMantener || []).find(p => normalizarNombre(p.nombre) === normalizarNombre(perro.nombre));
+        if (equivalente) {
+          await supabase.from('reservas').update({ mascota_id: equivalente.id }).eq('mascota_id', perro.id);
+          await supabase.from('mascotas').delete().eq('id', perro.id);
+        } else {
+          await supabase.from('mascotas').update({ cliente_id: idMantener }).eq('id', perro.id);
+        }
+      }
+
+      const [{ data: telsMantener }, { data: telsEliminar }] = await Promise.all([
+        supabase.from('telefonos').select('id, telefono').eq('cliente_id', idMantener),
+        supabase.from('telefonos').select('id, telefono').eq('cliente_id', idEliminar),
+      ]);
+      for (const tel of (telsEliminar || [])) {
+        const yaExiste = (telsMantener || []).some(t => t.telefono === tel.telefono);
+        if (yaExiste) await supabase.from('telefonos').delete().eq('id', tel.id);
+        else await supabase.from('telefonos').update({ cliente_id: idMantener }).eq('id', tel.id);
+      }
+
+      const { error: errorReservas } = await supabase.from('reservas').update({ cliente_id: idMantener, cliente_nombre: nombreFinal }).eq('cliente_id', idEliminar);
+      if (errorReservas) throw errorReservas;
+
+      const { data: otroCliente } = await supabase.from('clientes').select('direccion, notas').eq('id', idEliminar).single();
+      const actualizacionCliente = {};
+      if (!clienteMantener.direccion && otroCliente?.direccion) actualizacionCliente.direccion = otroCliente.direccion;
+      if (!clienteMantener.notas && otroCliente?.notas) actualizacionCliente.notas = otroCliente.notas;
+      if (Object.keys(actualizacionCliente).length) await supabase.from('clientes').update(actualizacionCliente).eq('id', idMantener);
+
+      const { error: errorBorrar } = await supabase.from('clientes').delete().eq('id', idEliminar);
+      if (errorBorrar) throw errorBorrar;
+    }
+
+    document.getElementById('btn-combinar-clientes').addEventListener('click', async () => {
+      await cargarListaClientesCombinar();
+      document.getElementById('combinar-mantener').value = '';
+      document.getElementById('combinar-eliminar').value = '';
+      document.getElementById('combinar-preview').classList.add('hidden');
+      document.getElementById('combinar-error').classList.add('hidden');
+      const modalCombinar = document.getElementById('modal-combinar');
+      modalCombinar.classList.remove('hidden'); modalCombinar.classList.add('flex');
+    });
+    document.getElementById('btn-cancelar-combinar').addEventListener('click', cerrarModalCombinar);
+    ['combinar-mantener', 'combinar-eliminar'].forEach(id => {
+      document.getElementById(id).addEventListener('change', actualizarPreviewCombinar);
+      document.getElementById(id).addEventListener('blur', actualizarPreviewCombinar);
+    });
+    document.getElementById('btn-confirmar-combinar').addEventListener('click', async () => {
+      const error = document.getElementById('combinar-error');
+      const cMantener = buscarClienteCombinarPorNombre(document.getElementById('combinar-mantener').value);
+      const cEliminar = buscarClienteCombinarPorNombre(document.getElementById('combinar-eliminar').value);
+      if (!cMantener || !cEliminar || cMantener.id === cEliminar.id) {
+        error.textContent = 'Escribe (o elige de la lista) dos clientes existentes y distintos.';
+        error.classList.remove('hidden');
+        return;
+      }
+      const ok = await pedirConfirmacion(`¿Seguro que quieres combinar "${cEliminar.nombre}" dentro de "${cMantener.nombre}"? Esta acción no se puede deshacer.`);
+      if (!ok) return;
+      const btn = document.getElementById('btn-confirmar-combinar');
+      btn.disabled = true;
+      try {
+        await combinarClientes(cMantener.id, cEliminar.id);
+        cerrarModalCombinar();
+        paginaReservas = 0;
+        await cargarReservas();
+        alert(`Listo: "${cEliminar.nombre}" se combinó dentro de "${cMantener.nombre}".`);
+      } catch (err) {
+        console.error(err);
+        error.textContent = 'No se pudo combinar: ' + err.message;
+        error.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+      }
+    });
 
     // El botón "Eliminar" de una reserva vive dentro del modal de Editar (ver abrirModal).
     // En la fila de la tabla solo queda "Editar".
@@ -1103,7 +1269,13 @@
       // así que se actualiza ese mismo cliente en vez de crear uno duplicado.
       if (clienteIdReservaOriginal) {
         const { error: errorUpdate } = await supabase.from('clientes').update({ nombre: nombreLimpio }).eq('id', clienteIdReservaOriginal);
-        if (!errorUpdate) return clienteIdReservaOriginal;
+        if (!errorUpdate) {
+          // cliente_nombre queda "congelado" en cada reserva (no es un join en vivo a clientes.nombre):
+          // sin este paso, corregir el nombre aquí solo se vería en esta reserva y las demás reservas
+          // de este mismo cliente seguirían mostrando el nombre viejo.
+          await supabase.from('reservas').update({ cliente_nombre: nombreLimpio }).eq('cliente_id', clienteIdReservaOriginal);
+          return clienteIdReservaOriginal;
+        }
       }
       const { data: nuevo, error } = await supabase.from('clientes').insert({ nombre: nombreLimpio, direccion: direccion || null }).select('id').single();
       if (error) { console.error(error); return null; }
