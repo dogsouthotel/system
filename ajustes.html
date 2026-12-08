@@ -34,7 +34,7 @@
       <button data-tab="tarifas" class="btn-tab px-3 py-2 text-sm font-medium border-b-2 border-slate-900 text-slate-900">Tarifas</button>
       <button data-tab="capacidad" class="btn-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Capacidad</button>
       <button data-tab="festivos" class="btn-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Días festivos</button>
-      <button data-tab="datos" class="btn-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Datos importantes</button>
+      <button data-tab="datos" class="btn-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Campos de la reserva</button>
     </div>
 
     <!-- Tab: Tarifas -->
@@ -119,10 +119,10 @@
       <div id="lista-festivos" class="space-y-2"></div>
     </section>
 
-    <!-- Tab: Datos importantes -->
+    <!-- Tab: Campos de la reserva -->
     <section id="tab-datos" class="space-y-4 hidden">
-      <p class="text-sm text-slate-500">Elige qué datos quieres que se avisen si faltan en una reserva. La reserva se puede guardar igual — solo queda marcada con "⚠️ faltan datos" en la lista de Reservas, para completarla después. La dirección no está aquí: se pide aparte, solo si la reserva usa transporte.</p>
-      <div id="lista-campos-importantes" class="space-y-3"></div>
+      <p class="text-sm text-slate-500">Para cada dato, elige si es <strong>obligatorio</strong> (no deja guardar la reserva sin ese dato), si solo se <strong>avisa</strong> (se puede guardar igual, pero queda marcada "⚠️ faltan datos" en la lista de Reservas), o si se <strong>apaga</strong> (no se revisa).</p>
+      <div id="lista-campos-reserva" class="space-y-3"></div>
     </section>
 
     <p id="msg" class="text-sm text-emerald-600 hidden">Guardado ✓</p>
@@ -150,12 +150,27 @@
       return `${d} de ${MESES_FESTIVO[m - 1]}`;
     }
 
+    // Declarado antes del bloque de abajo (y no donde se usa) porque cargarCamposReserva() se
+    // llama desde ese bloque, y una const declarada después todavía no existiría en ese momento
+    // (temporal dead zone) — mismo bug ya visto en otras páginas de esta app.
+    const NIVELES_CAMPO = [
+      { clave: 'apagado', etiqueta: 'Apagado' },
+      { clave: 'aviso', etiqueta: 'Aviso' },
+      { clave: 'obligatorio', etiqueta: 'Obligatorio' },
+    ];
+
+    function claseNivel(nivel) {
+      if (nivel === 'obligatorio') return 'bg-rose-500 text-white';
+      if (nivel === 'aviso') return 'bg-amber-400 text-white';
+      return 'bg-white shadow-sm text-slate-700';
+    }
+
     const acceso = await requireAccess('ajustes');
     if (acceso) {
       await renderNav('ajustes');
       await cargarTarifas();
       await cargarFestivos();
-      await cargarCamposImportantes();
+      await cargarCamposReserva();
     }
 
     function pedirConfirmacion(texto) {
@@ -324,32 +339,39 @@
       mostrarGuardado();
     }
 
-    // --- Datos importantes (avisos de datos faltantes en Reservas) ---
-    async function cargarCamposImportantes() {
-      const cont = document.getElementById('lista-campos-importantes');
+    // --- Campos de la reserva (tri-estado: apagado / aviso / obligatorio) ---
+    async function cargarCamposReserva() {
+      const cont = document.getElementById('lista-campos-reserva');
       cont.innerHTML = '<p class="text-sm text-slate-400 text-center py-6">Cargando...</p>';
-      const { data, error } = await supabase.from('ajustes_campos_importantes').select('*').order('etiqueta');
+      const { data, error } = await supabase.from('ajustes_campos_reserva').select('*').order('orden');
       if (error) {
         console.error(error);
-        cont.innerHTML = '<p class="text-sm text-rose-500 text-center py-6">No se pudieron cargar los datos importantes. Intenta recargar la página.</p>';
+        cont.innerHTML = '<p class="text-sm text-rose-500 text-center py-6">No se pudieron cargar los campos de la reserva. Intenta recargar la página.</p>';
         return;
       }
       cont.innerHTML = (data || []).map(c => `
-        <button type="button" data-clave="${escapeHtml(c.clave)}" data-on="${c.activo ? 'true' : 'false'}"
-          class="toggle-campo-importante w-full bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4 text-left">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4 flex-wrap">
           <p class="text-sm font-medium text-slate-800">${escapeHtml(c.etiqueta)}</p>
-          <span class="toggle-pista shrink-0 w-11 h-6 rounded-full ${c.activo ? 'bg-emerald-500 justify-end' : 'bg-slate-300 justify-start'} flex items-center px-0.5">
-            <span class="toggle-bolita w-5 h-5 rounded-full bg-white shadow"></span>
-          </span>
-        </button>
+          <div class="flex gap-1 bg-slate-100 rounded-lg p-1 text-xs" data-clave="${escapeHtml(c.clave)}">
+            ${NIVELES_CAMPO.map(n => `
+              <button type="button" data-nivel="${n.clave}" class="btn-nivel-campo px-3 py-1.5 rounded-lg font-medium transition-colors ${c.nivel === n.clave ? claseNivel(n.clave) : 'text-slate-400 hover:text-slate-700'}">${n.etiqueta}</button>
+            `).join('')}
+          </div>
+        </div>
       `).join('');
 
-      document.querySelectorAll('.toggle-campo-importante').forEach(btn => {
-        activarToggle(btn, {
-          onChange: async (prendido) => {
-            const { error } = await supabase.from('ajustes_campos_importantes').update({ activo: prendido }).eq('clave', btn.dataset.clave);
-            if (error) alert(error.message);
-          }
+      document.querySelectorAll('[data-clave]').forEach(grupo => {
+        grupo.querySelectorAll('.btn-nivel-campo').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const clave = grupo.dataset.clave;
+            const nivel = btn.dataset.nivel;
+            grupo.querySelectorAll('.btn-nivel-campo').forEach(b => {
+              b.className = 'btn-nivel-campo px-3 py-1.5 rounded-lg font-medium transition-colors ' + (b === btn ? claseNivel(nivel) : 'text-slate-400 hover:text-slate-700');
+            });
+            const { error } = await supabase.from('ajustes_campos_reserva').update({ nivel }).eq('clave', clave);
+            if (error) { alert(error.message); return; }
+            mostrarGuardado();
+          });
         });
       });
     }

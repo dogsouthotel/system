@@ -106,13 +106,13 @@
         <input type="hidden" name="id">
         <input type="hidden" name="mascota_nombre">
         <div class="col-span-2 relative">
-          <label class="block text-xs text-slate-500 mb-1">Cliente <span class="text-rose-500">*</span></label>
-          <input name="cliente_nombre" required autocomplete="off" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <label class="block text-xs text-slate-500 mb-1">Cliente <span id="ast-cliente" class="text-rose-500">*</span></label>
+          <input name="cliente_nombre" autocomplete="off" class="w-full border border-slate-300 rounded-lg px-3 py-2">
           <p id="cliente-nota" class="text-xs text-emerald-600 mt-1 hidden"></p>
           <div id="cliente-sugerencias" class="hidden absolute z-10 left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-lg mt-1 max-h-48 overflow-y-auto"></div>
         </div>
         <div class="col-span-2">
-          <label class="block text-xs text-slate-500 mb-1">Perros de este cliente <span class="text-rose-500">*</span> <span class="text-slate-400 font-normal">(marca al menos uno)</span></label>
+          <label class="block text-xs text-slate-500 mb-1">Perros de este cliente <span id="ast-perros" class="text-rose-500">*</span> <span class="text-slate-400 font-normal">(marca al menos uno)</span></label>
           <div id="perros-cliente" class="flex flex-wrap gap-2 mb-1.5"></div>
           <p id="perros-nota" class="text-xs text-slate-400 mb-2"></p>
           <p class="text-xs text-slate-400 mb-2 -mt-1">Toca ✎ en un perro para ver o completar su perfil (raza, edad, peso, temperamento...).</p>
@@ -122,12 +122,12 @@
           </div>
         </div>
         <div>
-          <label class="block text-xs text-slate-500 mb-1">Fecha entrada <span class="text-rose-500">*</span></label>
-          <input name="fecha_entrada" type="date" required class="w-full border border-slate-300 rounded-lg px-3 py-2 campo-calculo">
+          <label class="block text-xs text-slate-500 mb-1">Fecha entrada <span id="ast-fecha-entrada" class="text-rose-500">*</span></label>
+          <input name="fecha_entrada" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2 campo-calculo">
         </div>
         <div>
-          <label class="block text-xs text-slate-500 mb-1">Fecha salida <span class="text-rose-500">*</span></label>
-          <input name="fecha_salida" type="date" required class="w-full border border-slate-300 rounded-lg px-3 py-2 campo-calculo">
+          <label class="block text-xs text-slate-500 mb-1">Fecha salida <span id="ast-fecha-salida" class="text-rose-500">*</span></label>
+          <input name="fecha_salida" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2 campo-calculo">
         </div>
         <p id="capacidad-hotel-aviso" class="col-span-2 text-xs text-amber-600 -mt-1 hidden"></p>
         <div>
@@ -200,8 +200,8 @@
         </div>
         <input type="hidden" name="liquidacion" value="">
         <div class="col-span-2">
-          <label class="block text-xs text-slate-500 mb-1">Total <span class="text-rose-500">*</span></label>
-          <input name="total" type="number" step="500" min="0" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <label class="block text-xs text-slate-500 mb-1">Total <span id="ast-total" class="text-rose-500">*</span></label>
+          <input name="total" type="number" step="500" min="0" class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <p id="saldo-pendiente" class="col-span-2 text-sm font-medium text-amber-600 -mt-1"></p>
         <div class="col-span-2">
@@ -320,31 +320,45 @@
     const acceso = await requireAccess('reservas');
     let tarifas = { precio_noche_base: 500, precio_noche_adicional: 250, costo_transporte_tramo: 500, capacidad_transporte_dia: 0, capacidad_solo_aviso: 0, bloquear_domingos: 1, capacidad_hotel_perros: 0, capacidad_hotel_solo_aviso: 0 };
     let diasFestivos = [];
-    let camposImportantesActivos = new Set();
+    let nivelesCampos = new Map();
     const PAGE_SIZE = 50;
     let paginaReservas = 0;
     let vistaActiva = 'todas';
 
-    // Qué cuenta como "dato importante" (se configura en Ajustes) y qué devuelve datosFaltantes
-    // para avisar en la lista y en el formulario de reserva. La dirección no está aquí: tiene su
-    // propia regla, solo cuenta si hay transporte. Nota: reservas.mascota_id nunca se llena (una
-    // reserva puede traer varios perros, y ese campo solo guarda uno), así que las alergias/raza
-    // se checan buscando por NOMBRE a cada perro de la reserva en el perfil del cliente, no por
-    // ese id — si se buscara por mascota_id, siempre saldría "falta" aunque el perro sí tenga el
-    // dato guardado.
+    // Nivel configurado en Ajustes para cada campo ('obligatorio' bloquea guardar, 'aviso' solo
+    // marca "faltan datos", 'apagado' no se revisa). Por defecto 'apagado' si no hay fila (no
+    // debería pasar, la migración siembra las 12 claves conocidas).
+    function nivelDe(clave) {
+      return nivelesCampos.get(clave) || 'apagado';
+    }
+
+    // Qué cuenta como "dato importante" (se configura en Ajustes, con 3 niveles) y qué devuelve
+    // datosFaltantes para avisar en la lista y en el formulario de reserva. Nota: reservas.
+    // mascota_id nunca se llena (una reserva puede traer varios perros, y ese campo solo guarda
+    // uno), así que las alergias/raza se checan buscando por NOMBRE a cada perro de la reserva en
+    // el perfil del cliente, no por ese id — si se buscara por mascota_id, siempre saldría
+    // "falta" aunque el perro sí tenga el dato guardado.
     //
-    // perrosDelCliente: lista de perros de ese cliente ({ nombre, alergias, raza }), para buscar
-    // los que están en esta reserva. ignorarFecha=true se usa en el formulario, que siempre debe
-    // mostrar lo que falta mientras se llena, sin importar si la fecha de entrada ya pasó.
+    // perrosDelCliente: lista de perros de ese cliente ({ nombre, alergias, raza, ... }), para
+    // buscar los que están en esta reserva. ignorarFecha=true se usa en el formulario, que
+    // siempre debe mostrar lo que falta mientras se llena, sin importar si la fecha de entrada ya
+    // pasó (o todavía no existe).
     function datosFaltantes(r, perrosDelCliente, { ignorarFecha } = {}) {
-      // En la lista solo avisamos en reservas futuras: las pasadas (muchas migradas del
-      // historial viejo) casi nunca tienen todos estos datos, y mostrarlo ahí haría que se
-      // vea todo marcado sin que sea algo que de verdad haya que corregir ya.
-      if (!ignorarFecha && (!r.fecha_entrada || r.fecha_entrada < hoyLocal())) return [];
       const faltan = [];
-      if ((r.transporte_entrada || r.transporte_salida) && !r.direccion) faltan.push('Dirección');
-      if (camposImportantesActivos.has('telefono_cliente') && !r.telefono_cliente) faltan.push('Teléfono');
-      if (camposImportantesActivos.has('fecha_salida') && !r.fecha_salida) faltan.push('Fecha de salida');
+      if (nivelDe('cliente') !== 'apagado' && !r.cliente_nombre) faltan.push('Cliente');
+      if (nivelDe('perros') !== 'apagado' && !r.mascota_nombre) faltan.push('Perros de este cliente');
+      if (nivelDe('fecha_entrada') !== 'apagado' && !r.fecha_entrada) faltan.push('Fecha entrada');
+      if (nivelDe('total') !== 'apagado' && (r.total === null || r.total === undefined)) faltan.push('Total');
+
+      // El resto solo se revisa en reservas futuras (o en el formulario, con ignorarFecha): las
+      // pasadas (muchas migradas del historial viejo) casi nunca tienen todos estos datos, y
+      // mostrarlo ahí haría que se vea todo marcado sin que sea algo que de verdad haya que
+      // corregir ya. Y sin fecha de entrada no hay forma de saber si es "pasada" o "futura".
+      if (!ignorarFecha && (!r.fecha_entrada || r.fecha_entrada < hoyLocal())) return faltan;
+
+      if (nivelDe('telefono_cliente') !== 'apagado' && !r.telefono_cliente) faltan.push('Teléfono');
+      if (nivelDe('fecha_salida') !== 'apagado' && !r.fecha_salida) faltan.push('Fecha de salida');
+      if (nivelDe('direccion') !== 'apagado' && (r.transporte_entrada || r.transporte_salida) && !r.direccion) faltan.push('Dirección');
       const CAMPOS_PERRO = [
         { clave: 'mascota_alergias', etiqueta: 'Alergias del perro', faltaSi: p => !p.alergias },
         { clave: 'mascota_raza', etiqueta: 'Raza del perro', faltaSi: p => !p.raza },
@@ -352,12 +366,12 @@
         { clave: 'mascota_esterilizado', etiqueta: 'Esterilizado (perro)', faltaSi: p => !p.esterilizado },
         { clave: 'mascota_temperamento', etiqueta: 'Temperamento del perro', faltaSi: p => !p.temperamento || !p.temperamento.length },
       ];
-      if (CAMPOS_PERRO.some(c => camposImportantesActivos.has(c.clave))) {
+      if (CAMPOS_PERRO.some(c => nivelDe(c.clave) !== 'apagado')) {
         const nombresReserva = parsearNombresMascotas(r.mascota_nombre).map(normalizarNombre);
         const perrosReserva = (perrosDelCliente || []).filter(p => nombresReserva.includes(normalizarNombre(p.nombre)));
         if (perrosReserva.length) {
           CAMPOS_PERRO.forEach(c => {
-            if (camposImportantesActivos.has(c.clave) && perrosReserva.some(c.faltaSi)) faltan.push(c.etiqueta);
+            if (nivelDe(c.clave) !== 'apagado' && perrosReserva.some(c.faltaSi)) faltan.push(c.etiqueta);
           });
         }
       }
@@ -370,8 +384,11 @@
     function actualizarAvisoDatosFaltantes() {
       const aviso = document.getElementById('aviso-datos-faltantes');
       const r = {
+        cliente_nombre: form.cliente_nombre.value.trim(),
         telefono_cliente: telefonoCompleto(),
+        fecha_entrada: form.fecha_entrada.value,
         fecha_salida: form.fecha_salida.value,
+        total: form.total.value ? Number(form.total.value) : null,
         direccion: direccionCompleta(),
         transporte_entrada: form.transporte_entrada.checked,
         transporte_salida: form.transporte_salida.checked,
@@ -381,6 +398,14 @@
       if (faltan.length === 0) { aviso.classList.add('hidden'); aviso.textContent = ''; return; }
       aviso.textContent = `⚠️ Faltan estos datos (no impiden guardar, pero conviene completarlos): ${faltan.join(', ')}.`;
       aviso.classList.remove('hidden');
+    }
+
+    // Muestra u oculta el asterisco de cada campo según si Ajustes lo tiene como "obligatorio".
+    function actualizarAsteriscos() {
+      const mapa = { cliente: 'ast-cliente', perros: 'ast-perros', fecha_entrada: 'ast-fecha-entrada', fecha_salida: 'ast-fecha-salida', total: 'ast-total' };
+      Object.entries(mapa).forEach(([clave, id]) => {
+        document.getElementById(id).classList.toggle('hidden', nivelDe(clave) !== 'obligatorio');
+      });
     }
 
     // Convierte un Date a "YYYY-MM-DD" usando la hora LOCAL (no UTC, a diferencia de
@@ -399,7 +424,8 @@
       await renderNav('reservas');
       await cargarTarifas();
       await cargarDiasFestivos();
-      await cargarCamposImportantes();
+      await cargarNivelesCampos();
+      actualizarAsteriscos();
       // Si se llegó aquí desde el buscador global del menú, precarga ese texto en el filtro.
       const busquedaUrl = new URLSearchParams(window.location.search).get('buscar');
       if (busquedaUrl) document.getElementById('f-cliente').value = busquedaUrl;
@@ -417,9 +443,9 @@
       diasFestivos = data || [];
     }
 
-    async function cargarCamposImportantes() {
-      const { data } = await supabase.from('ajustes_campos_importantes').select('clave, activo');
-      camposImportantesActivos = new Set((data || []).filter(c => c.activo).map(c => c.clave));
+    async function cargarNivelesCampos() {
+      const { data } = await supabase.from('ajustes_campos_reserva').select('clave, nivel');
+      nivelesCampos = new Map((data || []).map(c => [c.clave, c.nivel]));
     }
 
     // Domingo se calcula a partir de los números de la fecha (no con "new Date(texto)" a secas,
@@ -649,14 +675,14 @@
   <h1>DogsOut — Recibo de reservación</h1>
   <p class="folio">${folio ? `Folio ${escapeHtml(folio)} · ` : ''}Emitido el ${fmtDate(hoyLocal())}</p>
   <table>
-    <tr><td>Cliente</td><td>${escapeHtml(r.cliente_nombre)}</td></tr>
+    <tr><td>Cliente</td><td>${escapeHtml(r.cliente_nombre) || 'Sin definir'}</td></tr>
     <tr><td>Mascota(s)</td><td>${escapeHtml(r.mascota_nombre) || '—'}</td></tr>
     <tr><td>Entrada</td><td>${fmtDate(r.fecha_entrada)}</td></tr>
     <tr><td>Salida</td><td>${fmtDate(r.fecha_salida)}</td></tr>
     <tr><td>Transporte</td><td>${[r.transporte_entrada ? 'Entrada' : null, r.transporte_salida ? 'Salida' : null].filter(Boolean).join(' y ') || 'No'}</td></tr>
     <tr><td>Anticipo pagado</td><td>${money(r.anticipo)}</td></tr>
     <tr><td>Liquidación pagada</td><td>${money(r.liquidacion)}</td></tr>
-    <tr class="total-row"><td>Total</td><td>${money(r.total)}</td></tr>
+    <tr class="total-row"><td>Total</td><td>${r.total == null ? 'Sin definir' : money(r.total)}</td></tr>
     <tr><td>${saldo > 0 ? 'Saldo pendiente' : saldo < 0 ? 'Pagado de más' : 'Saldo'}</td><td class="${saldo > 0 ? 'saldo-pos' : saldo < 0 ? 'saldo-neg' : 'saldo-cero'}">${saldo === 0 ? 'Pagado por completo' : money(Math.abs(saldo))}</td></tr>
   </table>
   <p class="pie">Gracias por su confianza — DogsOut</p>
@@ -740,7 +766,7 @@
           <td class="py-2 px-3 text-slate-400 font-mono text-xs">${r.numero_orden ? '#' + String(r.numero_orden).padStart(4, '0') : '—'}</td>
           <td class="py-2 px-3">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <span>${escapeHtml(r.cliente_nombre)}</span>
+              <span>${escapeHtml(r.cliente_nombre) || 'Sin definir'}</span>
               ${activa ? '<span class="shrink-0 whitespace-nowrap text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">🏠 en curso</span>' : ''}
               ${faltan.length ? `<span title="Faltan: ${escapeHtml(faltan.join(', '))}" class="shrink-0 whitespace-nowrap text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 cursor-help">⚠️ faltan datos</span>` : ''}
             </div>
@@ -754,7 +780,7 @@
           <td class="py-2 px-3 text-right">
             <input type="number" step="500" min="0" value="${r.liquidacion ?? ''}" data-id="${r.id}" data-campo="liquidacion" class="w-24 border border-slate-200 rounded px-2 py-1 text-right text-sm campo-editable">
           </td>
-          <td class="py-2 px-3 text-right font-medium" id="total-${r.id}" data-total="${r.total || 0}">${money(r.total)}</td>
+          <td class="py-2 px-3 text-right font-medium" id="total-${r.id}" data-total="${r.total || 0}">${r.total == null ? 'Sin definir' : money(r.total)}</td>
           <td class="py-2 px-3 text-right font-medium">
             <span id="saldo-${r.id}" class="${saldoClase}">${saldoTexto}</span>
           </td>
@@ -1456,6 +1482,18 @@
       el.addEventListener('change', sugerirEstatusPago);
     });
 
+    // Revisa solo los campos que Ajustes tiene configurados como "obligatorio" — el resto (aviso
+    // o apagado) nunca bloquea guardar, por eso ya no hay atributos "required" fijos en el HTML.
+    function validarObligatorios(fd) {
+      const faltan = [];
+      if (nivelDe('cliente') === 'obligatorio' && !fd.get('cliente_nombre').trim()) faltan.push('Cliente');
+      if (nivelDe('perros') === 'obligatorio' && !fd.get('mascota_nombre')) faltan.push('Perros de este cliente (marca al menos uno)');
+      if (nivelDe('fecha_entrada') === 'obligatorio' && !fd.get('fecha_entrada')) faltan.push('Fecha entrada');
+      if (nivelDe('fecha_salida') === 'obligatorio' && !fd.get('fecha_salida')) faltan.push('Fecha salida');
+      if (nivelDe('total') === 'obligatorio' && !fd.get('total')) faltan.push('Total');
+      return faltan;
+    }
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const numeroTel = form.telefono_numero.value.trim();
@@ -1464,8 +1502,10 @@
         form.telefono_numero.focus();
         return;
       }
-      if (!form.mascota_nombre.value.trim()) {
-        alert('Marca arriba al menos un perro para esta reserva.');
+      const fd = new FormData(form);
+      const faltanObligatorios = validarObligatorios(fd);
+      if (faltanObligatorios.length) {
+        alert(`Faltan datos obligatorios para guardar esta reserva: ${faltanObligatorios.join(', ')}.`);
         return;
       }
       if (form.fecha_entrada.value && form.fecha_salida.value && form.fecha_salida.value < form.fecha_entrada.value) {
@@ -1474,10 +1514,12 @@
       }
       if (!(await validarTransporte())) return;
       if (!(await validarCapacidadHotel())) return;
-      const fd = new FormData(form);
       const direccion = direccionCompleta();
       const telefono = telefonoCompleto();
-      const clienteId = await resolverClienteId(fd.get('cliente_nombre'), direccion);
+      const clienteNombreValor = fd.get('cliente_nombre').trim();
+      // Si Cliente quedó en blanco (permitido cuando Ajustes ya no lo tiene como obligatorio),
+      // no se busca ni se crea ningún cliente — evita dejar un registro de cliente sin nombre.
+      const clienteId = clienteNombreValor ? await resolverClienteId(clienteNombreValor, direccion) : null;
       // La dirección y el teléfono quedan guardados también en el cliente (no solo en esta
       // reserva), para que la próxima vez que reserve ya estén disponibles.
       if (clienteId && direccion) await supabase.from('clientes').update({ direccion }).eq('id', clienteId);
@@ -1485,7 +1527,7 @@
       if (clienteId) await supabase.from('clientes').update({ notas: document.getElementById('notas-cliente').value.trim() || null }).eq('id', clienteId);
       const payload = {
         cliente_id: clienteId,
-        cliente_nombre: fd.get('cliente_nombre'),
+        cliente_nombre: clienteNombreValor || null,
         mascota_nombre: fd.get('mascota_nombre') || null,
         fecha_entrada: fd.get('fecha_entrada') || null,
         fecha_salida: fd.get('fecha_salida') || null,
@@ -1495,7 +1537,7 @@
         telefono_cliente: telefono || null,
         anticipo: fd.get('anticipo') ? Number(fd.get('anticipo')) : null,
         liquidacion: fd.get('liquidacion') ? Number(fd.get('liquidacion')) : null,
-        total: Number(fd.get('total')),
+        total: fd.get('total') ? Number(fd.get('total')) : null,
         estatus_pago: fd.get('estatus_pago'),
         notas: fd.get('notas') || null,
       };
