@@ -109,7 +109,10 @@
         <input type="hidden" name="mascota_nombre">
         <div class="col-span-2 relative">
           <label class="block text-xs text-slate-500 mb-1">Cliente <span id="ast-cliente" class="text-rose-500">*</span></label>
-          <input name="cliente_nombre" autocomplete="off" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <div class="flex gap-2">
+            <input name="cliente_nombre" autocomplete="off" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+            <button type="button" id="btn-editar-cliente" title="Corregir el nombre de este cliente (afecta TODAS sus reservas, no solo esta)" class="hidden shrink-0 text-sm border border-slate-300 text-slate-500 rounded-lg px-3 py-2 hover:bg-slate-50">✎</button>
+          </div>
           <p id="cliente-nota" class="text-xs text-emerald-600 mt-1 hidden"></p>
           <div id="cliente-sugerencias" class="hidden absolute z-10 left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-lg mt-1 max-h-48 overflow-y-auto"></div>
         </div>
@@ -256,7 +259,7 @@
     </div>
   </div>
 
-  <!-- Confirmación centrada, reutilizable para cualquier acción que borre algo -->
+  <!-- Confirmación centrada, reutilizable para cualquier acción que borre algo o afecte varios registros -->
   <div id="modal-confirmar" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-[60]">
     <div class="bg-white rounded-2xl shadow-lg w-full max-w-sm p-6 text-center">
       <p class="text-3xl mb-2">🔒</p>
@@ -264,6 +267,38 @@
       <div class="flex justify-center gap-2">
         <button type="button" id="confirmar-cancelar" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
         <button type="button" id="confirmar-aceptar" class="px-4 py-2 text-sm rounded-lg bg-rose-600 text-white hover:bg-rose-700">Sí, eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Editar el nombre de un cliente ya vinculado: acción explícita y separada de solo escribir
+       en el campo "Cliente" de la reserva, para que renombrar sea algo que se decide a propósito. -->
+  <div id="modal-editar-cliente" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl shadow-lg w-full max-w-sm p-6">
+      <h3 class="text-base font-semibold mb-1">Editar nombre del cliente</h3>
+      <p class="text-xs text-slate-500 mb-4">Esto corrige el nombre de este cliente en TODAS sus reservas, no solo en esta. Úsalo solo si es la misma persona y solo cambió de nombre (ej. le faltaba el apellido) — si en realidad es alguien distinto, mejor cambia el texto del campo "Cliente" arriba.</p>
+      <label class="block text-xs text-slate-500 mb-1">Nuevo nombre</label>
+      <input id="editar-cliente-nuevo-nombre" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm mb-1">
+      <p id="editar-cliente-error" class="hidden text-xs text-rose-600 mt-1"></p>
+      <div class="flex justify-end gap-2 mt-4">
+        <button type="button" id="btn-cancelar-editar-cliente" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
+        <button type="button" id="btn-guardar-editar-cliente" class="px-4 py-2 text-sm rounded-lg bg-slate-900 text-white hover:bg-slate-800">Guardar nombre</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cuando el nombre escrito en una reserva ya vinculada a un cliente no coincide con ningún
+       cliente existente: en vez de adivinar si es el mismo cliente (y renombrarlo junto con TODAS
+       sus reservas) o uno distinto, se pregunta explícitamente. -->
+  <div id="modal-mismo-cliente" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-[60]">
+    <div class="bg-white rounded-2xl shadow-lg w-full max-w-sm p-6 text-center">
+      <p class="text-3xl mb-2">🤔</p>
+      <p id="mismo-cliente-texto" class="text-sm text-slate-700 mb-2"></p>
+      <p id="mismo-cliente-fechas" class="text-xs text-slate-500 mb-4"></p>
+      <div class="flex flex-col gap-2">
+        <button type="button" id="btn-mismo-cliente-si" class="px-4 py-2 text-sm rounded-lg bg-slate-900 text-white hover:bg-slate-800">Sí, es el mismo cliente (corregir nombre)</button>
+        <button type="button" id="btn-mismo-cliente-no" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">No, es un cliente distinto (crear nuevo)</button>
+        <button type="button" id="btn-mismo-cliente-cancelar" class="px-2 py-1 text-xs text-slate-400 hover:text-slate-600">Cancelar, seguir editando</button>
       </div>
     </div>
   </div>
@@ -643,10 +678,11 @@
     // Confirmación centrada y reutilizable: muestra el diálogo en medio de la pantalla y
     // devuelve true/false según el botón que se presione. Se usa para cualquier borrado
     // (reservas, perros) para que nadie borre algo por accidente con un solo clic.
-    function pedirConfirmacion(texto) {
+    function pedirConfirmacion(texto, textoBoton) {
       return new Promise((resolve) => {
         const modalConfirmar = document.getElementById('modal-confirmar');
         document.getElementById('confirmar-texto').textContent = texto;
+        document.getElementById('confirmar-aceptar').textContent = textoBoton || 'Sí, eliminar';
         modalConfirmar.classList.remove('hidden'); modalConfirmar.classList.add('flex');
         const btnAceptar = document.getElementById('confirmar-aceptar');
         const btnCancelar = document.getElementById('confirmar-cancelar');
@@ -1136,6 +1172,7 @@
         btn.addEventListener('click', async () => {
           form.cliente_nombre.value = btn.dataset.nombre;
           clienteIdSeleccionado = btn.dataset.id;
+          actualizarBotonEditarCliente();
           if (!form.telefono_numero.value) aplicarTelefono(btn.dataset.telefono);
           aplicarDireccion(btn.dataset.direccion);
           aplicarLinkMaps(btn.dataset.linkMaps);
@@ -1147,12 +1184,19 @@
       });
     }
 
+    // El botón ✎ de "editar cliente" solo se muestra cuando ya hay un cliente concreto elegido
+    // (no mientras se escribe texto libre, que es ambiguo): así renombrar es una acción explícita.
+    function actualizarBotonEditarCliente() {
+      document.getElementById('btn-editar-cliente').classList.toggle('hidden', !clienteIdSeleccionado);
+    }
+
     let timeoutBusquedaCliente;
     form.cliente_nombre.addEventListener('focus', () => {
       if (!clienteIdSeleccionado) mostrarListaClientes(form.cliente_nombre.value.trim());
     });
     form.cliente_nombre.addEventListener('input', () => {
       clienteIdSeleccionado = null;
+      actualizarBotonEditarCliente();
       mostrarNotaCliente('');
       document.getElementById('notas-cliente').value = '';
       cargarPerrosDeCliente(null);
@@ -1268,7 +1312,56 @@
 
     function aplicarLinkMaps(url) { campoLinkMaps.value = url || ''; }
 
-    // Busca un cliente que ya exista con ese nombre exacto, o lo crea si no existe.
+    // Corrige el nombre de un cliente y lo propaga a cliente_nombre en TODAS sus reservas (que es
+    // una copia congelada por reserva, no un join en vivo a clientes.nombre — sin esto, corregir
+    // el nombre solo se vería en una reserva y las demás seguirían mostrando el nombre viejo).
+    async function renombrarClienteYPropagar(clienteId, nombreNuevo) {
+      const { error } = await supabase.from('clientes').update({ nombre: nombreNuevo }).eq('id', clienteId);
+      if (error) return error;
+      await supabase.from('reservas').update({ cliente_nombre: nombreNuevo }).eq('cliente_id', clienteId);
+      return null;
+    }
+
+    function textoFechasReservas(fechas) {
+      if (fechas.length === 0) return 'No tiene otras reservas registradas.';
+      const maxMostrar = 6;
+      const listadas = fechas.slice(0, maxMostrar).map(fmtDate).join(', ');
+      const extra = fechas.length > maxMostrar ? ` y ${fechas.length - maxMostrar} más` : '';
+      return `Se actualizará el nombre en sus ${fechas.length} reserva(s): ${listadas}${extra}.`;
+    }
+
+    // Diálogo de 3 opciones (no solo sí/no) para cuando el nombre escrito en una reserva ya
+    // vinculada a un cliente no coincide con ningún cliente existente: en vez de adivinar si solo
+    // se corrigió el nombre o si en realidad es otra persona, se pregunta. true = mismo cliente
+    // (renombrar), false = cliente distinto (crear nuevo), null = cancelar (no guardar nada).
+    function preguntarMismoClienteODistinto(nombreViejo, nombreNuevo, fechas) {
+      return new Promise((resolve) => {
+        const m = document.getElementById('modal-mismo-cliente');
+        document.getElementById('mismo-cliente-texto').textContent =
+          `El nombre "${nombreNuevo}" no coincide con ningún cliente registrado. ¿"${nombreViejo}" solo cambió de nombre, o es una persona distinta?`;
+        document.getElementById('mismo-cliente-fechas').textContent = textoFechasReservas(fechas);
+        m.classList.remove('hidden'); m.classList.add('flex');
+        const btnSi = document.getElementById('btn-mismo-cliente-si');
+        const btnNo = document.getElementById('btn-mismo-cliente-no');
+        const btnCancelar = document.getElementById('btn-mismo-cliente-cancelar');
+        function cerrar(resultado) {
+          m.classList.add('hidden'); m.classList.remove('flex');
+          btnSi.removeEventListener('click', onSi);
+          btnNo.removeEventListener('click', onNo);
+          btnCancelar.removeEventListener('click', onCancelar);
+          resolve(resultado);
+        }
+        function onSi() { cerrar(true); }
+        function onNo() { cerrar(false); }
+        function onCancelar() { cerrar(null); }
+        btnSi.addEventListener('click', onSi);
+        btnNo.addEventListener('click', onNo);
+        btnCancelar.addEventListener('click', onCancelar);
+      });
+    }
+
+    // Busca un cliente que ya exista con ese nombre exacto, o lo crea si no existe. Devuelve el
+    // texto 'CANCELADO' (nunca un id real) si la persona canceló el diálogo de abajo.
     async function resolverClienteId(nombre, direccion) {
       if (clienteIdSeleccionado) return clienteIdSeleccionado;
       const nombreLimpio = formatearNombre(nombre);
@@ -1276,18 +1369,23 @@
       const { data: todos } = await supabase.from('clientes').select('id, nombre');
       const existente = (todos || []).find(c => normalizarNombre(c.nombre) === nombreNorm);
       if (existente) return existente.id;
-      // Esta reserva ya estaba vinculada a un cliente y el nombre escrito no coincide con
-      // ningún cliente existente: lo más probable es que solo se corrigió el nombre a mano,
-      // así que se actualiza ese mismo cliente en vez de crear uno duplicado.
+      // Esta reserva ya estaba vinculada a un cliente y el nombre escrito no coincide con ningún
+      // cliente existente: puede ser que solo se corrigió el nombre a mano, o que en realidad es
+      // otra persona. Antes se asumía siempre lo primero (renombraba y afectaba TODAS las reservas
+      // de ese cliente sin preguntar) — ahora se pregunta explícitamente.
       if (clienteIdReservaOriginal) {
-        const { error: errorUpdate } = await supabase.from('clientes').update({ nombre: nombreLimpio }).eq('id', clienteIdReservaOriginal);
-        if (!errorUpdate) {
-          // cliente_nombre queda "congelado" en cada reserva (no es un join en vivo a clientes.nombre):
-          // sin este paso, corregir el nombre aquí solo se vería en esta reserva y las demás reservas
-          // de este mismo cliente seguirían mostrando el nombre viejo.
-          await supabase.from('reservas').update({ cliente_nombre: nombreLimpio }).eq('cliente_id', clienteIdReservaOriginal);
-          return clienteIdReservaOriginal;
+        const [{ data: clienteActual }, { data: reservasDelCliente }] = await Promise.all([
+          supabase.from('clientes').select('nombre').eq('id', clienteIdReservaOriginal).single(),
+          supabase.from('reservas').select('fecha_entrada').eq('cliente_id', clienteIdReservaOriginal),
+        ]);
+        const fechas = (reservasDelCliente || []).map(r => r.fecha_entrada).filter(Boolean);
+        const esMismoCliente = await preguntarMismoClienteODistinto(clienteActual?.nombre || '', nombreLimpio, fechas);
+        if (esMismoCliente === null) return 'CANCELADO';
+        if (esMismoCliente) {
+          const errorRenombrar = await renombrarClienteYPropagar(clienteIdReservaOriginal, nombreLimpio);
+          if (!errorRenombrar) return clienteIdReservaOriginal;
         }
+        // esMismoCliente === false, o falló el renombrar: sigue abajo y crea un cliente nuevo.
       }
       const { data: nuevo, error } = await supabase.from('clientes').insert({ nombre: nombreLimpio, direccion: direccion || null }).select('id').single();
       if (error) { console.error(error); return null; }
@@ -1376,8 +1474,10 @@
       }
       if (!form.cliente_nombre.value.trim()) { alert('Primero escribe el nombre del cliente.'); return; }
       const clienteId = await resolverClienteId(form.cliente_nombre.value, direccionCompleta());
+      if (clienteId === 'CANCELADO') return;
       if (!clienteId) { alert('No se pudo guardar el cliente.'); return; }
       clienteIdSeleccionado = clienteId;
+      actualizarBotonEditarCliente();
       await guardarTelefonoSiNuevo(clienteId, telefono);
     });
 
@@ -1566,8 +1666,10 @@
       if (!nombre) return;
       if (!form.cliente_nombre.value.trim()) { alert('Primero escribe el nombre del cliente.'); return; }
       const clienteId = await resolverClienteId(form.cliente_nombre.value, direccionCompleta());
+      if (clienteId === 'CANCELADO') return;
       if (!clienteId) { alert('No se pudo guardar el cliente.'); return; }
       clienteIdSeleccionado = clienteId;
+      actualizarBotonEditarCliente();
       const { data: nuevoPerro, error: errPerro } = await supabase.from('mascotas').insert({ cliente_id: clienteId, nombre }).select('id, nombre').single();
       if (errPerro) { alert(errPerro.message); return; }
       inputPerro.value = '';
@@ -1586,6 +1688,7 @@
       document.getElementById('capacidad-hotel-aviso').classList.add('hidden');
       clienteIdSeleccionado = reserva?.cliente_id || null;
       clienteIdReservaOriginal = reserva?.cliente_id || null;
+      actualizarBotonEditarCliente();
       document.getElementById('modal-titulo').textContent = reserva ? 'Editar reserva' : 'Nueva reserva';
       form.id.value = reserva?.id || '';
       if (reserva) {
@@ -1636,6 +1739,51 @@
 
     document.getElementById('btn-nueva').addEventListener('click', () => abrirModal(null));
     document.getElementById('btn-cancelar').addEventListener('click', cerrarModal);
+
+    // ---- Editar nombre del cliente (acción explícita, separada de escribir en "Cliente") ----
+    function cerrarModalEditarCliente() {
+      const m = document.getElementById('modal-editar-cliente');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+    document.getElementById('btn-editar-cliente').addEventListener('click', () => {
+      if (!clienteIdSeleccionado) return;
+      document.getElementById('editar-cliente-nuevo-nombre').value = form.cliente_nombre.value;
+      document.getElementById('editar-cliente-error').classList.add('hidden');
+      const m = document.getElementById('modal-editar-cliente');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    });
+    document.getElementById('btn-cancelar-editar-cliente').addEventListener('click', cerrarModalEditarCliente);
+    document.getElementById('btn-guardar-editar-cliente').addEventListener('click', async () => {
+      const errorEl = document.getElementById('editar-cliente-error');
+      errorEl.classList.add('hidden');
+      const nombreNuevo = formatearNombre(document.getElementById('editar-cliente-nuevo-nombre').value || '');
+      if (!nombreNuevo) { errorEl.textContent = 'Escribe un nombre.'; errorEl.classList.remove('hidden'); return; }
+      const nombreNorm = normalizarNombre(nombreNuevo);
+      if (nombreNorm === normalizarNombre(form.cliente_nombre.value)) {
+        // Sin cambio real (solo mayúsculas/espacios de más): no hace falta pedir confirmación.
+        cerrarModalEditarCliente();
+        return;
+      }
+      const { data: otrosClientes } = await supabase.from('clientes').select('id, nombre').neq('id', clienteIdSeleccionado);
+      const chocaConOtro = (otrosClientes || []).find(c => normalizarNombre(c.nombre) === nombreNorm);
+      if (chocaConOtro) {
+        errorEl.textContent = `Ya existe un cliente llamado "${chocaConOtro.nombre}". Si son la misma persona, usa "Combinar clientes duplicados" en vez de renombrar.`;
+        errorEl.classList.remove('hidden');
+        return;
+      }
+      const { data: reservasDelCliente } = await supabase.from('reservas').select('fecha_entrada').eq('cliente_id', clienteIdSeleccionado);
+      const fechas = (reservasDelCliente || []).map(r => r.fecha_entrada).filter(Boolean);
+      const confirmado = await pedirConfirmacion(
+        `Vas a cambiar el nombre de "${form.cliente_nombre.value}" a "${nombreNuevo}". ${textoFechasReservas(fechas)}`,
+        'Sí, cambiar nombre'
+      );
+      if (!confirmado) return;
+      const errorRenombrar = await renombrarClienteYPropagar(clienteIdSeleccionado, nombreNuevo);
+      if (errorRenombrar) { errorEl.textContent = errorRenombrar.message; errorEl.classList.remove('hidden'); return; }
+      form.cliente_nombre.value = nombreNuevo;
+      cerrarModalEditarCliente();
+      cargarReservas();
+    });
 
     document.getElementById('btn-eliminar-reserva').addEventListener('click', async () => {
       const id = form.id.value;
@@ -1766,6 +1914,7 @@
       // Si Cliente quedó en blanco (permitido cuando Ajustes ya no lo tiene como obligatorio),
       // no se busca ni se crea ningún cliente — evita dejar un registro de cliente sin nombre.
       const clienteId = clienteNombreValor ? await resolverClienteId(clienteNombreValor, direccion) : null;
+      if (clienteId === 'CANCELADO') return;
       // La dirección, el link de Maps y el teléfono quedan guardados también en el cliente (no
       // solo en esta reserva), para que la próxima vez que reserve ya estén disponibles.
       if (clienteId && direccion) await supabase.from('clientes').update({ direccion }).eq('id', clienteId);
