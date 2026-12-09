@@ -304,11 +304,16 @@
   </div>
 
   <!-- Perfil de un perro: raza, edad aprox, peso, temperamento, alergias, notas -->
-  <div id="modal-perfil-perro" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-[60]">
+  <div id="modal-perfil-perro" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
     <div class="bg-white rounded-2xl shadow-lg w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
-      <h3 class="text-base font-semibold mb-4">Perfil de <span id="perfil-perro-nombre"></span></h3>
+      <h3 class="text-base font-semibold mb-4">Perfil de perro</h3>
       <input type="hidden" id="perfil-perro-id">
+      <input type="hidden" id="perfil-perro-nombre-original">
       <div class="grid grid-cols-2 gap-3 text-sm">
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Nombre</label>
+          <input id="perfil-perro-nombre" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
         <div>
           <label class="block text-xs text-slate-500 mb-1">Raza</label>
           <input id="perfil-raza" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2">
@@ -1581,7 +1586,8 @@
     function abrirPerfilPerro(perro) {
       const modal = document.getElementById('modal-perfil-perro');
       document.getElementById('perfil-perro-id').value = perro.id;
-      document.getElementById('perfil-perro-nombre').textContent = perro.nombre;
+      document.getElementById('perfil-perro-nombre').value = perro.nombre;
+      document.getElementById('perfil-perro-nombre-original').value = perro.nombre;
       document.getElementById('perfil-raza').value = perro.raza || '';
       document.getElementById('perfil-sexo').value = perro.sexo || '';
       document.getElementById('perfil-fecha-nacimiento').value = perro.fecha_nacimiento_aprox || '';
@@ -1625,7 +1631,7 @@
 
     document.getElementById('perfil-eliminar').addEventListener('click', async () => {
       const id = document.getElementById('perfil-perro-id').value;
-      const nombre = document.getElementById('perfil-perro-nombre').textContent;
+      const nombre = document.getElementById('perfil-perro-nombre-original').value;
       const ok = await pedirConfirmacion(`¿Seguro que quieres eliminar a ${nombre}? Esta acción no se puede deshacer.`);
       if (!ok) return;
       const { error } = await supabase.from('mascotas').delete().eq('id', id);
@@ -1636,11 +1642,51 @@
       cerrarPerfilPerro();
     });
 
+    // Busca, entre las reservas de ese cliente, cuáles mencionan a este perro por nombre dentro
+    // del texto congelado mascota_nombre (ej. "Rex, Fido y Luna") — reservas.mascota_id nunca se
+    // llena, así que la única forma de encontrarlas es por nombre (ver nota más arriba).
+    async function reservasQueIncluyenPerro(clienteId, nombrePerro) {
+      const nombreNorm = normalizarNombre(nombrePerro);
+      const { data } = await supabase.from('reservas').select('id, mascota_nombre, fecha_entrada').eq('cliente_id', clienteId);
+      return (data || []).filter(r => parsearNombresMascotas(r.mascota_nombre).some(n => normalizarNombre(n) === nombreNorm));
+    }
+
+    // Renombra el perro y propaga el cambio al texto congelado mascota_nombre de cada reserva que
+    // lo mencione (mismo problema que cliente_nombre, ver [[bug_cliente_nombre_congelado_y_combinar]]).
+    async function renombrarPerroYPropagar(mascotaId, nombreViejo, nombreNuevo, reservasAfectadas) {
+      const { error: errUpdate } = await supabase.from('mascotas').update({ nombre: nombreNuevo }).eq('id', mascotaId);
+      if (errUpdate) { alert(errUpdate.message); return errUpdate; }
+      const nombreViejoNorm = normalizarNombre(nombreViejo);
+      for (const r of reservasAfectadas) {
+        const nombresActualizados = parsearNombresMascotas(r.mascota_nombre)
+          .map(n => normalizarNombre(n) === nombreViejoNorm ? nombreNuevo : n);
+        await supabase.from('reservas').update({ mascota_nombre: textoMascotas(nombresActualizados) }).eq('id', r.id);
+      }
+      return null;
+    }
+
     document.getElementById('perfil-guardar').addEventListener('click', async () => {
       const id = document.getElementById('perfil-perro-id').value;
+      const nombreOriginal = document.getElementById('perfil-perro-nombre-original').value;
+      const nombreNuevo = formatearNombre(document.getElementById('perfil-perro-nombre').value.trim());
+      if (!nombreNuevo) { alert('El nombre del perro no puede quedar vacío.'); return; }
+      if (normalizarNombre(nombreNuevo) !== normalizarNombre(nombreOriginal)) {
+        const yaExiste = perrosClienteActual.some(p => p.id !== id && normalizarNombre(p.nombre) === normalizarNombre(nombreNuevo));
+        if (yaExiste) { alert(`Este cliente ya tiene un perro llamado "${nombreNuevo}". Si es el mismo perro, usa "Combinar" o elimina uno de los dos; si quieres renombrar, usa un nombre distinto.`); return; }
+        const afectadas = await reservasQueIncluyenPerro(clienteIdSeleccionado, nombreOriginal);
+        const ok = await pedirConfirmacion(
+          `Vas a cambiar el nombre de "${nombreOriginal}" a "${nombreNuevo}". ${textoFechasReservas(afectadas.map(r => r.fecha_entrada).filter(Boolean))}`,
+          'Sí, cambiar nombre'
+        );
+        if (!ok) return;
+        const errorRenombrar = await renombrarPerroYPropagar(id, nombreOriginal, nombreNuevo, afectadas);
+        if (errorRenombrar) return;
+        document.getElementById('perfil-perro-nombre-original').value = nombreNuevo;
+      }
       const esterilizadoValor = document.getElementById('perfil-esterilizado').value;
       const temperamento = Array.from(document.querySelectorAll('#perfil-temperamento input[type="checkbox"]:checked')).map(cb => cb.value);
       const cambios = {
+        nombre: nombreNuevo,
         raza: document.getElementById('perfil-raza').value.trim() || null,
         sexo: document.getElementById('perfil-sexo').value || null,
         fecha_nacimiento_aprox: document.getElementById('perfil-fecha-nacimiento').value || null,
@@ -1656,6 +1702,22 @@
       if (error) { alert(error.message); return; }
       const perro = perrosClienteActual.find(p => p.id === id);
       if (perro) Object.assign(perro, cambios);
+      // Volver a dibujar los botones de perros con el nombre ya actualizado, conservando cuáles
+      // estaban marcados (el texto de mascota_nombre en el formulario depende de esos botones).
+      const estadosActivos = {};
+      document.querySelectorAll('#perros-cliente [data-perro-wrap]').forEach(wrap => {
+        const btn = wrap.querySelector('button[data-nombre]');
+        if (btn) estadosActivos[wrap.dataset.perroWrap] = btn.dataset.activo;
+      });
+      renderizarPerros(perrosClienteActual);
+      document.querySelectorAll('#perros-cliente [data-perro-wrap]').forEach(wrap => {
+        const btn = wrap.querySelector('button[data-nombre]');
+        if (btn && estadosActivos[wrap.dataset.perroWrap] !== undefined) {
+          btn.dataset.activo = estadosActivos[wrap.dataset.perroWrap];
+          estiloBotonPerro(btn);
+        }
+      });
+      actualizarMascotaDesdeCheckboxes();
       actualizarAvisoDatosFaltantes();
       cerrarPerfilPerro();
     });
