@@ -2008,6 +2008,38 @@
       cerrarModal();
       cargarReservas();
     });
+
+    // Si se llegó aquí desde "Crear reserva" en Solicitudes (bandeja de WhatsApp), abre el
+    // formulario de nueva reserva con lo que ya se sabe (nombre, teléfono, el mensaje original en
+    // notas) para que solo falten los datos de la estancia. Se llama al final del arranque del
+    // módulo, no en el bloque de arriba, para no usar selectCodigoTel/inputCodigoOtro antes de
+    // que existan (ver bug recurrente de TDZ con variables de nivel superior, ya documentado).
+    async function abrirDesdeWhatsapp() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('desde_whatsapp') !== '1') return;
+      await abrirModal(null);
+      const nombre = params.get('nombre');
+      if (nombre) form.cliente_nombre.value = formatearNombre(nombre);
+      const telefono = params.get('telefono');
+      if (telefono) aplicarTelefonoWhatsapp(telefono);
+      const nota = params.get('nota');
+      if (nota) document.getElementById('notas-cliente').value = nota;
+      history.replaceState(null, '', 'reservas.html');
+    }
+
+    // Intenta reconocer el código de país en un número crudo de WhatsApp ("528111234567", sin
+    // "+") para los casos más comunes de este negocio (México y Estados Unidos/Canadá); si no
+    // coincide con ninguno, deja el teléfono vacío en vez de adivinar mal — el número completo ya
+    // quedó visible en las notas (ver abrirDesdeWhatsapp) para que el staff lo copie a mano.
+    function aplicarTelefonoWhatsapp(crudo) {
+      const soloDigitos = crudo.replace(/\D/g, '');
+      let m = soloDigitos.match(/^52(\d{10})$/);
+      if (m) { selectCodigoTel.value = '+52'; form.telefono_numero.value = m[1]; actualizarSeleccionTelefono(); return; }
+      m = soloDigitos.match(/^1(\d{10})$/);
+      if (m) { selectCodigoTel.value = '+1'; form.telefono_numero.value = m[1]; actualizarSeleccionTelefono(); return; }
+    }
+
+    if (acceso) await abrirDesdeWhatsapp();
   </script>
 </body>
 </html>

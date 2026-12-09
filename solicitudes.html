@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DogsOut Admin — Solicitudes</title>
+<link rel="icon" type="image/png" href="assets/img/logo.png">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DogsOut">
+<meta name="theme-color" content="#3B5998">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style> body { font-family: 'Inter', sans-serif; } .font-display { font-family: 'Nunito', sans-serif; } </style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+  <div id="nav"></div>
+
+  <main class="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-4">
+    <div>
+      <h1 class="text-lg font-display font-bold text-slate-900">Solicitudes de WhatsApp</h1>
+      <p class="text-sm text-slate-500 mt-1">Mensajes que llegan al WhatsApp del negocio. Revísalos y, si aplica, crea la reserva — nada se agenda solo.</p>
+    </div>
+
+    <div id="aviso-no-conectado" class="hidden bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-xl p-3">
+      ⚠️ Todavía no se terminó de conectar el número de WhatsApp del negocio. Los mensajes no llegarán aquí hasta que eso esté listo.
+    </div>
+
+    <div class="flex gap-1.5 flex-wrap" id="tabs-estatus">
+      <button data-estatus="nueva" class="tab-estatus px-3 py-1.5 rounded-full text-xs font-medium border">Nuevas <span data-contador="nueva"></span></button>
+      <button data-estatus="revisada" class="tab-estatus px-3 py-1.5 rounded-full text-xs font-medium border">Revisadas <span data-contador="revisada"></span></button>
+      <button data-estatus="convertida" class="tab-estatus px-3 py-1.5 rounded-full text-xs font-medium border">Convertidas <span data-contador="convertida"></span></button>
+      <button data-estatus="descartada" class="tab-estatus px-3 py-1.5 rounded-full text-xs font-medium border">Descartadas <span data-contador="descartada"></span></button>
+      <button data-estatus="" class="tab-estatus px-3 py-1.5 rounded-full text-xs font-medium border">Todas</button>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-5 gap-4">
+      <div class="sm:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div id="lista-conversaciones" class="divide-y divide-slate-100 max-h-[70vh] overflow-y-auto"></div>
+        <p id="lista-vacia" class="hidden text-sm text-slate-400 text-center p-6">No hay conversaciones en esta categoría.</p>
+      </div>
+
+      <div class="sm:col-span-3">
+        <div id="panel-vacio" class="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center text-sm text-slate-400">
+          Elige una conversación de la lista para ver los mensajes.
+        </div>
+
+        <div id="panel-conversacion" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col max-h-[70vh]">
+          <div class="p-4 border-b border-slate-100 flex items-start justify-between gap-3">
+            <div>
+              <p class="font-semibold text-slate-900" id="panel-nombre"></p>
+              <p class="text-xs text-slate-400" id="panel-telefono"></p>
+            </div>
+            <div class="flex flex-wrap gap-1.5 justify-end">
+              <button id="btn-marcar-revisada" class="text-xs px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-50">✓ Revisada</button>
+              <button id="btn-descartar" class="text-xs px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-50">✕ Descartar</button>
+              <button id="btn-reabrir" class="text-xs px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-50">↩ Reabrir</button>
+              <button id="btn-crear-reserva" class="text-xs px-2.5 py-1 rounded-lg bg-slate-900 text-white hover:bg-slate-800">📋 Crear reserva</button>
+            </div>
+          </div>
+
+          <div id="hilo-mensajes" class="flex-1 overflow-y-auto p-4 space-y-2 bg-slate-50"></div>
+
+          <div class="p-3 border-t border-slate-100 flex gap-2">
+            <textarea id="respuesta-texto" rows="1" placeholder="Escribe una respuesta..." class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm resize-none"></textarea>
+            <button id="btn-enviar-respuesta" class="bg-slate-900 text-white text-sm font-medium rounded-lg px-4 hover:bg-slate-800 disabled:opacity-50">Enviar</button>
+          </div>
+          <p id="error-envio" class="hidden text-xs text-rose-500 px-3 pb-2"></p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { supabase, requireAccess, escapeHtml } from './assets/supabase-client.js';
+    import { renderNav } from './assets/nav.js';
+
+    // Estas constantes se declaran ANTES de llamar a cargarConversaciones() (que las usa a
+    // través de renderizarLista) porque ese arranque corre de forma síncrona antes de llegar a
+    // cualquier declaración posterior en el módulo — si quedaran después, sería el mismo bug de
+    // "variable usada antes de inicializarse" ya documentado y corregido varias veces en esta app.
+    const ETIQUETAS_ESTATUS = { nueva: 'Nueva', revisada: 'Revisada', convertida: 'Convertida', descartada: 'Descartada' };
+    const COLOR_ESTATUS = {
+      nueva: 'bg-emerald-100 text-emerald-700', revisada: 'bg-sky-100 text-sky-700',
+      convertida: 'bg-violet-100 text-violet-700', descartada: 'bg-slate-100 text-slate-500',
+    };
+
+    const acceso = await requireAccess('solicitudes');
+    let telefonoActual = null;
+    let estatusActual = 'nueva';
+    let conversacionesActuales = [];
+
+    if (acceso) {
+      await renderNav('solicitudes');
+      await cargarConversaciones();
+      suscribirCambios();
+    }
+
+    // Formatea el teléfono de WhatsApp (ej. "5218111234567", sin "+") solo para mostrarlo; no se
+    // usa para nada estructurado, así que basta con anteponerle el "+".
+    function fmtTelefono(telefono) {
+      return '+' + telefono;
+    }
+
+    function fmtFechaHora(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      const hoy = new Date();
+      const esHoy = d.toDateString() === hoy.toDateString();
+      const hora = d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
+      return esHoy ? hora : d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) + ' ' + hora;
+    }
+
+    async function cargarConversaciones() {
+      let q = supabase.from('whatsapp_conversaciones').select('*').order('ultimo_mensaje_en', { ascending: false });
+      if (estatusActual) q = q.eq('estatus', estatusActual);
+      const { data, error } = await q;
+      if (error) { alert('No se pudieron cargar las conversaciones: ' + error.message); return; }
+      conversacionesActuales = data || [];
+      renderizarLista();
+      await actualizarContadores();
+    }
+
+    async function actualizarContadores() {
+      const { data } = await supabase.from('whatsapp_conversaciones').select('estatus');
+      const porEstatus = { nueva: 0, revisada: 0, convertida: 0, descartada: 0 };
+      (data || []).forEach(c => { if (porEstatus[c.estatus] !== undefined) porEstatus[c.estatus]++; });
+      document.querySelectorAll('[data-contador]').forEach(el => {
+        const n = porEstatus[el.dataset.contador] || 0;
+        el.textContent = n > 0 ? `(${n})` : '';
+      });
+    }
+
+    function renderizarLista() {
+      const cont = document.getElementById('lista-conversaciones');
+      document.getElementById('lista-vacia').classList.toggle('hidden', conversacionesActuales.length > 0);
+      cont.innerHTML = conversacionesActuales.map(c => `
+        <button data-telefono="${escapeHtml(c.telefono)}" class="fila-conversacion w-full text-left p-3 hover:bg-slate-50 ${c.telefono === telefonoActual ? 'bg-slate-100' : ''}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-medium text-sm text-slate-900 truncate">${escapeHtml(c.nombre_whatsapp) || fmtTelefono(c.telefono)}</span>
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${COLOR_ESTATUS[c.estatus] || ''}">${ETIQUETAS_ESTATUS[c.estatus] || c.estatus}</span>
+          </div>
+          <p class="text-xs text-slate-400 truncate mt-0.5">${escapeHtml(c.ultimo_mensaje_texto) || ''}</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">${fmtFechaHora(c.ultimo_mensaje_en)}</p>
+        </button>
+      `).join('');
+      cont.querySelectorAll('.fila-conversacion').forEach(btn => {
+        btn.addEventListener('click', () => abrirConversacion(btn.dataset.telefono));
+      });
+    }
+
+    document.querySelectorAll('.tab-estatus').forEach(btn => {
+      btn.addEventListener('click', () => {
+        estatusActual = btn.dataset.estatus;
+        document.querySelectorAll('.tab-estatus').forEach(b => b.classList.toggle('bg-slate-900', b === btn));
+        document.querySelectorAll('.tab-estatus').forEach(b => b.classList.toggle('text-white', b === btn));
+        document.querySelectorAll('.tab-estatus').forEach(b => b.classList.toggle('border-slate-900', b === btn));
+        cargarConversaciones();
+      });
+    });
+    document.querySelector('.tab-estatus[data-estatus="nueva"]').classList.add('bg-slate-900', 'text-white', 'border-slate-900');
+
+    async function abrirConversacion(telefono) {
+      telefonoActual = telefono;
+      renderizarLista();
+      document.getElementById('panel-vacio').classList.add('hidden');
+      document.getElementById('panel-conversacion').classList.remove('hidden');
+
+      const conv = conversacionesActuales.find(c => c.telefono === telefono) || (await supabase.from('whatsapp_conversaciones').select('*').eq('telefono', telefono).single()).data;
+      document.getElementById('panel-nombre').textContent = conv?.nombre_whatsapp || fmtTelefono(telefono);
+      document.getElementById('panel-telefono').textContent = fmtTelefono(telefono);
+      actualizarBotonesAccion(conv?.estatus || 'nueva');
+
+      const { data: mensajes, error } = await supabase.from('whatsapp_mensajes').select('*').eq('telefono', telefono).order('creado_en');
+      if (error) { alert('No se pudieron cargar los mensajes: ' + error.message); return; }
+      const hilo = document.getElementById('hilo-mensajes');
+      hilo.innerHTML = mensajes.map(m => `
+        <div class="flex ${m.direccion === 'saliente' ? 'justify-end' : 'justify-start'}">
+          <div class="max-w-[75%] rounded-xl px-3 py-2 text-sm ${m.direccion === 'saliente' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-800'}">
+            <p class="whitespace-pre-wrap break-words">${escapeHtml(m.texto)}</p>
+            <p class="text-[10px] mt-1 ${m.direccion === 'saliente' ? 'text-slate-300' : 'text-slate-400'}">${fmtFechaHora(m.creado_en)}</p>
+          </div>
+        </div>
+      `).join('');
+      hilo.scrollTop = hilo.scrollHeight;
+    }
+
+    function actualizarBotonesAccion(estatus) {
+      document.getElementById('btn-marcar-revisada').classList.toggle('hidden', estatus !== 'nueva');
+      document.getElementById('btn-descartar').classList.toggle('hidden', estatus === 'descartada');
+      document.getElementById('btn-reabrir').classList.toggle('hidden', estatus !== 'descartada' && estatus !== 'revisada');
+    }
+
+    async function cambiarEstatus(nuevoEstatus) {
+      if (!telefonoActual) return;
+      const { error } = await supabase.from('whatsapp_conversaciones').update({ estatus: nuevoEstatus }).eq('telefono', telefonoActual);
+      if (error) { alert(error.message); return; }
+      actualizarBotonesAccion(nuevoEstatus);
+      await cargarConversaciones();
+    }
+
+    document.getElementById('btn-marcar-revisada').addEventListener('click', () => cambiarEstatus('revisada'));
+    document.getElementById('btn-descartar').addEventListener('click', () => cambiarEstatus('descartada'));
+    document.getElementById('btn-reabrir').addEventListener('click', () => cambiarEstatus('nueva'));
+
+    document.getElementById('btn-crear-reserva').addEventListener('click', async () => {
+      if (!telefonoActual) return;
+      const conv = conversacionesActuales.find(c => c.telefono === telefonoActual);
+      const nombre = conv?.nombre_whatsapp || '';
+      const nota = `Mensaje de WhatsApp (+${telefonoActual}): "${conv?.ultimo_mensaje_texto || ''}"`;
+      await supabase.from('whatsapp_conversaciones').update({ estatus: 'convertida' }).eq('telefono', telefonoActual);
+      const params = new URLSearchParams({ desde_whatsapp: '1', telefono: telefonoActual, nombre, nota });
+      window.location.href = `reservas.html?${params.toString()}`;
+    });
+
+    document.getElementById('btn-enviar-respuesta').addEventListener('click', enviarRespuesta);
+    document.getElementById('respuesta-texto').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviarRespuesta(); }
+    });
+
+    async function enviarRespuesta() {
+      const textarea = document.getElementById('respuesta-texto');
+      const texto = textarea.value.trim();
+      const errorEl = document.getElementById('error-envio');
+      errorEl.classList.add('hidden');
+      if (!texto || !telefonoActual) return;
+      const btn = document.getElementById('btn-enviar-respuesta');
+      btn.disabled = true;
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const resp = await fetch('https://zhfqlqazvxtgbkripmyv.supabase.co/functions/v1/whatsapp-webhook', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+          body: JSON.stringify({ accion: 'enviar', telefono: telefonoActual, texto }),
+        });
+        const resultado = await resp.json();
+        if (!resp.ok) throw new Error(resultado.error || 'No se pudo enviar.');
+        textarea.value = '';
+        await abrirConversacion(telefonoActual);
+      } catch (e) {
+        errorEl.textContent = e.message;
+        errorEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // Si llega un mensaje nuevo (de este cliente o de otro) mientras la página está abierta, se
+    // actualiza sola — sin esto, el staff tendría que recargar a mano para ver mensajes nuevos.
+    function suscribirCambios() {
+      supabase.channel('whatsapp-solicitudes')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'whatsapp_conversaciones' }, () => cargarConversaciones())
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'whatsapp_mensajes' }, (payload) => {
+          if (payload.new.telefono === telefonoActual) abrirConversacion(telefonoActual);
+        })
+        .subscribe();
+    }
+  </script>
+</body>
+</html>
