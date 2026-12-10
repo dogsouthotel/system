@@ -81,17 +81,27 @@ async function firmaValida(cuerpoCrudo: string, firmaHeader: string | null): Pro
 
 // --- Envío de mensajes de WhatsApp (texto y botones) ------------------------------------------
 
+// Rareza conocida de la Graph API con números de México: los mensajes ENTRANTES traen el wa_id
+// con un "1" extra después del 52 (ej. "5218120360445"), pero para ENVIAR hay que quitarlo (ej.
+// "528120360445") o la API responde "Recipient phone number not in allowed list" aunque el número
+// sí esté autorizado. Confirmado en vivo (dic 2026) comparando contra el número tal como lo
+// muestra el propio dashboard de Meta. En la base de datos siempre se usa el wa_id tal cual llega
+// (con el "1"), para que coincida con lo que manda Meta — este ajuste es solo para el envío.
+function telefonoParaEnviar(telefono: string): string {
+  return telefono.startsWith('521') && telefono.length === 13 ? '52' + telefono.slice(3) : telefono;
+}
+
 // Llama a la API de WhatsApp (Graph API de Meta) para mandar un mensaje de texto. El token y el
 // id del número de teléfono son secretos del lado del servidor, nunca se exponen al navegador.
 async function enviarMensajeWhatsapp(telefono: string, texto: string): Promise<{ ok: boolean; error?: string }> {
-  return llamarGraphMensajes(telefono, { messaging_product: 'whatsapp', to: telefono, type: 'text', text: { body: texto } });
+  return llamarGraphMensajes(telefono, { messaging_product: 'whatsapp', to: telefonoParaEnviar(telefono), type: 'text', text: { body: texto } });
 }
 
 // Manda hasta 3 botones de respuesta rápida (menú principal del bot). WhatsApp limita el título
 // de cada botón a 20 caracteres y permite máximo 3 botones por mensaje.
 async function enviarBotonesWhatsapp(telefono: string, texto: string, botones: { id: string; title: string }[]): Promise<{ ok: boolean; error?: string }> {
   return llamarGraphMensajes(telefono, {
-    messaging_product: 'whatsapp', to: telefono, type: 'interactive',
+    messaging_product: 'whatsapp', to: telefonoParaEnviar(telefono), type: 'interactive',
     interactive: {
       type: 'button', body: { text: texto },
       action: { buttons: botones.map(b => ({ type: 'reply', reply: { id: b.id, title: b.title } })) },
