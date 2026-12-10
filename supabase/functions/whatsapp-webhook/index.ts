@@ -132,21 +132,10 @@ const BOTONES_MENU_PRINCIPAL = [
   { id: 'menu_humano', title: 'Hablar con alguien' },
 ];
 
-// Información fija del negocio (dic 2026, tal como el usuario la tenía en sus mensajes guardados
-// para contestar más rápido a los clientes — se reutiliza aquí tal cual, en su mismo tono).
-const INFO_NEGOCIO_ESTATICA = `Dogs Out está rodeado por naturaleza y aire limpio: más de 1000 metros cuadrados enrejados para que los perros convivan con otros de su tamaño, y 10 hectáreas para explorar. Duermen cómodos adentro con aire acondicionado, o afuera si lo prefieren.
-
-Ubicación: Santiago, Nuevo León, a 30 minutos de Monterrey. El servicio de transporte (recoger/entregar al perro) tiene costo adicional (ver tarifas).
-
-Incluido en la estancia: platos, camas, juguetes, dos paseos diarios (en grupo o individual), videos si los piden, y un baño al final de la estancia (se ensucian por el área natural).
-
-Lo que necesitamos que el cliente traiga o tenga al día: el alimento del perro, la cartilla de vacunación actualizada, y la pastilla Bravecto (tratamiento antipulgas).
-
-Transporte: horario de ida 8-11am, horario de regreso 4-7pm. Si el cliente no puede en esos horarios, se cobra una noche adicional o el cliente pasa por el perro. No hay servicio de transporte los domingos.
-
-Para apartar fecha (política de anticipo): 50% de anticipo (cuando gusten, lo antes posible) y el otro 50% el primer día de la estancia.
-
-Datos que se piden para anotar a cada perro cuando ya se va a hacer una reserva: nombre del dueño, nombre(s) del/los perro(s), sexo, raza, edad, si está esterilizado (sí/no), descripción física, y carácter (cómo es con la gente y con otros perros).`;
+// Texto por si la tabla configuracion_bot no tiene todavía la fila 'info_negocio' (no debería
+// pasar en producción, ya que la migración la siembra, pero evita que el bot se quede sin nada
+// que decir si alguien la borra por accidente).
+const INFO_NEGOCIO_RESPALDO = 'No hay información del negocio configurada todavía (ve a Ajustes → Bot de WhatsApp).';
 
 // Trae las tarifas vigentes (Ajustes) como mapa clave→valor, para que el bot nunca invente
 // precios y siempre use los números reales configurados en la app.
@@ -155,7 +144,15 @@ async function obtenerTarifas(): Promise<Record<string, string>> {
   return Object.fromEntries((tarifas || []).map((t: any) => [t.clave, String(t.valor)]));
 }
 
-function construirSystemPrompt(tarifas: Record<string, string>): string {
+// Trae el texto de información del negocio (ubicación, qué incluye, transporte, anticipo, etc.)
+// desde Ajustes → Bot de WhatsApp, en vez de tenerlo fijo en el código — así el equipo lo puede
+// editar sin necesitar un despliegue.
+async function obtenerInfoNegocio(): Promise<string> {
+  const { data } = await admin.from('configuracion_bot').select('valor').eq('clave', 'info_negocio').maybeSingle();
+  return data?.valor || INFO_NEGOCIO_RESPALDO;
+}
+
+function construirSystemPrompt(tarifas: Record<string, string>, infoNegocio: string): string {
   const tarifasTexto = Object.keys(tarifas).length > 0
     ? `- Precio por noche (1er perro): $${tarifas.precio_noche_base ?? '—'}\n- Precio por noche (perro adicional): $${tarifas.precio_noche_adicional ?? '—'}\n- Transporte (por tramo, ida o vuelta): $${tarifas.costo_transporte_tramo ?? '—'}`
     : 'No hay tarifas configuradas todavía.';
@@ -165,7 +162,7 @@ Precios vigentes (nunca inventes precios distintos a estos):
 ${tarifasTexto}
 
 Información del negocio (tal cual, no inventes datos distintos a estos):
-${INFO_NEGOCIO_ESTATICA}
+${infoNegocio}
 
 Tu trabajo:
 1. Contestar preguntas del cliente sobre precios, ubicación, qué incluye, qué se necesita llevar, transporte y la política de anticipo, usando SOLO los datos de arriba.
@@ -175,6 +172,8 @@ Tu trabajo:
 5. Si ya tienes fechas y número de perros razonablemente claros, dilo en tu mensaje y marca necesita_humano en true para que una persona confirme — no sigas la conversación tú solo una vez que tengas lo esencial.
 
 Cómo mandar tu respuesta (muy importante): en vez de un solo mensaje largo con todo junto, divide lo que vas a decir en VARIOS mensajes cortos, como mandaría una persona real por WhatsApp — uno o dos por idea (ej. un mensaje para el saludo/respuesta principal, otro para la siguiente pregunta o dato, otro para un dato suelto). Cada mensaje del arreglo debe ser corto, de 1 a 3 líneas. Si solo tienes una cosa breve que decir, un solo mensaje en el arreglo está bien. Usa emojis con naturalidad y variedad (🐾 🐶 😊 ✅ 📅 🚐 💰, etc.) para que se sienta amigable, sin exagerar ni poner uno en cada frase.
+
+Casi SIEMPRE que preguntes algo de opción cerrada (sí/no, hembra/macho, esterilizado sí/no, con/sin transporte, etc.) úsalo en "pregunta_opciones" en vez de escribirlo como texto en "mensajes" — así el cliente solo toca un botón en vez de escribir. Esto aplica aunque también estés pidiendo otra cosa de texto libre al mismo tiempo: en ese caso, pide lo de texto libre en "mensajes" (ej. "¿me compartes tu nombre y el de cada perro?") y deja la pregunta cerrada (ej. "¿necesitas transporte?") para "pregunta_opciones", nunca repitas la misma pregunta en los dos lugares. Ejemplo: si te falta el nombre del cliente y si necesita transporte, en "mensajes" pregunta solo el nombre, y en "pregunta_opciones" pon {"texto": "¿Necesitas transporte?", "opciones": ["Sí", "No"]}. Resérvalo solo para preguntas de texto libre (un nombre, una fecha, una descripción) dentro de "mensajes".
 
 Siempre respondes usando la herramienta responder_cliente, nunca con texto suelto.`;
 }
@@ -223,16 +222,27 @@ const HERRAMIENTA_RESPONDER = {
         required: ['fecha_entrada', 'fecha_salida', 'numero_perros', 'necesita_transporte', 'nombre_cliente', 'perros', 'notas'],
         additionalProperties: false,
       },
+      pregunta_opciones: {
+        type: ['object', 'null'],
+        description: 'Si tu última pregunta es corta y de opción cerrada (ej. sí/no, hembra/macho), ponla aquí para mandarla como botones en vez de texto — no la repitas en "mensajes". Deja null si no aplica (pregunta de texto libre, o no hay pregunta).',
+        properties: {
+          texto: { type: 'string', description: 'La pregunta, corta (se muestra arriba de los botones).' },
+          opciones: { type: 'array', description: '2 o 3 opciones cortas (máximo ~20 caracteres cada una) para los botones.', items: { type: 'string' } },
+        },
+        required: ['texto', 'opciones'],
+        additionalProperties: false,
+      },
       necesita_humano: { type: 'boolean', description: 'true si una persona del equipo debe tomar el control de esta conversación ahora.' },
       motivo_escalar: { type: ['string', 'null'], description: 'Si necesita_humano es true, una nota corta interna (no se manda al cliente) de por qué.' },
     },
-    required: ['mensajes', 'datos_reserva', 'necesita_humano', 'motivo_escalar'],
+    required: ['mensajes', 'pregunta_opciones', 'datos_reserva', 'necesita_humano', 'motivo_escalar'],
     additionalProperties: false,
   },
 };
 
 type RespuestaBot = {
   mensajes: string[];
+  pregunta_opciones: { texto: string; opciones: string[] } | null;
   datos_reserva: Record<string, unknown>;
   necesita_humano: boolean;
   motivo_escalar: string | null;
@@ -241,12 +251,22 @@ type RespuestaBot = {
 // Llama a Claude con el historial reciente de la conversación y le pide decidir qué contestar.
 // Si la IA falla por cualquier motivo (sin crédito, red, etc.), se escala a humano en vez de
 // dejar al cliente sin respuesta o tronar la función.
+// Valida la pregunta con opciones que regresa la IA: 2 o 3 opciones no vacías, tituladas a máximo
+// 20 caracteres (límite de WhatsApp para el texto de un botón). Si no cumple, se descarta (null)
+// en vez de mandar botones rotos — la pregunta simplemente no se manda como botones esa vez.
+function sanearPreguntaOpciones(po: { texto: string; opciones: string[] } | null | undefined): { texto: string; opciones: string[] } | null {
+  if (!po || !po.texto?.trim()) return null;
+  const opciones = (po.opciones || []).map((o) => o?.trim()).filter((o) => !!o).slice(0, 3);
+  if (opciones.length < 2) return null;
+  return { texto: po.texto.trim(), opciones: opciones.map((o) => (o.length > 20 ? o.slice(0, 19) + '…' : o)) };
+}
+
 async function pedirRespuestaIA(historial: { direccion: string; texto: string }[], estadoBotPrevio: Record<string, unknown>): Promise<RespuestaBot> {
   if (!anthropic) {
-    return { mensajes: [], datos_reserva: {}, necesita_humano: true, motivo_escalar: 'ANTHROPIC_API_KEY no configurada.' };
+    return { mensajes: [], pregunta_opciones: null, datos_reserva: {}, necesita_humano: true, motivo_escalar: 'ANTHROPIC_API_KEY no configurada.' };
   }
   try {
-    const tarifas = await obtenerTarifas();
+    const [tarifas, infoNegocio] = await Promise.all([obtenerTarifas(), obtenerInfoNegocio()]);
     const mensajes: Anthropic.MessageParam[] = historial.map(m => ({
       role: m.direccion === 'entrante' ? 'user' : 'assistant',
       content: m.texto,
@@ -258,7 +278,7 @@ async function pedirRespuestaIA(historial: { direccion: string; texto: string }[
       model: MODELO_IA,
       max_tokens: 1024,
       output_config: { effort: 'low' },
-      system: construirSystemPrompt(tarifas),
+      system: construirSystemPrompt(tarifas, infoNegocio),
       tools: [HERRAMIENTA_RESPONDER as Anthropic.Tool],
       messages: mensajes,
     });
@@ -267,6 +287,7 @@ async function pedirRespuestaIA(historial: { direccion: string; texto: string }[
       const entrada = bloqueHerramienta.input as RespuestaBot;
       return {
         mensajes: (entrada.mensajes || []).filter((m) => !!m && m.trim() !== '').slice(0, 6),
+        pregunta_opciones: sanearPreguntaOpciones(entrada.pregunta_opciones),
         datos_reserva: entrada.datos_reserva || {},
         necesita_humano: !!entrada.necesita_humano,
         motivo_escalar: entrada.motivo_escalar || null,
@@ -274,10 +295,10 @@ async function pedirRespuestaIA(historial: { direccion: string; texto: string }[
     }
     // La IA no usó la herramienta (no debería pasar, pero por si acaso no se deja sin respuesta).
     const bloqueTexto = respuesta.content.find((b): b is Anthropic.TextBlock => b.type === 'text');
-    return { mensajes: [bloqueTexto?.text || 'Gracias por tu mensaje, en un momento te contestamos.'], datos_reserva: {}, necesita_humano: true, motivo_escalar: 'Respuesta de la IA sin formato esperado.' };
+    return { mensajes: [bloqueTexto?.text || 'Gracias por tu mensaje, en un momento te contestamos.'], pregunta_opciones: null, datos_reserva: {}, necesita_humano: true, motivo_escalar: 'Respuesta de la IA sin formato esperado.' };
   } catch (err) {
     console.error('Error llamando a la IA:', err);
-    return { mensajes: [], datos_reserva: {}, necesita_humano: true, motivo_escalar: 'Error llamando a la IA: ' + String(err) };
+    return { mensajes: [], pregunta_opciones: null, datos_reserva: {}, necesita_humano: true, motivo_escalar: 'Error llamando a la IA: ' + String(err) };
   }
 }
 
@@ -309,6 +330,20 @@ async function enviarYGuardar(telefono: string, texto: string) {
 // con una pequeña pausa entre cada uno (para que lleguen en orden y se sientan como mensajes
 // naturales de alguien escribiendo, en vez de todos de golpe).
 const ESPERA_ENTRE_MENSAJES_MS = 700;
+
+// Manda una pregunta de opción cerrada como botones (en vez de texto), para que el cliente solo
+// toque una opción en lugar de escribir — igual que los botones del menú principal, pero
+// generados por la IA según la pregunta del momento. Se guarda como si fuera un mensaje de texto
+// normal (con el texto de la pregunta) para que se vea bien en el historial y en Solicitudes.
+async function enviarBotonesYGuardar(telefono: string, pregunta: { texto: string; opciones: string[] }) {
+  const botones = pregunta.opciones.map((opcion, i) => ({ id: `opt_${i + 1}_${opcion}`.slice(0, 256), title: opcion }));
+  const envio = await enviarBotonesWhatsapp(telefono, pregunta.texto, botones);
+  if (envio.ok) {
+    await admin.from('whatsapp_mensajes').insert({ telefono, direccion: 'saliente', texto: pregunta.texto });
+    await admin.from('whatsapp_conversaciones').update({ ultimo_mensaje_en: new Date().toISOString(), ultimo_mensaje_texto: pregunta.texto }).eq('telefono', telefono);
+  }
+  return envio;
+}
 
 async function enviarVariosYGuardar(telefono: string, textos: string[]) {
   for (const texto of textos) {
@@ -437,6 +472,7 @@ async function despacharBot(telefono: string, esPrimeraVez: boolean, waMessageId
   await admin.from('whatsapp_conversaciones').update({ estado_bot: estadoNuevo }).eq('telefono', telefono);
 
   if (respuesta.mensajes.length > 0) await enviarVariosYGuardar(telefono, respuesta.mensajes);
+  if (respuesta.pregunta_opciones) await enviarBotonesYGuardar(telefono, respuesta.pregunta_opciones);
   if (respuesta.necesita_humano) await escalarAHumano(telefono);
 }
 
