@@ -174,6 +174,8 @@ Tu trabajo:
 4. Si el cliente pide hablar con una persona, si preguntas algo que no sabes con los datos de arriba, si hay una queja, una urgencia, o cualquier cosa delicada o fuera de lo común, marca necesita_humano en true y no intentes resolverlo tú.
 5. Si ya tienes fechas y número de perros razonablemente claros, dilo en tu mensaje y marca necesita_humano en true para que una persona confirme — no sigas la conversación tú solo una vez que tengas lo esencial.
 
+Cómo mandar tu respuesta (muy importante): en vez de un solo mensaje largo con todo junto, divide lo que vas a decir en VARIOS mensajes cortos, como mandaría una persona real por WhatsApp — uno o dos por idea (ej. un mensaje para el saludo/respuesta principal, otro para la siguiente pregunta o dato, otro para un dato suelto). Cada mensaje del arreglo debe ser corto, de 1 a 3 líneas. Si solo tienes una cosa breve que decir, un solo mensaje en el arreglo está bien. Usa emojis con naturalidad y variedad (🐾 🐶 😊 ✅ 📅 🚐 💰, etc.) para que se sienta amigable, sin exagerar ni poner uno en cada frase.
+
 Siempre respondes usando la herramienta responder_cliente, nunca con texto suelto.`;
 }
 
@@ -184,7 +186,11 @@ const HERRAMIENTA_RESPONDER = {
   input_schema: {
     type: 'object' as const,
     properties: {
-      mensaje: { type: 'string', description: 'Texto a mandar al cliente por WhatsApp. Breve, en español, sin markdown.' },
+      mensajes: {
+        type: 'array',
+        description: 'Uno o varios mensajes separados (máximo 6) para mandar al cliente por WhatsApp, en el orden en que se deben mandar. Cada uno corto (1-3 líneas), en español, sin markdown, como mensajes seguidos de una persona real, no un solo bloque largo.',
+        items: { type: 'string' },
+      },
       datos_reserva: {
         type: 'object',
         description: 'Datos de la posible reserva que se sepan hasta ahora (deja en null lo que no se sepa).',
@@ -220,13 +226,13 @@ const HERRAMIENTA_RESPONDER = {
       necesita_humano: { type: 'boolean', description: 'true si una persona del equipo debe tomar el control de esta conversación ahora.' },
       motivo_escalar: { type: ['string', 'null'], description: 'Si necesita_humano es true, una nota corta interna (no se manda al cliente) de por qué.' },
     },
-    required: ['mensaje', 'datos_reserva', 'necesita_humano', 'motivo_escalar'],
+    required: ['mensajes', 'datos_reserva', 'necesita_humano', 'motivo_escalar'],
     additionalProperties: false,
   },
 };
 
 type RespuestaBot = {
-  mensaje: string;
+  mensajes: string[];
   datos_reserva: Record<string, unknown>;
   necesita_humano: boolean;
   motivo_escalar: string | null;
@@ -237,7 +243,7 @@ type RespuestaBot = {
 // dejar al cliente sin respuesta o tronar la función.
 async function pedirRespuestaIA(historial: { direccion: string; texto: string }[], estadoBotPrevio: Record<string, unknown>): Promise<RespuestaBot> {
   if (!anthropic) {
-    return { mensaje: '', datos_reserva: {}, necesita_humano: true, motivo_escalar: 'ANTHROPIC_API_KEY no configurada.' };
+    return { mensajes: [], datos_reserva: {}, necesita_humano: true, motivo_escalar: 'ANTHROPIC_API_KEY no configurada.' };
   }
   try {
     const tarifas = await obtenerTarifas();
@@ -260,7 +266,7 @@ async function pedirRespuestaIA(historial: { direccion: string; texto: string }[
     if (bloqueHerramienta) {
       const entrada = bloqueHerramienta.input as RespuestaBot;
       return {
-        mensaje: entrada.mensaje || '',
+        mensajes: (entrada.mensajes || []).filter((m) => !!m && m.trim() !== '').slice(0, 6),
         datos_reserva: entrada.datos_reserva || {},
         necesita_humano: !!entrada.necesita_humano,
         motivo_escalar: entrada.motivo_escalar || null,
@@ -268,10 +274,10 @@ async function pedirRespuestaIA(historial: { direccion: string; texto: string }[
     }
     // La IA no usó la herramienta (no debería pasar, pero por si acaso no se deja sin respuesta).
     const bloqueTexto = respuesta.content.find((b): b is Anthropic.TextBlock => b.type === 'text');
-    return { mensaje: bloqueTexto?.text || 'Gracias por tu mensaje, en un momento te contestamos.', datos_reserva: {}, necesita_humano: true, motivo_escalar: 'Respuesta de la IA sin formato esperado.' };
+    return { mensajes: [bloqueTexto?.text || 'Gracias por tu mensaje, en un momento te contestamos.'], datos_reserva: {}, necesita_humano: true, motivo_escalar: 'Respuesta de la IA sin formato esperado.' };
   } catch (err) {
     console.error('Error llamando a la IA:', err);
-    return { mensaje: '', datos_reserva: {}, necesita_humano: true, motivo_escalar: 'Error llamando a la IA: ' + String(err) };
+    return { mensajes: [], datos_reserva: {}, necesita_humano: true, motivo_escalar: 'Error llamando a la IA: ' + String(err) };
   }
 }
 
@@ -299,20 +305,35 @@ async function enviarYGuardar(telefono: string, texto: string) {
   return envio;
 }
 
+// Igual que enviarYGuardar pero para varios mensajes seguidos: los manda uno por uno, en orden,
+// con una pequeña pausa entre cada uno (para que lleguen en orden y se sientan como mensajes
+// naturales de alguien escribiendo, en vez de todos de golpe).
+const ESPERA_ENTRE_MENSAJES_MS = 700;
+
+async function enviarVariosYGuardar(telefono: string, textos: string[]) {
+  for (const texto of textos) {
+    if (!texto) continue;
+    await enviarYGuardar(telefono, texto);
+    await new Promise(resolve => setTimeout(resolve, ESPERA_ENTRE_MENSAJES_MS));
+  }
+}
+
 // Atiende la respuesta a uno de los 3 botones del menú principal sin gastar una llamada a la IA
 // (son casos fijos y muy comunes: ahorra costo y es instantáneo).
 async function atenderBotonMenu(telefono: string, idBoton: string) {
   if (idBoton === 'menu_precios') {
     const tarifas = await obtenerTarifas();
-    const texto = `🐾 Dogs Out está rodeado de naturaleza: más de 1000 m² enrejados para que tu perro conviva con otros de su tamaño, y 10 hectáreas para explorar. Duermen cómodos adentro (con A/C) o afuera si lo prefieren.\n\n` +
-      `📍 Santiago, Nuevo León, a 30 min de Monterrey. El transporte tiene costo aparte.\n\n` +
-      `💰 $${tarifas.precio_noche_base ?? '—'} por noche (1er perro), $${tarifas.precio_noche_adicional ?? '—'} por cada hermanito adicional.\n\n` +
-      `Incluye: platos, camas, juguetes, dos paseos diarios, videos si los piden, y un baño al final de la estancia.\n\n` +
-      `Lo que necesitamos: su alimento, cartilla de vacunación al día, y la pastilla Bravecto (antipulgas).\n\n` +
-      `🚐 Transporte: $${tarifas.costo_transporte_tramo ?? '—'} por vuelta. Recogemos 8-11am y regresamos 4-7pm (fuera de ese horario se cobra una noche extra, o nos ayudan a recogerlos). No hay transporte los domingos.\n\n` +
-      `💳 Para apartar fecha: 50% de anticipo cuando gusten, y el otro 50% el primer día.\n\n` +
-      `¿Te gustaría hacer una reserva?`;
-    await enviarYGuardar(telefono, texto);
+    const mensajes = [
+      `🐾 Dogs Out está rodeado de naturaleza: más de 1000 m² enrejados para que tu perro conviva con otros de su tamaño, y 10 hectáreas para explorar. Duermen cómodos adentro (con A/C) o afuera si lo prefieren.`,
+      `📍 Estamos en Santiago, Nuevo León, a 30 min de Monterrey. El transporte tiene costo aparte.`,
+      `💰 $${tarifas.precio_noche_base ?? '—'} por noche (1er perro), $${tarifas.precio_noche_adicional ?? '—'} por cada hermanito adicional.`,
+      `🧸 Incluye: platos, camas, juguetes, dos paseos diarios, videos si los piden, y un baño al final de la estancia.`,
+      `📋 Lo que necesitamos: su alimento, cartilla de vacunación al día, y la pastilla Bravecto (antipulgas).`,
+      `🚐 Transporte: $${tarifas.costo_transporte_tramo ?? '—'} por vuelta. Recogemos 8-11am y regresamos 4-7pm (fuera de ese horario se cobra una noche extra, o nos ayudan a recogerlos). No hay transporte los domingos.`,
+      `💳 Para apartar fecha: 50% de anticipo cuando gusten, y el otro 50% el primer día.`,
+      `¿Te gustaría hacer una reserva? 😊`,
+    ];
+    await enviarVariosYGuardar(telefono, mensajes);
     return;
   }
   if (idBoton === 'menu_reservar') {
@@ -415,7 +436,7 @@ async function despacharBot(telefono: string, esPrimeraVez: boolean, waMessageId
   const estadoNuevo = { ...estadoBotPrevio, datos_reserva: combinarDatosReserva(estadoBotPrevio.datos_reserva as Record<string, unknown> || {}, respuesta.datos_reserva) };
   await admin.from('whatsapp_conversaciones').update({ estado_bot: estadoNuevo }).eq('telefono', telefono);
 
-  if (respuesta.mensaje) await enviarYGuardar(telefono, respuesta.mensaje);
+  if (respuesta.mensajes.length > 0) await enviarVariosYGuardar(telefono, respuesta.mensajes);
   if (respuesta.necesita_humano) await escalarAHumano(telefono);
 }
 
