@@ -122,22 +122,44 @@ const BOTONES_MENU_PRINCIPAL = [
   { id: 'menu_humano', title: 'Hablar con alguien' },
 ];
 
-// Trae las tarifas y reglas de negocio vigentes (Ajustes) para que el bot nunca invente precios.
-async function obtenerContextoNegocio(): Promise<string> {
-  const { data: tarifas } = await admin.from('tarifas').select('clave, nombre, valor, descripcion');
-  if (!tarifas || tarifas.length === 0) return 'No hay tarifas configuradas todavía.';
-  return tarifas.map((t: any) => `- ${t.nombre} (${t.clave}): ${t.valor}. ${t.descripcion || ''}`.trim()).join('\n');
+// Información fija del negocio (dic 2026, tal como el usuario la tenía en sus mensajes guardados
+// para contestar más rápido a los clientes — se reutiliza aquí tal cual, en su mismo tono).
+const INFO_NEGOCIO_ESTATICA = `Dogs Out está rodeado por naturaleza y aire limpio: más de 1000 metros cuadrados enrejados para que los perros convivan con otros de su tamaño, y 10 hectáreas para explorar. Duermen cómodos adentro con aire acondicionado, o afuera si lo prefieren.
+
+Ubicación: Santiago, Nuevo León, a 30 minutos de Monterrey. El servicio de transporte (recoger/entregar al perro) tiene costo adicional (ver tarifas).
+
+Incluido en la estancia: platos, camas, juguetes, dos paseos diarios (en grupo o individual), videos si los piden, y un baño al final de la estancia (se ensucian por el área natural).
+
+Lo que necesitamos que el cliente traiga o tenga al día: el alimento del perro, la cartilla de vacunación actualizada, y la pastilla Bravecto (tratamiento antipulgas).
+
+Transporte: horario de ida 8-11am, horario de regreso 4-7pm. Si el cliente no puede en esos horarios, se cobra una noche adicional o el cliente pasa por el perro. No hay servicio de transporte los domingos.
+
+Para apartar fecha (política de anticipo): 50% de anticipo (cuando gusten, lo antes posible) y el otro 50% el primer día de la estancia.
+
+Datos que se piden para anotar a cada perro cuando ya se va a hacer una reserva: nombre del dueño, nombre(s) del/los perro(s), sexo, raza, edad, si está esterilizado (sí/no), descripción física, y carácter (cómo es con la gente y con otros perros).`;
+
+// Trae las tarifas vigentes (Ajustes) como mapa clave→valor, para que el bot nunca invente
+// precios y siempre use los números reales configurados en la app.
+async function obtenerTarifas(): Promise<Record<string, string>> {
+  const { data: tarifas } = await admin.from('tarifas').select('clave, valor');
+  return Object.fromEntries((tarifas || []).map((t: any) => [t.clave, String(t.valor)]));
 }
 
-function construirSystemPrompt(contextoNegocio: string): string {
+function construirSystemPrompt(tarifas: Record<string, string>): string {
+  const tarifasTexto = Object.keys(tarifas).length > 0
+    ? `- Precio por noche (1er perro): $${tarifas.precio_noche_base ?? '—'}\n- Precio por noche (perro adicional): $${tarifas.precio_noche_adicional ?? '—'}\n- Transporte (por tramo, ida o vuelta): $${tarifas.costo_transporte_tramo ?? '—'}`
+    : 'No hay tarifas configuradas todavía.';
   return `Eres el asistente de WhatsApp de DogsOut Hotel, un hotel para perros. Respondes en español, de forma breve, cálida y profesional (estilo WhatsApp: mensajes cortos, sin markdown).
 
-Datos reales del negocio (tarifas y reglas vigentes — nunca inventes precios ni reglas distintas a estas):
-${contextoNegocio}
+Precios vigentes (nunca inventes precios distintos a estos):
+${tarifasTexto}
+
+Información del negocio (tal cual, no inventes datos distintos a estos):
+${INFO_NEGOCIO_ESTATICA}
 
 Tu trabajo:
-1. Contestar preguntas del cliente sobre precios, transporte y cómo funciona el servicio, usando SOLO los datos de arriba.
-2. Ayudar a juntar los datos de una posible reserva (fechas de entrada/salida, cuántos perros, si necesita transporte, nombre del cliente) cuando el cliente quiera reservar.
+1. Contestar preguntas del cliente sobre precios, ubicación, qué incluye, qué se necesita llevar, transporte y la política de anticipo, usando SOLO los datos de arriba.
+2. Ayudar a juntar los datos de una posible reserva cuando el cliente quiera reservar: fechas de entrada/salida, cuántos perros, si necesita transporte, nombre del dueño, y — si la conversación ya va avanzada — los datos de cada perro (nombre, sexo, raza, edad, esterilizado, descripción física, carácter).
 3. NUNCA confirmas una reserva ni prometes un lugar disponible — eso siempre lo decide una persona del equipo. Como mucho dices que vas a pasar la solicitud para que la confirmen.
 4. Si el cliente pide hablar con una persona, si preguntas algo que no sabes con los datos de arriba, si hay una queja, una urgencia, o cualquier cosa delicada o fuera de lo común, marca necesita_humano en true y no intentes resolverlo tú.
 5. Si ya tienes fechas y número de perros razonablemente claros, dilo en tu mensaje y marca necesita_humano en true para que una persona confirme — no sigas la conversación tú solo una vez que tengas lo esencial.
@@ -161,10 +183,28 @@ const HERRAMIENTA_RESPONDER = {
           fecha_salida: { type: ['string', 'null'], description: 'Fecha de salida que mencionó el cliente, como texto libre.' },
           numero_perros: { type: ['integer', 'null'] },
           necesita_transporte: { type: ['boolean', 'null'] },
-          nombre_cliente: { type: ['string', 'null'] },
-          notas: { type: ['string', 'null'], description: 'Cualquier otro detalle relevante (raza, alergias, preferencias, etc.).' },
+          nombre_cliente: { type: ['string', 'null'], description: 'Nombre del dueño.' },
+          perros: {
+            type: ['array', 'null'],
+            description: 'Datos de cada perro que el cliente haya mencionado, uno por perro (deja en null lo que no se sepa de cada uno).',
+            items: {
+              type: 'object',
+              properties: {
+                nombre: { type: ['string', 'null'] },
+                sexo: { type: ['string', 'null'] },
+                raza: { type: ['string', 'null'] },
+                edad: { type: ['string', 'null'] },
+                esterilizado: { type: ['boolean', 'null'] },
+                descripcion_fisica: { type: ['string', 'null'] },
+                caracter: { type: ['string', 'null'], description: 'Cómo es con la gente y con otros perros.' },
+              },
+              required: ['nombre', 'sexo', 'raza', 'edad', 'esterilizado', 'descripcion_fisica', 'caracter'],
+              additionalProperties: false,
+            },
+          },
+          notas: { type: ['string', 'null'], description: 'Cualquier otro detalle relevante que no entre en los demás campos.' },
         },
-        required: ['fecha_entrada', 'fecha_salida', 'numero_perros', 'necesita_transporte', 'nombre_cliente', 'notas'],
+        required: ['fecha_entrada', 'fecha_salida', 'numero_perros', 'necesita_transporte', 'nombre_cliente', 'perros', 'notas'],
         additionalProperties: false,
       },
       necesita_humano: { type: 'boolean', description: 'true si una persona del equipo debe tomar el control de esta conversación ahora.' },
@@ -190,7 +230,7 @@ async function pedirRespuestaIA(historial: { direccion: string; texto: string }[
     return { mensaje: '', datos_reserva: {}, necesita_humano: true, motivo_escalar: 'ANTHROPIC_API_KEY no configurada.' };
   }
   try {
-    const contextoNegocio = await obtenerContextoNegocio();
+    const tarifas = await obtenerTarifas();
     const mensajes: Anthropic.MessageParam[] = historial.map(m => ({
       role: m.direccion === 'entrante' ? 'user' : 'assistant',
       content: m.texto,
@@ -202,7 +242,7 @@ async function pedirRespuestaIA(historial: { direccion: string; texto: string }[
       model: MODELO_IA,
       max_tokens: 1024,
       output_config: { effort: 'low' },
-      system: construirSystemPrompt(contextoNegocio),
+      system: construirSystemPrompt(tarifas),
       tools: [HERRAMIENTA_RESPONDER as Anthropic.Tool],
       messages: mensajes,
     });
@@ -253,14 +293,14 @@ async function enviarYGuardar(telefono: string, texto: string) {
 // (son casos fijos y muy comunes: ahorra costo y es instantáneo).
 async function atenderBotonMenu(telefono: string, idBoton: string) {
   if (idBoton === 'menu_precios') {
-    const contexto = await obtenerContextoNegocio();
-    const base = contexto.match(/Precio por noche \(1er perro\)[^:]*:\s*(\d+)/)?.[1];
-    const adicional = contexto.match(/Precio por noche \(perro adicional\)[^:]*:\s*(\d+)/)?.[1];
-    const transporte = contexto.match(/Costo de transporte \(por tramo\)[^:]*:\s*(\d+)/)?.[1];
-    const texto = `Nuestros precios:\n` +
-      `• $${base || '—'} por noche (1er perro)\n` +
-      `• $${adicional || '—'} por noche por cada perro adicional\n` +
-      `• Transporte: $${transporte || '—'} por tramo (ida o vuelta)\n\n` +
+    const tarifas = await obtenerTarifas();
+    const texto = `🐾 Dogs Out está rodeado de naturaleza: más de 1000 m² enrejados para que tu perro conviva con otros de su tamaño, y 10 hectáreas para explorar. Duermen cómodos adentro (con A/C) o afuera si lo prefieren.\n\n` +
+      `📍 Santiago, Nuevo León, a 30 min de Monterrey. El transporte tiene costo aparte.\n\n` +
+      `💰 $${tarifas.precio_noche_base ?? '—'} por noche (1er perro), $${tarifas.precio_noche_adicional ?? '—'} por cada hermanito adicional.\n\n` +
+      `Incluye: platos, camas, juguetes, dos paseos diarios, videos si los piden, y un baño al final de la estancia.\n\n` +
+      `Lo que necesitamos: su alimento, cartilla de vacunación al día, y la pastilla Bravecto (antipulgas).\n\n` +
+      `🚐 Transporte: $${tarifas.costo_transporte_tramo ?? '—'} por vuelta. Recogemos 8-11am y regresamos 4-7pm (fuera de ese horario se cobra una noche extra, o nos ayudan a recogerlos). No hay transporte los domingos.\n\n` +
+      `💳 Para apartar fecha: 50% de anticipo cuando gusten, y el otro 50% el primer día.\n\n` +
       `¿Te gustaría hacer una reserva?`;
     await enviarYGuardar(telefono, texto);
     return;
