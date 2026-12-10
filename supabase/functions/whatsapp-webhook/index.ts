@@ -329,11 +329,19 @@ async function atenderBotonMenu(telefono: string, idBoton: string) {
 
 // --- Guardado de mensajes entrantes -----------------------------------------------------------
 
-// Guarda un mensaje entrante y actualiza (o crea) la conversación de ese teléfono. La primera vez
-// que escribe un número se manda el saludo + menú de botones; de ahí en adelante, si la
-// conversación está en modo automático, el bot responde (por botón o con IA para texto libre).
+// Cuando alguien manda varios mensajes seguidos muy rápido (normal al escribir por WhatsApp), se
+// espera este tiempo antes de dejar que la IA conteste — así los junta en una sola respuesta en
+// vez de contestar cada uno por separado (lo que antes hacía que, por ejemplo, volviera a pedir
+// un dato que el cliente ya acababa de mandar en el mensaje siguiente).
+const ESPERA_AGRUPAR_MS = 4000;
+
+// Guarda un mensaje entrante y actualiza (o crea) la conversación de ese teléfono. Regresa rápido
+// (para que Meta reciba su 200 OK sin esperar a que el bot conteste) y deja todo lo que decide la
+// respuesta — saludo, botón, o IA con su posible espera para agrupar mensajes — corriendo en
+// segundo plano con EdgeRuntime.waitUntil (así una respuesta lenta nunca hace que Meta reintente
+// la entrega del mismo mensaje, lo cual generaría una respuesta duplicada).
 async function guardarMensajeEntrante(telefono: string, nombreWhatsapp: string | undefined, texto: string, waMessageId: string, idBoton: string | null) {
-  const { data: existente } = await admin.from('whatsapp_conversaciones').select('telefono, modo, estado_bot').eq('telefono', telefono).maybeSingle();
+  const { data: existente } = await admin.from('whatsapp_conversaciones').select('telefono').eq('telefono', telefono).maybeSingle();
   const esPrimeraVez = !existente;
 
   if (esPrimeraVez) {
@@ -351,10 +359,23 @@ async function guardarMensajeEntrante(telefono: string, nombreWhatsapp: string |
   const { error: errMsg } = await admin.from('whatsapp_mensajes').insert({
     telefono, direccion: 'entrante', texto, wa_message_id: waMessageId,
   });
-  // Un mismo wamid llegando dos veces (reintento de Meta) choca con el índice único — no es un
-  // error real, solo significa que ya lo habíamos guardado.
-  if (errMsg && !String(errMsg.message).includes('duplicate key')) console.error('Error guardando mensaje entrante:', errMsg);
+  if (errMsg) {
+    // Un mismo wamid llegando dos veces (reintento de Meta) choca con el índice único — no es un
+    // error real, solo significa que ya lo habíamos guardado y ya se contestó la primera vez.
+    if (String(errMsg.message).includes('duplicate key')) return;
+    console.error('Error guardando mensaje entrante:', errMsg);
+  }
 
+  const tarea = despacharBot(telefono, esPrimeraVez, waMessageId, idBoton);
+  // @ts-ignore EdgeRuntime es global en el runtime de Supabase Edge Functions, no en Deno estándar
+  // (así que no hay tipos para él) — si no está disponible (ej. corriendo fuera de ese runtime),
+  // simplemente se espera aquí mismo en vez de en segundo plano.
+  if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(tarea); else await tarea;
+}
+
+// Decide y manda la respuesta del bot: saludo con botones (primera vez), respuesta fija de un
+// botón del menú, o IA para texto libre — en ese último caso, agrupando mensajes seguidos.
+async function despacharBot(telefono: string, esPrimeraVez: boolean, waMessageId: string, idBoton: string | null) {
   if (esPrimeraVez) {
     const saludo = '¡Hola! 🐾 Gracias por escribirle a DogsOut Hotel. ¿En qué te podemos ayudar?';
     const envio = await enviarBotonesWhatsapp(telefono, saludo, BOTONES_MENU_PRINCIPAL);
@@ -362,18 +383,33 @@ async function guardarMensajeEntrante(telefono: string, nombreWhatsapp: string |
     return;
   }
 
-  const modo = existente?.modo || 'automatico';
-  if (modo !== 'automatico') return; // en modo manual, el bot no contesta — lo ve una persona en Solicitudes.
+  const { data: conv } = await admin.from('whatsapp_conversaciones').select('modo').eq('telefono', telefono).maybeSingle();
+  if ((conv?.modo || 'automatico') !== 'automatico') return; // en modo manual, el bot no contesta — lo ve una persona en Solicitudes.
 
   if (idBoton && ['menu_precios', 'menu_reservar', 'menu_humano'].includes(idBoton)) {
     await atenderBotonMenu(telefono, idBoton);
     return;
   }
 
+  await new Promise(resolve => setTimeout(resolve, ESPERA_AGRUPAR_MS));
+
+  // Si mientras esperábamos llegó un mensaje más nuevo de este mismo cliente, se cede el turno:
+  // el despacho de ESE mensaje ya va a ver este en su historial y contestará por los dos juntos.
+  const { data: ultimoMensaje } = await admin.from('whatsapp_mensajes')
+    .select('wa_message_id').eq('telefono', telefono).eq('direccion', 'entrante')
+    .order('creado_en', { ascending: false }).limit(1).maybeSingle();
+  if (ultimoMensaje && ultimoMensaje.wa_message_id !== waMessageId) return;
+
+  // Se vuelve a checar el modo (pudo haber cambiado durante la espera, si alguien del equipo tomó
+  // el control justo en ese momento) y se trae el estado_bot ya actualizado, no el de antes de
+  // esperar.
+  const { data: convActual } = await admin.from('whatsapp_conversaciones').select('modo, estado_bot').eq('telefono', telefono).maybeSingle();
+  if ((convActual?.modo || 'automatico') !== 'automatico') return;
+
   const { data: historialCrudo } = await admin.from('whatsapp_mensajes')
     .select('direccion, texto').eq('telefono', telefono).order('creado_en', { ascending: false }).limit(12);
   const historial = (historialCrudo || []).slice().reverse();
-  const estadoBotPrevio = (existente?.estado_bot as Record<string, unknown>) || {};
+  const estadoBotPrevio = (convActual?.estado_bot as Record<string, unknown>) || {};
 
   const respuesta = await pedirRespuestaIA(historial, estadoBotPrevio.datos_reserva as Record<string, unknown> || {});
   const estadoNuevo = { ...estadoBotPrevio, datos_reserva: combinarDatosReserva(estadoBotPrevio.datos_reserva as Record<string, unknown> || {}, respuesta.datos_reserva) };
