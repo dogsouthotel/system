@@ -55,7 +55,9 @@
               <p class="font-semibold text-slate-900" id="panel-nombre"></p>
               <p class="text-xs text-slate-400" id="panel-telefono"></p>
             </div>
-            <div class="flex flex-wrap gap-1.5 justify-end">
+            <div class="flex flex-wrap gap-1.5 justify-end items-center">
+              <span id="badge-necesita-revision" class="hidden text-[10px] font-semibold px-2 py-1 rounded-full bg-rose-100 text-rose-700">⚠ Necesita revisión</span>
+              <button id="btn-toggle-modo" class="text-xs px-2.5 py-1 rounded-lg border font-medium"></button>
               <button id="btn-marcar-revisada" class="text-xs px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-50">✓ Revisada</button>
               <button id="btn-descartar" class="text-xs px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-50">✕ Descartar</button>
               <button id="btn-reabrir" class="text-xs px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-50">↩ Reabrir</button>
@@ -142,7 +144,10 @@
         <button data-telefono="${escapeHtml(c.telefono)}" class="fila-conversacion w-full text-left p-3 hover:bg-slate-50 ${c.telefono === telefonoActual ? 'bg-slate-100' : ''}">
           <div class="flex items-center justify-between gap-2">
             <span class="font-medium text-sm text-slate-900 truncate">${escapeHtml(c.nombre_whatsapp) || fmtTelefono(c.telefono)}</span>
-            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${COLOR_ESTATUS[c.estatus] || ''}">${ETIQUETAS_ESTATUS[c.estatus] || c.estatus}</span>
+            <span class="flex items-center gap-1 shrink-0">
+              ${c.necesita_revision ? '<span title="Necesita revisión" class="text-rose-500 text-xs">⚠</span>' : ''}
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${COLOR_ESTATUS[c.estatus] || ''}">${ETIQUETAS_ESTATUS[c.estatus] || c.estatus}</span>
+            </span>
           </div>
           <p class="text-xs text-slate-400 truncate mt-0.5">${escapeHtml(c.ultimo_mensaje_texto) || ''}</p>
           <p class="text-[11px] text-slate-400 mt-0.5">${fmtFechaHora(c.ultimo_mensaje_en)}</p>
@@ -174,6 +179,7 @@
       document.getElementById('panel-nombre').textContent = conv?.nombre_whatsapp || fmtTelefono(telefono);
       document.getElementById('panel-telefono').textContent = fmtTelefono(telefono);
       actualizarBotonesAccion(conv?.estatus || 'nueva');
+      actualizarToggleModo(conv?.modo || 'automatico', conv?.necesita_revision || false);
 
       const { data: mensajes, error } = await supabase.from('whatsapp_mensajes').select('*').eq('telefono', telefono).order('creado_en');
       if (error) { alert('No se pudieron cargar los mensajes: ' + error.message); return; }
@@ -194,6 +200,43 @@
       document.getElementById('btn-descartar').classList.toggle('hidden', estatus === 'descartada');
       document.getElementById('btn-reabrir').classList.toggle('hidden', estatus !== 'descartada' && estatus !== 'revisada');
     }
+
+    // El bot contesta solo mientras una conversación esté en modo "automatico". El equipo puede
+    // tomar el control en cualquier momento (y el bot se puede apartar solo cuando no sabe qué
+    // contestar) — este botón refleja y cambia ese estado.
+    function actualizarToggleModo(modo, necesitaRevision) {
+      const btn = document.getElementById('btn-toggle-modo');
+      btn.dataset.modo = modo;
+      if (modo === 'manual') {
+        btn.textContent = '🧑 Control manual — regresar al bot';
+        btn.className = 'text-xs px-2.5 py-1 rounded-lg border font-medium bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100';
+      } else {
+        btn.textContent = '🤖 Bot automático — tomar control';
+        btn.className = 'text-xs px-2.5 py-1 rounded-lg border font-medium border-slate-300 text-slate-600 hover:bg-slate-50';
+      }
+      document.getElementById('badge-necesita-revision').classList.toggle('hidden', !necesitaRevision);
+    }
+
+    async function cambiarModoBot() {
+      if (!telefonoActual) return;
+      const modoActual = document.getElementById('btn-toggle-modo').dataset.modo || 'automatico';
+      const nuevoModo = modoActual === 'manual' ? 'automatico' : 'manual';
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const resp = await fetch('https://zhfqlqazvxtgbkripmyv.supabase.co/functions/v1/whatsapp-webhook', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+          body: JSON.stringify({ accion: 'cambiar_modo', telefono: telefonoActual, modo: nuevoModo }),
+        });
+        const resultado = await resp.json();
+        if (!resp.ok) throw new Error(resultado.error || 'No se pudo cambiar el modo.');
+        actualizarToggleModo(nuevoModo, false);
+        await cargarConversaciones();
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+    document.getElementById('btn-toggle-modo').addEventListener('click', cambiarModoBot);
 
     async function cambiarEstatus(nuevoEstatus) {
       if (!telefonoActual) return;
