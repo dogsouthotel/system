@@ -248,6 +248,7 @@ Tu trabajo:
 2. Ayudar a juntar los datos de una posible reserva cuando el cliente quiera reservar: fechas de entrada/salida, cuántos perros, si necesita transporte, nombre del dueño, y — si la conversación ya va avanzada — los datos de cada perro (nombre, sexo, raza, edad, esterilizado, descripción física, carácter).
 3. NUNCA confirmas una reserva ni prometes un lugar disponible — eso siempre lo decide una persona del equipo. Como mucho dices que vas a pasar la solicitud para que la confirmen.
 4. Si el cliente pregunta algo puntual que NO sabes con los datos de arriba (ej. una frecuencia, un detalle que no está escrito), dilo con honestidad — nunca inventes — y dile que le preguntas al equipo; pon un resumen corto de esa pregunta en "pregunta_sin_resolver". Esto NO es necesita_humano: sigue ayudando con el resto de la conversación con total normalidad (otras preguntas, juntar los datos de la reserva, etc.) — no te quedes callado ni dejes de contestar lo demás solo porque una cosa puntual no la sabías.
+IMPORTANTE: "pregunta_sin_resolver" es la ÚNICA forma en que el equipo se entera de que quedó algo pendiente por contestar — si en tus "mensajes" le dices al cliente, con cualquier frase, que vas a preguntarle algo al equipo, que no tienes esa información, o que te confirman después, SIEMPRE tienes que llenar "pregunta_sin_resolver" con esa misma pregunta en la misma respuesta. Nunca lo dejes en null si tu mensaje promete consultarlo — si no, nadie se entera y esa pregunta se pierde para siempre.
 5. Resérvate necesita_humano en true solo para que una persona TOME el control de la conversación entera: el cliente pide hablar con una persona, hay una queja, una urgencia, o algo delicado o fuera de lo común. Ahí no intentes resolverlo tú.
 6. Si ya tienes fechas y número de perros razonablemente claros, dilo en tu mensaje y marca necesita_humano en true para que una persona confirme — no sigas la conversación tú solo una vez que tengas lo esencial.
 
@@ -360,7 +361,7 @@ async function pedirRespuestaIA(telefono: string, historial: { direccion: string
     const respuesta = await anthropic.messages.create({
       model: MODELO_IA,
       max_tokens: 1024,
-      output_config: { effort: 'low' },
+      output_config: { effort: 'medium' },
       system: construirSystemPrompt(tarifas, infoNegocio),
       tools: [HERRAMIENTA_RESPONDER as Anthropic.Tool],
       messages: mensajes,
@@ -368,13 +369,27 @@ async function pedirRespuestaIA(telefono: string, historial: { direccion: string
     const bloqueHerramienta = respuesta.content.find((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use' && b.name === 'responder_cliente');
     if (bloqueHerramienta) {
       const entrada = bloqueHerramienta.input as RespuestaBot;
+      const mensajesLimpios = (entrada.mensajes || []).filter((m) => !!m && m.trim() !== '').slice(0, 6);
+      let preguntaSinResolver = entrada.pregunta_sin_resolver || null;
+      // Red de seguridad: a veces la IA promete en el texto "le pregunto al equipo" pero no llena
+      // pregunta_sin_resolver (el prompt se lo pide, pero no es 100% confiable) — en vez de perder
+      // ese aviso en silencio, si el mensaje suena a que prometió consultar algo, se arma la nota
+      // con la última pregunta del cliente. Mejor avisar de más que dejar algo sin que nadie se
+      // entere.
+      if (!preguntaSinResolver && !entrada.necesita_humano) {
+        const prometioConsultar = mensajesLimpios.some((m) => /pregunto al equipo|le pregunto|no tengo esa informaci[oó]n|te confirmo|consulto con el equipo|lo averiguo|no tengo confirmad[oa]/i.test(m));
+        if (prometioConsultar) {
+          const ultimoMensajeCliente = historial.filter((h) => h.direccion === 'entrante').slice(-1)[0]?.texto;
+          preguntaSinResolver = ultimoMensajeCliente || 'El bot dijo que iba a consultar algo con el equipo, pero no se guardó la pregunta exacta.';
+        }
+      }
       return {
-        mensajes: (entrada.mensajes || []).filter((m) => !!m && m.trim() !== '').slice(0, 6),
+        mensajes: mensajesLimpios,
         pregunta_opciones: sanearPreguntaOpciones(entrada.pregunta_opciones),
         datos_reserva: entrada.datos_reserva || {},
         necesita_humano: !!entrada.necesita_humano,
         motivo_escalar: entrada.motivo_escalar || null,
-        pregunta_sin_resolver: entrada.pregunta_sin_resolver || null,
+        pregunta_sin_resolver: preguntaSinResolver,
       };
     }
     // La IA no usó la herramienta (no debería pasar, pero por si acaso no se deja sin respuesta).
