@@ -30,6 +30,11 @@
       ⚠️ Todavía no se terminó de conectar el número de WhatsApp del negocio. Los mensajes no llegarán aquí hasta que eso esté listo.
     </div>
 
+    <div id="aviso-bot-errores" class="hidden bg-rose-50 border border-rose-200 text-rose-800 text-sm rounded-xl p-3 space-y-2">
+      <div id="aviso-bot-errores-lista" class="space-y-1"></div>
+      <button id="btn-marcar-vistos-errores" class="text-xs font-medium underline">Marcar como visto</button>
+    </div>
+
     <div class="flex gap-1.5 flex-wrap" id="tabs-estatus">
       <button data-estatus="nueva" class="tab-estatus px-3 py-1.5 rounded-full text-xs font-medium border">Nuevas <span data-contador="nueva"></span></button>
       <button data-estatus="revisada" class="tab-estatus px-3 py-1.5 rounded-full text-xs font-medium border">Revisadas <span data-contador="revisada"></span></button>
@@ -99,8 +104,29 @@
     if (acceso) {
       await renderNav('solicitudes');
       await cargarConversaciones();
+      await cargarAvisoBotErrores();
       suscribirCambios();
     }
+
+    // Respaldo visible dentro de la app por si el aviso de WhatsApp de un fallo del bot también
+    // falla (ej. si justo el token de WhatsApp es lo que está roto): así alguien lo ve en cuanto
+    // abra Solicitudes, aunque nunca le haya llegado el WhatsApp de aviso.
+    async function cargarAvisoBotErrores() {
+      const { data, error } = await supabase.from('bot_errores').select('*').eq('revisado', false).order('creado_en', { ascending: false }).limit(5);
+      const aviso = document.getElementById('aviso-bot-errores');
+      if (error || !data || data.length === 0) { aviso.classList.add('hidden'); return; }
+      const etiqueta = { ia: 'La IA no contestó', envio: 'No se pudo mandar un mensaje de WhatsApp' };
+      document.getElementById('aviso-bot-errores-lista').innerHTML = data.map(e => `
+        <p>⚠️ <strong>${escapeHtml(etiqueta[e.tipo] || e.tipo)}</strong> (${fmtFechaHora(e.creado_en)}${e.telefono ? ', ' + fmtTelefono(e.telefono) : ''}): ${escapeHtml(e.detalle) || 'sin detalle'}</p>
+      `).join('');
+      aviso.classList.remove('hidden');
+    }
+
+    document.getElementById('btn-marcar-vistos-errores').addEventListener('click', async () => {
+      const { error } = await supabase.from('bot_errores').update({ revisado: true }).eq('revisado', false);
+      if (error) { alert(error.message); return; }
+      await cargarAvisoBotErrores();
+    });
 
     // Formatea el teléfono de WhatsApp (ej. "5218111234567", sin "+") solo para mostrarlo; no se
     // usa para nada estructurado, así que basta con anteponerle el "+".

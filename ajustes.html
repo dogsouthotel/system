@@ -130,6 +130,12 @@
     <section id="tab-bot" class="space-y-4 hidden">
       <p class="text-sm text-slate-500">Este texto es lo que usa el bot de WhatsApp para contestar preguntas sobre el hotel (ubicación, qué incluye, qué se necesita llevar, transporte, política de anticipo, y qué datos pide de cada perro). Lo que escribas aquí se usa de inmediato en la siguiente respuesta del bot — no necesitas avisarle a nadie. Los precios no van aquí: esos siempre se jalan de la pestaña Tarifas.</p>
       <textarea id="input-info-negocio" rows="16" class="w-full border border-slate-300 rounded-xl px-4 py-3 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-slate-300" placeholder="Cargando..."></textarea>
+
+      <div class="pt-2 border-t border-slate-100">
+        <label class="block text-sm font-medium text-slate-700 mb-1">Número para avisos de error</label>
+        <p class="text-sm text-slate-500 mb-2">Si el bot falla de verdad (la IA no contesta, o no se pudo mandar un mensaje a un cliente), se manda un aviso de WhatsApp a este número. Escríbelo con código de país, sin "+" ni espacios (ej. 5218120360445). Déjalo vacío para no recibir avisos por WhatsApp.</p>
+        <input id="input-numero-alertas" type="text" inputmode="numeric" placeholder="Cargando..." class="w-full sm:w-64 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+      </div>
     </section>
 
     <p id="msg" class="text-sm text-emerald-600 hidden">Guardado ✓</p>
@@ -178,7 +184,8 @@
       await cargarTarifas();
       await cargarFestivos();
       await cargarCamposReserva();
-      await cargarInfoNegocioBot();
+      await cargarCampoConfigBot('info_negocio', 'input-info-negocio');
+      await cargarCampoConfigBot('numero_alertas', 'input-numero-alertas');
     }
 
     function pedirConfirmacion(texto) {
@@ -429,24 +436,24 @@
       });
     }
 
-    // --- Bot de WhatsApp: texto de información del negocio ---
-    async function cargarInfoNegocioBot() {
-      const textarea = document.getElementById('input-info-negocio');
-      const { data, error } = await supabase.from('configuracion_bot').select('valor').eq('clave', 'info_negocio').maybeSingle();
+    // --- Bot de WhatsApp: texto de información del negocio + número de avisos de error ---
+    async function cargarCampoConfigBot(clave, elementId) {
+      const campo = document.getElementById(elementId);
+      const { data, error } = await supabase.from('configuracion_bot').select('valor').eq('clave', clave).maybeSingle();
       if (error) {
         console.error(error);
-        textarea.placeholder = 'No se pudo cargar. Intenta recargar la página.';
+        campo.placeholder = 'No se pudo cargar. Intenta recargar la página.';
         return;
       }
-      textarea.value = data?.valor || '';
-      let timeoutInfoBot;
-      const guardar = () => guardarInfoNegocioBot(textarea.value);
-      textarea.addEventListener('change', () => { clearTimeout(timeoutInfoBot); guardar(); });
-      textarea.addEventListener('input', () => { clearTimeout(timeoutInfoBot); timeoutInfoBot = setTimeout(guardar, 800); });
+      campo.value = data?.valor || '';
+      let timeoutCampo;
+      const guardar = () => guardarCampoConfigBot(clave, campo.value);
+      campo.addEventListener('change', () => { clearTimeout(timeoutCampo); guardar(); });
+      campo.addEventListener('input', () => { clearTimeout(timeoutCampo); timeoutCampo = setTimeout(guardar, 800); });
     }
 
-    async function guardarInfoNegocioBot(valor) {
-      const { error } = await supabase.from('configuracion_bot').update({ valor, updated_at: new Date().toISOString() }).eq('clave', 'info_negocio');
+    async function guardarCampoConfigBot(clave, valor) {
+      const { error } = await supabase.from('configuracion_bot').update({ valor, updated_at: new Date().toISOString() }).eq('clave', clave);
       if (error) { alert(error.message); return; }
       mostrarGuardado();
     }

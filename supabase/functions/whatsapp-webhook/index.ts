@@ -144,12 +144,46 @@ async function obtenerTarifas(): Promise<Record<string, string>> {
   return Object.fromEntries((tarifas || []).map((t: any) => [t.clave, String(t.valor)]));
 }
 
+// Trae un valor de configuracion_bot por su clave (null si no existe o está vacío).
+async function obtenerConfigBot(clave: string): Promise<string | null> {
+  const { data } = await admin.from('configuracion_bot').select('valor').eq('clave', clave).maybeSingle();
+  return data?.valor?.trim() || null;
+}
+
 // Trae el texto de información del negocio (ubicación, qué incluye, transporte, anticipo, etc.)
 // desde Ajustes → Bot de WhatsApp, en vez de tenerlo fijo en el código — así el equipo lo puede
 // editar sin necesitar un despliegue.
 async function obtenerInfoNegocio(): Promise<string> {
-  const { data } = await admin.from('configuracion_bot').select('valor').eq('clave', 'info_negocio').maybeSingle();
-  return data?.valor || INFO_NEGOCIO_RESPALDO;
+  return (await obtenerConfigBot('info_negocio')) || INFO_NEGOCIO_RESPALDO;
+}
+
+// --- Alertas de fallo del bot --------------------------------------------------------------
+
+// No se avisa dos veces del mismo tipo de fallo en esta ventana de tiempo — si algo como el
+// WHATSAPP_TOKEN expira, cada mensaje de cliente que llegue mientras nadie lo arregla fallaría
+// igual, y no tiene caso llenar bot_errores ni mandar un WhatsApp de aviso por cada uno.
+const VENTANA_SIN_REPETIR_ALERTA_MIN = 30;
+
+// Registra un fallo del bot (la IA no contestó, o no se pudo mandar un mensaje a WhatsApp) y, si
+// no se avisó ya de lo mismo recientemente, intenta avisar por WhatsApp al número de Ajustes →
+// Bot de WhatsApp. Todo esto es "best effort": si algo aquí falla, solo se deja en el log — nunca
+// debe tumbar la respuesta real al cliente.
+async function registrarError(tipo: 'ia' | 'envio', detalle: string, telefono?: string) {
+  try {
+    const desde = new Date(Date.now() - VENTANA_SIN_REPETIR_ALERTA_MIN * 60 * 1000).toISOString();
+    const { data: reciente } = await admin.from('bot_errores').select('id').eq('tipo', tipo).eq('revisado', false).gte('creado_en', desde).limit(1).maybeSingle();
+    if (reciente) return; // ya se avisó de este mismo tipo de fallo hace poco, no se repite.
+
+    await admin.from('bot_errores').insert({ tipo, detalle, telefono: telefono || null });
+
+    const numeroAlertas = await obtenerConfigBot('numero_alertas');
+    if (numeroAlertas) {
+      const etiqueta = tipo === 'ia' ? 'la IA no contestó' : 'no se pudo mandar un mensaje de WhatsApp';
+      await enviarMensajeWhatsapp(numeroAlertas, `⚠️ Bot de WhatsApp — ${etiqueta}.\n${detalle}`.slice(0, 1000));
+    }
+  } catch (e) {
+    console.error('No se pudo registrar/avisar un error del bot:', e);
+  }
 }
 
 function construirSystemPrompt(tarifas: Record<string, string>, infoNegocio: string): string {
@@ -261,8 +295,9 @@ function sanearPreguntaOpciones(po: { texto: string; opciones: string[] } | null
   return { texto: po.texto.trim(), opciones: opciones.map((o) => (o.length > 20 ? o.slice(0, 19) + '…' : o)) };
 }
 
-async function pedirRespuestaIA(historial: { direccion: string; texto: string }[], estadoBotPrevio: Record<string, unknown>): Promise<RespuestaBot> {
+async function pedirRespuestaIA(telefono: string, historial: { direccion: string; texto: string }[], estadoBotPrevio: Record<string, unknown>): Promise<RespuestaBot> {
   if (!anthropic) {
+    await registrarError('ia', 'ANTHROPIC_API_KEY no configurada.', telefono);
     return { mensajes: [], pregunta_opciones: null, datos_reserva: {}, necesita_humano: true, motivo_escalar: 'ANTHROPIC_API_KEY no configurada.' };
   }
   try {
@@ -295,9 +330,11 @@ async function pedirRespuestaIA(historial: { direccion: string; texto: string }[
     }
     // La IA no usó la herramienta (no debería pasar, pero por si acaso no se deja sin respuesta).
     const bloqueTexto = respuesta.content.find((b): b is Anthropic.TextBlock => b.type === 'text');
+    await registrarError('ia', 'Respuesta de la IA sin formato esperado.', telefono);
     return { mensajes: [bloqueTexto?.text || 'Gracias por tu mensaje, en un momento te contestamos.'], pregunta_opciones: null, datos_reserva: {}, necesita_humano: true, motivo_escalar: 'Respuesta de la IA sin formato esperado.' };
   } catch (err) {
     console.error('Error llamando a la IA:', err);
+    await registrarError('ia', 'Error llamando a la IA: ' + String(err), telefono);
     return { mensajes: [], pregunta_opciones: null, datos_reserva: {}, necesita_humano: true, motivo_escalar: 'Error llamando a la IA: ' + String(err) };
   }
 }
@@ -322,6 +359,8 @@ async function enviarYGuardar(telefono: string, texto: string) {
   if (envio.ok) {
     await admin.from('whatsapp_mensajes').insert({ telefono, direccion: 'saliente', texto });
     await admin.from('whatsapp_conversaciones').update({ ultimo_mensaje_en: new Date().toISOString(), ultimo_mensaje_texto: texto }).eq('telefono', telefono);
+  } else {
+    await registrarError('envio', envio.error || 'No se pudo mandar el mensaje.', telefono);
   }
   return envio;
 }
@@ -341,6 +380,8 @@ async function enviarBotonesYGuardar(telefono: string, pregunta: { texto: string
   if (envio.ok) {
     await admin.from('whatsapp_mensajes').insert({ telefono, direccion: 'saliente', texto: pregunta.texto });
     await admin.from('whatsapp_conversaciones').update({ ultimo_mensaje_en: new Date().toISOString(), ultimo_mensaje_texto: pregunta.texto }).eq('telefono', telefono);
+  } else {
+    await registrarError('envio', envio.error || 'No se pudo mandar los botones de la pregunta.', telefono);
   }
   return envio;
 }
@@ -436,6 +477,7 @@ async function despacharBot(telefono: string, esPrimeraVez: boolean, waMessageId
     const saludo = '¡Hola! 🐾 Gracias por escribirle a DogsOut Hotel. ¿En qué te podemos ayudar?';
     const envio = await enviarBotonesWhatsapp(telefono, saludo, BOTONES_MENU_PRINCIPAL);
     if (envio.ok) await admin.from('whatsapp_mensajes').insert({ telefono, direccion: 'saliente', texto: saludo });
+    else await registrarError('envio', envio.error || 'No se pudo mandar el saludo inicial.', telefono);
     return;
   }
 
@@ -467,7 +509,7 @@ async function despacharBot(telefono: string, esPrimeraVez: boolean, waMessageId
   const historial = (historialCrudo || []).slice().reverse();
   const estadoBotPrevio = (convActual?.estado_bot as Record<string, unknown>) || {};
 
-  const respuesta = await pedirRespuestaIA(historial, estadoBotPrevio.datos_reserva as Record<string, unknown> || {});
+  const respuesta = await pedirRespuestaIA(telefono, historial, estadoBotPrevio.datos_reserva as Record<string, unknown> || {});
   const estadoNuevo = { ...estadoBotPrevio, datos_reserva: combinarDatosReserva(estadoBotPrevio.datos_reserva as Record<string, unknown> || {}, respuesta.datos_reserva) };
   await admin.from('whatsapp_conversaciones').update({ estado_bot: estadoNuevo }).eq('telefono', telefono);
 
