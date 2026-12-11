@@ -697,7 +697,21 @@ Deno.serve(async (req) => {
 
   const { data: perfil, error: errPerfil } = await admin.from('perfiles').select('rol, paginas_permitidas').eq('id', user.id).maybeSingle();
   if (errPerfil) return jsonResponse({ error: 'No se pudo verificar el permiso: ' + errPerfil.message }, 500);
-  const tieneAcceso = perfil?.rol === 'admin' || (perfil?.paginas_permitidas || []).includes('solicitudes');
+  const esAdmin = perfil?.rol === 'admin';
+  const paginas = perfil?.paginas_permitidas || [];
+
+  // Probar un número de alerta se pide desde Ajustes, no desde Solicitudes, así que necesita acceso
+  // a esa página en vez de a 'solicitudes' (el chequeo genérico de abajo).
+  if (cuerpo.accion === 'probar_numero_alerta') {
+    if (!esAdmin && !paginas.includes('ajustes')) return jsonResponse({ error: 'No tienes acceso a Ajustes.' }, 403);
+    const telefono = String(cuerpo.telefono || '').trim();
+    if (!telefono) return jsonResponse({ error: 'Falta el teléfono.' }, 400);
+    const resultado = await enviarMensajeWhatsapp(telefono, '✅ Prueba desde DogsOut Admin — este número sí recibe avisos del bot de WhatsApp.');
+    if (!resultado.ok) return jsonResponse({ error: resultado.error }, 502);
+    return jsonResponse({ ok: true });
+  }
+
+  const tieneAcceso = esAdmin || paginas.includes('solicitudes');
   if (!tieneAcceso) return jsonResponse({ error: 'No tienes acceso a Solicitudes.' }, 403);
 
   if (cuerpo.accion === 'enviar') {

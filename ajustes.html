@@ -134,10 +134,22 @@
       <div class="pt-2 border-t border-slate-100">
         <label class="block text-sm font-medium text-slate-700 mb-1">Números para avisos</label>
         <p class="text-sm text-slate-500 mb-2">Se manda un aviso de WhatsApp a estos números cuando el bot falla de verdad (la IA no contesta, o no se pudo mandar un mensaje a un cliente) o cuando una conversación necesita que una persona la atienda (el cliente pidió hablar con alguien, o la IA no supo qué contestar). Con código de país y sin "+" ni espacios (ej. 5218120360445). Deja los que no uses en blanco.</p>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl">
-          <input id="input-numero-alertas-1" type="text" inputmode="numeric" placeholder="Teléfono 1" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
-          <input id="input-numero-alertas-2" type="text" inputmode="numeric" placeholder="Teléfono 2 (opcional)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
-          <input id="input-numero-alertas-3" type="text" inputmode="numeric" placeholder="Teléfono 3 (opcional)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+        <div class="space-y-2 max-w-md">
+          <div class="flex items-center gap-2">
+            <input id="input-numero-alertas-1" type="text" inputmode="numeric" placeholder="Teléfono 1" class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <button type="button" data-probar-numero="1" class="shrink-0 text-xs px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-50">Probar</button>
+          </div>
+          <p data-resultado-prueba="1" class="text-xs hidden"></p>
+          <div class="flex items-center gap-2">
+            <input id="input-numero-alertas-2" type="text" inputmode="numeric" placeholder="Teléfono 2 (opcional)" class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <button type="button" data-probar-numero="2" class="shrink-0 text-xs px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-50">Probar</button>
+          </div>
+          <p data-resultado-prueba="2" class="text-xs hidden"></p>
+          <div class="flex items-center gap-2">
+            <input id="input-numero-alertas-3" type="text" inputmode="numeric" placeholder="Teléfono 3 (opcional)" class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <button type="button" data-probar-numero="3" class="shrink-0 text-xs px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-50">Probar</button>
+          </div>
+          <p data-resultado-prueba="3" class="text-xs hidden"></p>
         </div>
       </div>
     </section>
@@ -511,6 +523,38 @@
       const valor = campos.map(id => document.getElementById(id).value.trim()).filter(n => !!n).join(',');
       await guardarCampoConfigBot('numero_alertas', valor);
     }
+
+    // Manda un WhatsApp de prueba real al número de esa casilla, para confirmar que sí le llega
+    // (y no solo que el formato se ve bien) — usa la misma Edge Function que ya manda los avisos.
+    document.querySelectorAll('[data-probar-numero]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const i = btn.dataset.probarNumero;
+        const telefono = document.getElementById(`input-numero-alertas-${i}`).value.trim();
+        const resultado = document.querySelector(`[data-resultado-prueba="${i}"]`);
+        if (!telefono) { alert('Escribe el teléfono antes de probarlo.'); return; }
+        btn.disabled = true;
+        btn.textContent = 'Enviando...';
+        resultado.classList.add('hidden');
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          const resp = await fetch('https://zhfqlqazvxtgbkripmyv.supabase.co/functions/v1/whatsapp-webhook', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+            body: JSON.stringify({ accion: 'probar_numero_alerta', telefono }),
+          });
+          const body = await resp.json();
+          resultado.textContent = resp.ok ? '✅ Mensaje de prueba mandado — revisa ese WhatsApp.' : `❌ No se pudo mandar: ${body.error || 'error desconocido'}`;
+          resultado.className = `text-xs ${resp.ok ? 'text-emerald-600' : 'text-rose-600'}`;
+        } catch (e) {
+          resultado.textContent = '❌ No se pudo mandar: ' + String(e);
+          resultado.className = 'text-xs text-rose-600';
+        } finally {
+          resultado.classList.remove('hidden');
+          btn.disabled = false;
+          btn.textContent = 'Probar';
+        }
+      });
+    });
 
     document.getElementById('btn-agregar-festivo').addEventListener('click', async () => {
       const fecha = document.getElementById('festivo-fecha').value;
