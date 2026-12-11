@@ -158,6 +158,14 @@ async function obtenerConfigBot(clave: string): Promise<string | null> {
   return data?.valor?.trim() || null;
 }
 
+// Trae los números configurados en Ajustes → Bot de WhatsApp para avisos (hasta 3, separados por
+// coma) — se usan tanto para fallas del bot como para cuando una conversación necesita que una
+// persona la atienda.
+async function obtenerNumerosAlerta(): Promise<string[]> {
+  const crudo = await obtenerConfigBot('numero_alertas');
+  return (crudo || '').split(',').map((n) => n.trim()).filter((n) => !!n).slice(0, 3);
+}
+
 // Trae el texto de información del negocio (ubicación, qué incluye, transporte, anticipo, etc.)
 // desde Ajustes → Bot de WhatsApp, en vez de tenerlo fijo en el código — así el equipo lo puede
 // editar sin necesitar un despliegue.
@@ -213,10 +221,10 @@ async function registrarError(tipo: 'ia' | 'envio', detalle: string, telefono?: 
     await admin.from('bot_errores').insert({ tipo, detalle, telefono: telefono || null });
     if (reciente) return; // ya se avisó por WhatsApp de este mismo tipo de fallo hace poco, no se repite el aviso.
 
-    const numeroAlertas = await obtenerConfigBot('numero_alertas');
-    if (numeroAlertas) {
-      const etiqueta = tipo === 'ia' ? 'la IA no contestó' : 'no se pudo mandar un mensaje de WhatsApp';
-      await enviarMensajeWhatsapp(numeroAlertas, `⚠️ Bot de WhatsApp — ${etiqueta}.\n${detalle}`.slice(0, 1000));
+    const numeros = await obtenerNumerosAlerta();
+    const etiqueta = tipo === 'ia' ? 'la IA no contestó' : 'no se pudo mandar un mensaje de WhatsApp';
+    for (const numero of numeros) {
+      await enviarMensajeWhatsapp(numero, `⚠️ Bot de WhatsApp — ${etiqueta}.\n${detalle}`.slice(0, 1000));
     }
   } catch (e) {
     console.error('No se pudo registrar/avisar un error del bot:', e);
@@ -411,9 +419,24 @@ function combinarDatosReserva(previo: Record<string, unknown>, nuevo: Record<str
   return combinado;
 }
 
-// Pone la conversación en modo manual y marca que necesita revisión de una persona.
-async function escalarAHumano(telefono: string) {
-  await admin.from('whatsapp_conversaciones').update({ modo: 'manual', necesita_revision: true }).eq('telefono', telefono);
+// Pone la conversación en modo manual, marca que necesita revisión de una persona, y avisa por
+// WhatsApp a los números configurados en Ajustes — así no depende de que alguien tenga Solicitudes
+// abierto para enterarse. Solo se llama una vez por escalación (despacharBot deja de contestar en
+// cuanto modo pasa a 'manual'), así que no hace falta la misma ventana anti-spam de registrarError.
+async function escalarAHumano(telefono: string, motivo?: string | null) {
+  const { data: conv } = await admin.from('whatsapp_conversaciones')
+    .update({ modo: 'manual', necesita_revision: true }).eq('telefono', telefono)
+    .select('nombre_whatsapp').maybeSingle();
+  try {
+    const numeros = await obtenerNumerosAlerta();
+    const quien = conv?.nombre_whatsapp ? `${conv.nombre_whatsapp} (${telefono})` : telefono;
+    const texto = `🙋 Un cliente necesita que lo atienda una persona.\n${quien}${motivo ? `\nMotivo: ${motivo}` : ''}\n\nAtiéndelo en Solicitudes.`;
+    for (const numero of numeros) {
+      await enviarMensajeWhatsapp(numero, texto.slice(0, 1000));
+    }
+  } catch (e) {
+    console.error('No se pudo avisar la escalación a humano:', e);
+  }
 }
 
 async function enviarYGuardar(telefono: string, texto: string) {
@@ -486,7 +509,7 @@ async function atenderBotonMenu(telefono: string, idBoton: string) {
     return;
   }
   if (idBoton === 'menu_humano') {
-    await escalarAHumano(telefono);
+    await escalarAHumano(telefono, 'El cliente pidió hablar con una persona.');
     await enviarYGuardar(telefono, 'Claro, en un momento alguien del equipo te atiende por aquí mismo. 🐾');
     return;
   }
@@ -613,7 +636,7 @@ async function despacharBot(telefono: string, esPrimeraVez: boolean, waMessageId
 
   if (respuesta.mensajes.length > 0) await enviarVariosYGuardar(telefono, respuesta.mensajes);
   if (respuesta.pregunta_opciones) await enviarBotonesYGuardar(telefono, respuesta.pregunta_opciones);
-  if (respuesta.necesita_humano) await escalarAHumano(telefono);
+  if (respuesta.necesita_humano) await escalarAHumano(telefono, respuesta.motivo_escalar);
 }
 
 Deno.serve(async (req) => {
