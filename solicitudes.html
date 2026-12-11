@@ -115,7 +115,7 @@
       const { data, error, count } = await supabase.from('bot_errores').select('*', { count: 'exact' }).eq('revisado', false).order('creado_en', { ascending: false }).limit(5);
       const aviso = document.getElementById('aviso-bot-errores');
       if (error || !data || data.length === 0) { aviso.classList.add('hidden'); return; }
-      const etiqueta = { ia: 'La IA no contestó', envio: 'No se pudo mandar un mensaje de WhatsApp' };
+      const etiqueta = { ia: 'La IA no contestó', envio: 'No se pudo mandar un mensaje de WhatsApp', pregunta: 'Un cliente preguntó algo que la IA no supo contestar' };
       const extra = (count || data.length) - data.length;
       document.getElementById('aviso-bot-errores-lista').innerHTML = data.map(e => `
         <p>⚠️ <strong>${escapeHtml(etiqueta[e.tipo] || e.tipo)}</strong> (${fmtFechaHora(e.creado_en)}${e.telefono ? ', ' + fmtTelefono(e.telefono) : ''}): ${escapeHtml(e.detalle) || 'sin detalle'}</p>

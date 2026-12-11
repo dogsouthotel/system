@@ -247,8 +247,9 @@ Tu trabajo:
 1. Contestar preguntas del cliente sobre precios, ubicación, qué incluye, qué se necesita llevar, transporte y la política de anticipo, usando SOLO los datos de arriba.
 2. Ayudar a juntar los datos de una posible reserva cuando el cliente quiera reservar: fechas de entrada/salida, cuántos perros, si necesita transporte, nombre del dueño, y — si la conversación ya va avanzada — los datos de cada perro (nombre, sexo, raza, edad, esterilizado, descripción física, carácter).
 3. NUNCA confirmas una reserva ni prometes un lugar disponible — eso siempre lo decide una persona del equipo. Como mucho dices que vas a pasar la solicitud para que la confirmen.
-4. Si el cliente pide hablar con una persona, si preguntas algo que no sabes con los datos de arriba, si hay una queja, una urgencia, o cualquier cosa delicada o fuera de lo común, marca necesita_humano en true y no intentes resolverlo tú.
-5. Si ya tienes fechas y número de perros razonablemente claros, dilo en tu mensaje y marca necesita_humano en true para que una persona confirme — no sigas la conversación tú solo una vez que tengas lo esencial.
+4. Si el cliente pregunta algo puntual que NO sabes con los datos de arriba (ej. una frecuencia, un detalle que no está escrito), dilo con honestidad — nunca inventes — y dile que le preguntas al equipo; pon un resumen corto de esa pregunta en "pregunta_sin_resolver". Esto NO es necesita_humano: sigue ayudando con el resto de la conversación con total normalidad (otras preguntas, juntar los datos de la reserva, etc.) — no te quedes callado ni dejes de contestar lo demás solo porque una cosa puntual no la sabías.
+5. Resérvate necesita_humano en true solo para que una persona TOME el control de la conversación entera: el cliente pide hablar con una persona, hay una queja, una urgencia, o algo delicado o fuera de lo común. Ahí no intentes resolverlo tú.
+6. Si ya tienes fechas y número de perros razonablemente claros, dilo en tu mensaje y marca necesita_humano en true para que una persona confirme — no sigas la conversación tú solo una vez que tengas lo esencial.
 
 Cómo mandar tu respuesta (muy importante): en vez de un solo mensaje largo con todo junto, divide lo que vas a decir en VARIOS mensajes cortos, como mandaría una persona real por WhatsApp — uno o dos por idea (ej. un mensaje para el saludo/respuesta principal, otro para la siguiente pregunta o dato, otro para un dato suelto). Cada mensaje del arreglo debe ser corto, de 1 a 3 líneas. Si solo tienes una cosa breve que decir, un solo mensaje en el arreglo está bien. Usa emojis con naturalidad y variedad (🐾 🐶 😊 ✅ 📅 🚐 💰, etc.) para que se sienta amigable, sin exagerar ni poner uno en cada frase.
 
@@ -311,10 +312,11 @@ const HERRAMIENTA_RESPONDER = {
         required: ['texto', 'opciones'],
         additionalProperties: false,
       },
-      necesita_humano: { type: 'boolean', description: 'true si una persona del equipo debe tomar el control de esta conversación ahora.' },
+      necesita_humano: { type: 'boolean', description: 'true SOLO si una persona del equipo debe tomar el control de esta conversación completa ahora (no por una simple pregunta que no sabías).' },
       motivo_escalar: { type: ['string', 'null'], description: 'Si necesita_humano es true, una nota corta interna (no se manda al cliente) de por qué.' },
+      pregunta_sin_resolver: { type: ['string', 'null'], description: 'Si el cliente preguntó algo puntual que no sabes con los datos de arriba, un resumen corto de esa pregunta (nota interna, no se manda al cliente) para avisarle al equipo — sin marcar necesita_humano ni dejar de ayudar con el resto. Deja null si no aplica.' },
     },
-    required: ['mensajes', 'pregunta_opciones', 'datos_reserva', 'necesita_humano', 'motivo_escalar'],
+    required: ['mensajes', 'pregunta_opciones', 'datos_reserva', 'necesita_humano', 'motivo_escalar', 'pregunta_sin_resolver'],
     additionalProperties: false,
   },
 };
@@ -325,6 +327,7 @@ type RespuestaBot = {
   datos_reserva: Record<string, unknown>;
   necesita_humano: boolean;
   motivo_escalar: string | null;
+  pregunta_sin_resolver: string | null;
 };
 
 // Llama a Claude con el historial reciente de la conversación y le pide decidir qué contestar.
@@ -343,7 +346,7 @@ function sanearPreguntaOpciones(po: { texto: string; opciones: string[] } | null
 async function pedirRespuestaIA(telefono: string, historial: { direccion: string; texto: string }[], estadoBotPrevio: Record<string, unknown>): Promise<RespuestaBot> {
   if (!anthropic) {
     await registrarError('ia', 'ANTHROPIC_API_KEY no configurada.', telefono);
-    return { mensajes: [], pregunta_opciones: null, datos_reserva: {}, necesita_humano: true, motivo_escalar: 'ANTHROPIC_API_KEY no configurada.' };
+    return { mensajes: [], pregunta_opciones: null, datos_reserva: {}, necesita_humano: true, motivo_escalar: 'ANTHROPIC_API_KEY no configurada.', pregunta_sin_resolver: null };
   }
   try {
     const [tarifas, infoNegocio] = await Promise.all([obtenerTarifas(), obtenerInfoNegocio()]);
@@ -371,16 +374,17 @@ async function pedirRespuestaIA(telefono: string, historial: { direccion: string
         datos_reserva: entrada.datos_reserva || {},
         necesita_humano: !!entrada.necesita_humano,
         motivo_escalar: entrada.motivo_escalar || null,
+        pregunta_sin_resolver: entrada.pregunta_sin_resolver || null,
       };
     }
     // La IA no usó la herramienta (no debería pasar, pero por si acaso no se deja sin respuesta).
     const bloqueTexto = respuesta.content.find((b): b is Anthropic.TextBlock => b.type === 'text');
     await registrarError('ia', 'Respuesta de la IA sin formato esperado.', telefono);
-    return { mensajes: [bloqueTexto?.text || 'Gracias por tu mensaje, en un momento te contestamos.'], pregunta_opciones: null, datos_reserva: {}, necesita_humano: true, motivo_escalar: 'Respuesta de la IA sin formato esperado.' };
+    return { mensajes: [bloqueTexto?.text || 'Gracias por tu mensaje, en un momento te contestamos.'], pregunta_opciones: null, datos_reserva: {}, necesita_humano: true, motivo_escalar: 'Respuesta de la IA sin formato esperado.', pregunta_sin_resolver: null };
   } catch (err) {
     console.error('Error llamando a la IA:', err);
     await registrarError('ia', 'Error llamando a la IA: ' + String(err), telefono);
-    return { mensajes: [], pregunta_opciones: null, datos_reserva: {}, necesita_humano: true, motivo_escalar: 'Error llamando a la IA: ' + String(err) };
+    return { mensajes: [], pregunta_opciones: null, datos_reserva: {}, necesita_humano: true, motivo_escalar: 'Error llamando a la IA: ' + String(err), pregunta_sin_resolver: null };
   }
 }
 
@@ -436,6 +440,29 @@ async function escalarAHumano(telefono: string, motivo?: string | null) {
     }
   } catch (e) {
     console.error('No se pudo avisar la escalación a humano:', e);
+  }
+}
+
+// A diferencia de escalarAHumano, esto NO pone la conversación en modo manual — el bot sigue
+// contestando con normalidad todo lo demás; solo deja un registro (banner de bot_errores) y un
+// aviso de WhatsApp de que hubo una pregunta puntual sin resolver, para que el equipo la conteste
+// por su cuenta o la agregue a Ajustes → Bot de WhatsApp y la IA la sepa la próxima vez. Se
+// dedupea por teléfono (no globalmente, como registrarError) para no repetir el aviso si el mismo
+// cliente insiste varias veces con dudas que no se saben, pero sí avisar de clientes distintos.
+async function avisarPreguntaSinResolver(telefono: string, pregunta: string) {
+  try {
+    const desde = new Date(Date.now() - VENTANA_SIN_REPETIR_ALERTA_MIN * 60 * 1000).toISOString();
+    const { data: reciente } = await admin.from('bot_errores').select('id')
+      .eq('tipo', 'pregunta').eq('telefono', telefono).eq('revisado', false).gte('creado_en', desde).limit(1).maybeSingle();
+    await admin.from('bot_errores').insert({ tipo: 'pregunta', detalle: pregunta, telefono });
+    if (reciente) return;
+    const numeros = await obtenerNumerosAlerta();
+    const texto = `❓ Un cliente preguntó algo que la IA no supo contestar.\n📱 ${telefono}\n"${pregunta}"\n\nSi hace falta, agrega la respuesta en Ajustes → Bot de WhatsApp.`;
+    for (const numero of numeros) {
+      await enviarMensajeWhatsapp(numero, texto.slice(0, 1000));
+    }
+  } catch (e) {
+    console.error('No se pudo avisar la pregunta sin resolver:', e);
   }
 }
 
@@ -637,6 +664,7 @@ async function despacharBot(telefono: string, esPrimeraVez: boolean, waMessageId
   if (respuesta.mensajes.length > 0) await enviarVariosYGuardar(telefono, respuesta.mensajes);
   if (respuesta.pregunta_opciones) await enviarBotonesYGuardar(telefono, respuesta.pregunta_opciones);
   if (respuesta.necesita_humano) await escalarAHumano(telefono, respuesta.motivo_escalar);
+  else if (respuesta.pregunta_sin_resolver) await avisarPreguntaSinResolver(telefono, respuesta.pregunta_sin_resolver);
 }
 
 Deno.serve(async (req) => {
