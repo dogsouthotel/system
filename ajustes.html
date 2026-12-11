@@ -216,19 +216,32 @@
     }
 
     // --- Pestañas ---
+    // El nombre de la pestaña activa se guarda en el hash de la URL (ej. #bot) para que, al
+    // recargar la página o volver con el botón de regresar del navegador, se quede en la misma
+    // pestaña en vez de regresar siempre a "Tarifas".
+    function activarTab(nombre) {
+      const btn = document.querySelector(`.btn-tab[data-tab="${nombre}"]`);
+      if (!btn) return;
+      document.querySelectorAll('.btn-tab').forEach(b => {
+        b.classList.toggle('border-slate-900', b === btn);
+        b.classList.toggle('text-slate-900', b === btn);
+        b.classList.toggle('border-transparent', b !== btn);
+        b.classList.toggle('text-slate-500', b !== btn);
+      });
+      document.querySelectorAll('[id^="tab-"]').forEach(sec => {
+        sec.classList.toggle('hidden', sec.id !== `tab-${nombre}`);
+      });
+    }
+
     document.querySelectorAll('.btn-tab').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.btn-tab').forEach(b => {
-          b.classList.toggle('border-slate-900', b === btn);
-          b.classList.toggle('text-slate-900', b === btn);
-          b.classList.toggle('border-transparent', b !== btn);
-          b.classList.toggle('text-slate-500', b !== btn);
-        });
-        document.querySelectorAll('[id^="tab-"]').forEach(sec => {
-          sec.classList.toggle('hidden', sec.id !== `tab-${btn.dataset.tab}`);
-        });
+        activarTab(btn.dataset.tab);
+        location.hash = btn.dataset.tab;
       });
     });
+
+    const tabInicial = location.hash.replace('#', '');
+    if (tabInicial && document.querySelector(`.btn-tab[data-tab="${tabInicial}"]`)) activarTab(tabInicial);
 
     // --- Switches tipo on/off que usan la tabla tarifas (valor 1/0) ---
     function pintarToggle(btn, prendido) {
