@@ -111,17 +111,25 @@ async function enviarBotonesWhatsapp(telefono: string, texto: string, botones: {
 
 async function llamarGraphMensajes(telefono: string, cuerpo: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
   if (!WHATSAPP_TOKEN || !PHONE_NUMBER_ID) return { ok: false, error: 'WhatsApp todavía no está conectado (faltan WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID).' };
-  const resp = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${PHONE_NUMBER_ID}/messages`, {
-    method: 'POST',
-    headers: { 'Authorization': `Bearer ${WHATSAPP_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(cuerpo),
-  });
-  if (!resp.ok) {
-    const detalle = await resp.text().catch(() => '');
-    console.error('Error de la API de WhatsApp:', resp.status, detalle);
-    return { ok: false, error: `WhatsApp rechazó el envío (${resp.status}).` };
+  try {
+    const resp = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${PHONE_NUMBER_ID}/messages`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${WHATSAPP_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuerpo),
+    });
+    if (!resp.ok) {
+      const detalle = await resp.text().catch(() => '');
+      console.error('Error de la API de WhatsApp:', resp.status, detalle);
+      return { ok: false, error: `WhatsApp rechazó el envío (${resp.status}).` };
+    }
+    return { ok: true };
+  } catch (e) {
+    // Un fallo de red real (no solo una respuesta con error) también debe tratarse como fallo de
+    // envío, nunca dejar que se propague y tumbe a quien llamó (que podría estar a mitad de
+    // escalar a humano o de registrar el error).
+    console.error('Error de red llamando a la API de WhatsApp:', e);
+    return { ok: false, error: 'No se pudo conectar con WhatsApp: ' + String(e) };
   }
-  return { ok: true };
 }
 
 // --- Bot de IA ----------------------------------------------------------------------------
@@ -192,15 +200,18 @@ const VENTANA_SIN_REPETIR_ALERTA_MIN = 30;
 
 // Registra un fallo del bot (la IA no contestó, o no se pudo mandar un mensaje a WhatsApp) y, si
 // no se avisó ya de lo mismo recientemente, intenta avisar por WhatsApp al número de Ajustes →
-// Bot de WhatsApp. Todo esto es "best effort": si algo aquí falla, solo se deja en el log — nunca
-// debe tumbar la respuesta real al cliente.
+// Bot de WhatsApp. El registro en bot_errores SIEMPRE se guarda (para que se vea en el banner de
+// Solicitudes), aunque no se repita el aviso de WhatsApp — si no, un segundo cliente afectado por
+// el mismo tipo de fallo (ej. otro mensaje que no se pudo mandar) dentro de la misma ventana
+// quedaría sin ningún rastro, como si nunca hubiera pasado. Todo esto es "best effort": si algo
+// aquí falla, solo se deja en el log — nunca debe tumbar la respuesta real al cliente.
 async function registrarError(tipo: 'ia' | 'envio', detalle: string, telefono?: string) {
   try {
     const desde = new Date(Date.now() - VENTANA_SIN_REPETIR_ALERTA_MIN * 60 * 1000).toISOString();
     const { data: reciente } = await admin.from('bot_errores').select('id').eq('tipo', tipo).eq('revisado', false).gte('creado_en', desde).limit(1).maybeSingle();
-    if (reciente) return; // ya se avisó de este mismo tipo de fallo hace poco, no se repite.
 
     await admin.from('bot_errores').insert({ tipo, detalle, telefono: telefono || null });
+    if (reciente) return; // ya se avisó por WhatsApp de este mismo tipo de fallo hace poco, no se repite el aviso.
 
     const numeroAlertas = await obtenerConfigBot('numero_alertas');
     if (numeroAlertas) {
@@ -365,12 +376,37 @@ async function pedirRespuestaIA(telefono: string, historial: { direccion: string
   }
 }
 
+// Junta los datos de un mismo perro mencionado en dos momentos distintos (ej. ya lo trajo
+// buscarClienteExistente con raza/esterilizado, y ahora la IA solo menciona su nombre y carácter):
+// se combina por nombre (sin distinguir mayúsculas/acentos simples) en vez de tratarlos como
+// perros distintos o perder los datos que ya se tenían de él.
+function combinarPerros(previos: Record<string, unknown>[], nuevos: Record<string, unknown>[]): Record<string, unknown>[] {
+  const clavePerro = (p: Record<string, unknown>) => String(p?.nombre || '').trim().toLowerCase();
+  const porNombre = new Map(previos.filter((p) => clavePerro(p)).map((p) => [clavePerro(p), { ...p }]));
+  for (const p of nuevos) {
+    const clave = clavePerro(p);
+    if (!clave) continue; // perro sin nombre todavía: no hay con qué combinarlo, se ignora para no crear un duplicado vacío.
+    const combinado = { ...(porNombre.get(clave) || {}) };
+    for (const [k, v] of Object.entries(p)) if (v !== null && v !== undefined) combinado[k] = v;
+    porNombre.set(clave, combinado);
+  }
+  return Array.from(porNombre.values());
+}
+
 // Junta lo nuevo que extrajo la IA con lo que ya se sabía, sin perder datos que el cliente ya
-// había dado antes y que esta vuelta no volvió a mencionar.
+// había dado antes y que esta vuelta no volvió a mencionar. El arreglo "perros" se combina perro
+// por perro (ver combinarPerros) en vez de reemplazarse completo — si no, bastaba con que la IA
+// mencionara un solo perro en su respuesta para que el resto de los perros ya conocidos (de un
+// cliente registrado, o de una vuelta anterior de la conversación) desaparecieran del estado.
 function combinarDatosReserva(previo: Record<string, unknown>, nuevo: Record<string, unknown>): Record<string, unknown> {
   const combinado = { ...(previo || {}) };
   for (const [clave, valor] of Object.entries(nuevo || {})) {
-    if (valor !== null && valor !== undefined) combinado[clave] = valor;
+    if (valor === null || valor === undefined) continue;
+    if (clave === 'perros' && Array.isArray(valor) && Array.isArray(combinado.perros)) {
+      combinado.perros = combinarPerros(combinado.perros as Record<string, unknown>[], valor as Record<string, unknown>[]);
+    } else {
+      combinado[clave] = valor;
+    }
   }
   return combinado;
 }
@@ -439,7 +475,13 @@ async function atenderBotonMenu(telefono: string, idBoton: string) {
     return;
   }
   if (idBoton === 'menu_reservar') {
-    await admin.from('whatsapp_conversaciones').update({ estado_bot: { flujo: 'reservando' } }).eq('telefono', telefono);
+    // Se combina con lo que ya hubiera en estado_bot (en vez de sobrescribirlo) — si este botón se
+    // vuelve a tocar más adelante en la misma conversación (los botones de WhatsApp no se
+    // desactivan después de usarse una vez), no debe borrar datos_reserva que ya se hubieran
+    // juntado por texto libre.
+    const { data: convPrevia } = await admin.from('whatsapp_conversaciones').select('estado_bot').eq('telefono', telefono).maybeSingle();
+    const estadoPrevio = (convPrevia?.estado_bot as Record<string, unknown>) || {};
+    await admin.from('whatsapp_conversaciones').update({ estado_bot: { ...estadoPrevio, flujo: 'reservando' } }).eq('telefono', telefono);
     await enviarYGuardar(telefono, '¡Perfecto! Cuéntame: ¿qué fechas de entrada y salida, cuántos perros, y necesitas que pasemos por tu perro (transporte)?');
     return;
   }
@@ -465,14 +507,24 @@ const ESPERA_AGRUPAR_MS = 4000;
 // la entrega del mismo mensaje, lo cual generaría una respuesta duplicada).
 async function guardarMensajeEntrante(telefono: string, nombreWhatsapp: string | undefined, texto: string, waMessageId: string, idBoton: string | null) {
   const { data: existente } = await admin.from('whatsapp_conversaciones').select('telefono').eq('telefono', telefono).maybeSingle();
-  const esPrimeraVez = !existente;
+  let esPrimeraVez = !existente;
 
   if (esPrimeraVez) {
-    await admin.from('whatsapp_conversaciones').insert({
+    const { error: errInsertConv } = await admin.from('whatsapp_conversaciones').insert({
       telefono, nombre_whatsapp: nombreWhatsapp || null, estatus: 'nueva',
       ultimo_mensaje_en: new Date().toISOString(), ultimo_mensaje_texto: texto,
     });
-  } else {
+    if (errInsertConv) {
+      // Dos mensajes casi al mismo tiempo de un número nuevo (dos invocaciones de esta función en
+      // paralelo) pueden leer "no existe" los dos antes de que cualquiera inserte — telefono es la
+      // llave primaria, así que el segundo insert choca con el índice único. No es un error real:
+      // solo significa que la otra invocación ya creó la conversación, así que esta ya NO es la
+      // primera vez (si no, se mandaría el saludo con botones dos veces).
+      if (String(errInsertConv.message).includes('duplicate key')) esPrimeraVez = false;
+      else console.error('Error creando conversación de WhatsApp:', errInsertConv);
+    }
+  }
+  if (!esPrimeraVez) {
     await admin.from('whatsapp_conversaciones').update({
       nombre_whatsapp: nombreWhatsapp || undefined, estatus: 'nueva',
       ultimo_mensaje_en: new Date().toISOString(), ultimo_mensaje_texto: texto,
@@ -486,7 +538,11 @@ async function guardarMensajeEntrante(telefono: string, nombreWhatsapp: string |
     // Un mismo wamid llegando dos veces (reintento de Meta) choca con el índice único — no es un
     // error real, solo significa que ya lo habíamos guardado y ya se contestó la primera vez.
     if (String(errMsg.message).includes('duplicate key')) return;
+    // Cualquier otro error sí es real: el mensaje no quedó guardado. Mejor no dejar que el bot
+    // conteste de todos modos — leería el historial sin este mensaje y podría repetir una
+    // pregunta que el cliente ya acababa de contestar, o contestar algo que no viene a cuento.
     console.error('Error guardando mensaje entrante:', errMsg);
+    return;
   }
 
   const tarea = despacharBot(telefono, esPrimeraVez, waMessageId, idBoton);
@@ -580,6 +636,7 @@ Deno.serve(async (req) => {
   const cuerpoCrudo = await req.text();
   let cuerpo: any;
   try { cuerpo = JSON.parse(cuerpoCrudo); } catch { return jsonResponse({ error: 'JSON inválido.' }, 400); }
+  if (!cuerpo || typeof cuerpo !== 'object') return jsonResponse({ error: 'Cuerpo inválido.' }, 400);
 
   // 2. Mensaje entrante de Meta: se distingue porque trae la forma fija de su webhook ("entry"),
   // y Meta nunca manda nuestro Authorization de Supabase.

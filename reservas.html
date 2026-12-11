@@ -864,8 +864,11 @@
     // Abre en una pestaña nueva un recibo listo para imprimir/guardar como PDF (usa el diálogo
     // de impresión del navegador, "Guardar como PDF"). No incluye notas internas del cliente.
     function abrirReciboImprimible(r) {
+      const sinTotal = r.total === null || r.total === undefined;
       const pagado = Number(r.anticipo || 0) + Number(r.liquidacion || 0);
-      const saldo = Number(r.total || 0) - pagado;
+      // Con Total sin definir no hay saldo que calcular (tratarlo como $0 haría que, sin pagos,
+      // el recibo dijera "Pagado por completo" justo debajo de "Total: Sin definir").
+      const saldo = sinTotal ? null : Number(r.total) - pagado;
       const folio = r.numero_orden ? '#' + String(r.numero_orden).padStart(4, '0') : '';
       const html = `<!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8"><title>Recibo ${escapeHtml(folio)} — DogsOut</title>
@@ -893,8 +896,8 @@
     <tr><td>Transporte</td><td>${[r.transporte_entrada ? 'Entrada' : null, r.transporte_salida ? 'Salida' : null].filter(Boolean).join(' y ') || 'No'}</td></tr>
     <tr><td>Anticipo pagado</td><td>${money(r.anticipo)}</td></tr>
     <tr><td>Liquidación pagada</td><td>${money(r.liquidacion)}</td></tr>
-    <tr class="total-row"><td>Total</td><td>${r.total == null ? 'Sin definir' : money(r.total)}</td></tr>
-    <tr><td>${saldo > 0 ? 'Saldo pendiente' : saldo < 0 ? 'Pagado de más' : 'Saldo'}</td><td class="${saldo > 0 ? 'saldo-pos' : saldo < 0 ? 'saldo-neg' : 'saldo-cero'}">${saldo === 0 ? 'Pagado por completo' : money(Math.abs(saldo))}</td></tr>
+    <tr class="total-row"><td>Total</td><td>${sinTotal ? 'Sin definir' : money(r.total)}</td></tr>
+    <tr><td>${sinTotal ? 'Saldo' : saldo > 0 ? 'Saldo pendiente' : saldo < 0 ? 'Pagado de más' : 'Saldo'}</td><td class="${sinTotal ? 'saldo-cero' : saldo > 0 ? 'saldo-pos' : saldo < 0 ? 'saldo-neg' : 'saldo-cero'}">${sinTotal ? 'Sin definir' : saldo === 0 ? 'Pagado por completo' : money(Math.abs(saldo))}</td></tr>
   </table>
   <p class="pie">Gracias por su confianza — DogsOut</p>
   <p class="pie pie-no-print"><button onclick="window.print()" style="margin-top:12px;padding:8px 16px;font-size:13px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;">Imprimir / Guardar como PDF</button></p>
@@ -1460,17 +1463,20 @@
       renderizarTelefonos(telefonosClienteActual);
     }
 
-    // Guarda un teléfono para el cliente si todavía no lo tenía (evita duplicados).
+    // Guarda un teléfono para el cliente si todavía no lo tenía (evita duplicados). Regresa un
+    // mensaje de error (o null si salió bien / no había nada que hacer) para que quien llame
+    // pueda avisar — antes se perdía en silencio con solo un console.error.
     async function guardarTelefonoSiNuevo(clienteId, telefono) {
-      if (!telefono || !clienteId) return;
-      if (telefonosClienteActual.some(t => t.telefono === telefono)) return;
+      if (!telefono || !clienteId) return null;
+      if (telefonosClienteActual.some(t => t.telefono === telefono)) return null;
       const { data: nuevo, error } = await supabase.from('telefonos').insert({ cliente_id: clienteId, telefono }).select('id, telefono').single();
-      if (error) { console.error(error); return; }
+      if (error) { console.error(error); return error.message; }
       telefonosClienteActual.push(nuevo);
       renderizarTelefonos(telefonosClienteActual);
+      return null;
     }
 
-    document.getElementById('btn-agregar-telefono').addEventListener('click', async () => {
+    document.getElementById('btn-agregar-telefono').addEventListener('click', async (e) => {
       const telefono = telefonoCompleto();
       if (!telefono || form.telefono_numero.value.trim().length !== 10) {
         document.getElementById('telefono-error').classList.remove('hidden');
@@ -1478,12 +1484,19 @@
         return;
       }
       if (!form.cliente_nombre.value.trim()) { alert('Primero escribe el nombre del cliente.'); return; }
-      const clienteId = await resolverClienteId(form.cliente_nombre.value, direccionCompleta());
-      if (clienteId === 'CANCELADO') return;
-      if (!clienteId) { alert('No se pudo guardar el cliente.'); return; }
-      clienteIdSeleccionado = clienteId;
-      actualizarBotonEditarCliente();
-      await guardarTelefonoSiNuevo(clienteId, telefono);
+      const btn = e.currentTarget;
+      btn.disabled = true; // evita que un doble clic alcance a mandar dos altas antes de que telefonosClienteActual se actualice
+      try {
+        const clienteId = await resolverClienteId(form.cliente_nombre.value, direccionCompleta());
+        if (clienteId === 'CANCELADO') return;
+        if (!clienteId) { alert('No se pudo guardar el cliente.'); return; }
+        clienteIdSeleccionado = clienteId;
+        actualizarBotonEditarCliente();
+        const errTel = await guardarTelefonoSiNuevo(clienteId, telefono);
+        if (errTel) alert('No se pudo guardar el teléfono: ' + errTel);
+      } finally {
+        btn.disabled = false;
+      }
     });
 
     // --- Perros registrados del cliente, con casillas para marcar cuáles vienen en esta reserva ---
@@ -1531,9 +1544,13 @@
         return;
       }
       nota.textContent = '';
-      const textoActual = (form.mascota_nombre.value || '').toLowerCase();
+      // Antes se comparaba con un "includes" de subcadena, así que un perro llamado "Luna" se
+      // marcaba como incluido en cualquier texto que contuviera "Lunita" — se usa el mismo parser
+      // de nombres separados por coma/"y" que ya usa el resto del código, comparando nombres
+      // completos (normalizados) en vez de subcadenas.
+      const nombresActuales = parsearNombresMascotas(form.mascota_nombre.value).map(normalizarNombre);
       cont.innerHTML = perros.map(p => {
-        const marcado = textoActual.includes(p.nombre.toLowerCase());
+        const marcado = nombresActuales.includes(normalizarNombre(p.nombre));
         const nombreEscapado = escapeHtml(p.nombre);
         const { estado } = estadoVacuna(p);
         const avisoVacuna = estado === 'vencida'
@@ -1722,24 +1739,36 @@
       cerrarPerfilPerro();
     });
 
-    document.getElementById('btn-agregar-perro').addEventListener('click', async () => {
+    document.getElementById('btn-agregar-perro').addEventListener('click', async (e) => {
       const inputPerro = document.getElementById('nuevo-perro-nombre');
       const nombre = inputPerro.value.trim();
       if (!nombre) return;
       if (!form.cliente_nombre.value.trim()) { alert('Primero escribe el nombre del cliente.'); return; }
-      const clienteId = await resolverClienteId(form.cliente_nombre.value, direccionCompleta());
-      if (clienteId === 'CANCELADO') return;
-      if (!clienteId) { alert('No se pudo guardar el cliente.'); return; }
-      clienteIdSeleccionado = clienteId;
-      actualizarBotonEditarCliente();
-      const { data: nuevoPerro, error: errPerro } = await supabase.from('mascotas').insert({ cliente_id: clienteId, nombre }).select('id, nombre').single();
-      if (errPerro) { alert(errPerro.message); return; }
-      inputPerro.value = '';
-      perrosClienteActual.push(nuevoPerro);
-      renderizarPerros(perrosClienteActual);
-      const nuevoBtn = document.querySelector(`#perros-cliente button[data-nombre="${CSS.escape(nuevoPerro.nombre)}"]`);
-      if (nuevoBtn) { nuevoBtn.dataset.activo = '1'; estiloBotonPerro(nuevoBtn); }
-      actualizarMascotaDesdeCheckboxes();
+      // Evita crear un perro duplicado si el cliente ya tiene uno con ese nombre (ej. el staff
+      // escribe el nombre en vez de usar el chip ya existente, o hace doble clic rápido).
+      if (perrosClienteActual.some(p => normalizarNombre(p.nombre) === normalizarNombre(nombre))) {
+        alert(`${nombre} ya está en la lista de perros de este cliente — usa el botón de arriba en vez de agregarlo otra vez.`);
+        return;
+      }
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        const clienteId = await resolverClienteId(form.cliente_nombre.value, direccionCompleta());
+        if (clienteId === 'CANCELADO') return;
+        if (!clienteId) { alert('No se pudo guardar el cliente.'); return; }
+        clienteIdSeleccionado = clienteId;
+        actualizarBotonEditarCliente();
+        const { data: nuevoPerro, error: errPerro } = await supabase.from('mascotas').insert({ cliente_id: clienteId, nombre }).select('id, nombre').single();
+        if (errPerro) { alert(errPerro.message); return; }
+        inputPerro.value = '';
+        perrosClienteActual.push(nuevoPerro);
+        renderizarPerros(perrosClienteActual);
+        const nuevoBtn = document.querySelector(`#perros-cliente button[data-nombre="${CSS.escape(nuevoPerro.nombre)}"]`);
+        if (nuevoBtn) { nuevoBtn.dataset.activo = '1'; estiloBotonPerro(nuevoBtn); }
+        actualizarMascotaDesdeCheckboxes();
+      } finally {
+        btn.disabled = false;
+      }
     });
 
     async function abrirModal(reserva) {
@@ -1969,44 +1998,58 @@
       }
       if (!(await validarTransporte())) return;
       if (!(await validarCapacidadHotel())) return;
-      const direccion = direccionCompleta();
-      const linkMaps = campoLinkMaps.value.trim();
-      const telefono = telefonoCompleto();
-      const clienteNombreValor = fd.get('cliente_nombre').trim();
-      // Si Cliente quedó en blanco (permitido cuando Ajustes ya no lo tiene como obligatorio),
-      // no se busca ni se crea ningún cliente — evita dejar un registro de cliente sin nombre.
-      const clienteId = clienteNombreValor ? await resolverClienteId(clienteNombreValor, direccion) : null;
-      if (clienteId === 'CANCELADO') return;
-      // La dirección, el link de Maps y el teléfono quedan guardados también en el cliente (no
-      // solo en esta reserva), para que la próxima vez que reserve ya estén disponibles.
-      if (clienteId && direccion) await supabase.from('clientes').update({ direccion }).eq('id', clienteId);
-      if (clienteId) await supabase.from('clientes').update({ link_maps: linkMaps || null }).eq('id', clienteId);
-      if (clienteId) await guardarTelefonoSiNuevo(clienteId, telefono);
-      if (clienteId) await supabase.from('clientes').update({ notas: document.getElementById('notas-cliente').value.trim() || null }).eq('id', clienteId);
-      const payload = {
-        cliente_id: clienteId,
-        cliente_nombre: clienteNombreValor || null,
-        mascota_nombre: fd.get('mascota_nombre') || null,
-        fecha_entrada: fd.get('fecha_entrada') || null,
-        fecha_salida: fd.get('fecha_salida') || null,
-        transporte_entrada: form.transporte_entrada.checked,
-        transporte_salida: form.transporte_salida.checked,
-        direccion: direccion || null,
-        link_maps: linkMaps || null,
-        telefono_cliente: telefono || null,
-        anticipo: fd.get('anticipo') ? Number(fd.get('anticipo')) : null,
-        liquidacion: fd.get('liquidacion') ? Number(fd.get('liquidacion')) : null,
-        total: fd.get('total') ? Number(fd.get('total')) : null,
-        estatus_pago: fd.get('estatus_pago'),
-        notas: fd.get('notas') || null,
-      };
-      const id = fd.get('id');
-      const { error } = id
-        ? await supabase.from('reservas').update(payload).eq('id', id)
-        : await supabase.from('reservas').insert(payload);
-      if (error) { alert(error.message); return; }
-      cerrarModal();
-      cargarReservas();
+      const btnGuardar = form.querySelector('button[type="submit"]');
+      btnGuardar.disabled = true; // evita guardar/insertar la misma reserva dos veces con un doble clic
+      try {
+        const direccion = direccionCompleta();
+        const linkMaps = campoLinkMaps.value.trim();
+        const telefono = telefonoCompleto();
+        const clienteNombreValor = fd.get('cliente_nombre').trim();
+        // Si Cliente quedó en blanco (permitido cuando Ajustes ya no lo tiene como obligatorio),
+        // no se busca ni se crea ningún cliente — evita dejar un registro de cliente sin nombre.
+        const clienteId = clienteNombreValor ? await resolverClienteId(clienteNombreValor, direccion) : null;
+        if (clienteId === 'CANCELADO') return;
+        // La dirección, el link de Maps y las notas quedan guardados también en el cliente (no
+        // solo en esta reserva), para que la próxima vez que reserve ya estén disponibles. Se
+        // revisa el error de cada actualización — antes se ignoraban en silencio y el usuario
+        // creía que todo se había guardado aunque, por ejemplo, la dirección no se actualizara.
+        const avisos = [];
+        if (clienteId) {
+          const camposCliente = { link_maps: linkMaps || null, notas: document.getElementById('notas-cliente').value.trim() || null };
+          if (direccion) camposCliente.direccion = direccion;
+          const { error: errCliente } = await supabase.from('clientes').update(camposCliente).eq('id', clienteId);
+          if (errCliente) avisos.push('No se pudo actualizar la dirección/notas del cliente: ' + errCliente.message);
+          const errTel = await guardarTelefonoSiNuevo(clienteId, telefono);
+          if (errTel) avisos.push('No se pudo guardar el teléfono del cliente: ' + errTel);
+        }
+        const payload = {
+          cliente_id: clienteId,
+          cliente_nombre: clienteNombreValor || null,
+          mascota_nombre: fd.get('mascota_nombre') || null,
+          fecha_entrada: fd.get('fecha_entrada') || null,
+          fecha_salida: fd.get('fecha_salida') || null,
+          transporte_entrada: form.transporte_entrada.checked,
+          transporte_salida: form.transporte_salida.checked,
+          direccion: direccion || null,
+          link_maps: linkMaps || null,
+          telefono_cliente: telefono || null,
+          anticipo: fd.get('anticipo') ? Number(fd.get('anticipo')) : null,
+          liquidacion: fd.get('liquidacion') ? Number(fd.get('liquidacion')) : null,
+          total: fd.get('total') ? Number(fd.get('total')) : null,
+          estatus_pago: fd.get('estatus_pago'),
+          notas: fd.get('notas') || null,
+        };
+        const id = fd.get('id');
+        const { error } = id
+          ? await supabase.from('reservas').update(payload).eq('id', id)
+          : await supabase.from('reservas').insert(payload);
+        if (error) { alert(error.message); return; }
+        if (avisos.length) alert('La reserva se guardó, pero:\n' + avisos.join('\n'));
+        cerrarModal();
+        cargarReservas();
+      } finally {
+        btnGuardar.disabled = false;
+      }
     });
 
     // Si se llegó aquí desde "Crear reserva" en Solicitudes (bandeja de WhatsApp), abre el

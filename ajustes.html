@@ -240,8 +240,13 @@
       });
     });
 
+    // location.hash puede traer lo que sea (ej. un link mal copiado con una comilla adentro) — se
+    // compara contra la lista real de pestañas en vez de meterlo directo en un selector CSS, que
+    // tronaría con una excepción no capturada y dejaría sin registrar todo lo que seguía en este
+    // módulo (como el botón de "Agregar festivo", más abajo).
+    const tabsValidas = [...document.querySelectorAll('.btn-tab')].map(b => b.dataset.tab);
     const tabInicial = location.hash.replace('#', '');
-    if (tabInicial && document.querySelector(`.btn-tab[data-tab="${tabInicial}"]`)) activarTab(tabInicial);
+    if (tabsValidas.includes(tabInicial)) activarTab(tabInicial);
 
     // --- Switches tipo on/off que usan la tabla tarifas (valor 1/0) ---
     function pintarToggle(btn, prendido) {
@@ -255,16 +260,19 @@
 
     function activarToggle(btn, { onChange }) {
       btn.addEventListener('click', async () => {
-        const nuevoValor = btn.dataset.on !== 'true';
-        pintarToggle(btn, nuevoValor);
-        await onChange(nuevoValor);
+        const valorAnterior = btn.dataset.on === 'true';
+        const nuevoValor = !valorAnterior;
+        pintarToggle(btn, nuevoValor); // optimista: se pinta de una vez para que se sienta instantáneo
+        const ok = await onChange(nuevoValor);
+        if (ok === false) { pintarToggle(btn, valorAnterior); return; } // no se guardó: se revierte el switch, sin mostrar "Guardado ✓"
         mostrarGuardado();
       });
     }
 
     async function guardarTarifaPorClave(clave, valorNumerico) {
       const { error } = await supabase.from('tarifas').update({ valor: valorNumerico, updated_at: new Date().toISOString() }).eq('clave', clave);
-      if (error) alert(error.message);
+      if (error) { alert(error.message); return false; }
+      return true;
     }
 
     // --- Tarifas (incluye la capacidad de transporte, que usa la misma tabla) ---
@@ -296,10 +304,11 @@
         : 'No deja marcar más transporte ese día (bloquea).';
       activarToggle(toggleAviso, {
         onChange: async (prendido) => {
-          await guardarTarifaPorClave('capacidad_solo_aviso', prendido ? 1 : 0);
-          descAviso.textContent = prendido
+          const ok = await guardarTarifaPorClave('capacidad_solo_aviso', prendido ? 1 : 0);
+          if (ok) descAviso.textContent = prendido
             ? 'Solo avisa — se puede seguir marcando aunque ya esté lleno.'
             : 'No deja marcar más transporte ese día (bloquea).';
+          return ok;
         }
       });
 
@@ -307,7 +316,7 @@
       const toggleDomingos = document.getElementById('toggle-domingos');
       pintarToggle(toggleDomingos, Number(bloquearDomingos?.valor ?? 1) === 1);
       activarToggle(toggleDomingos, {
-        onChange: async (prendido) => { await guardarTarifaPorClave('bloquear_domingos', prendido ? 1 : 0); }
+        onChange: (prendido) => guardarTarifaPorClave('bloquear_domingos', prendido ? 1 : 0)
       });
 
       const capacidadHotel = (data || []).find(t => t.clave === 'capacidad_hotel_perros');
@@ -329,10 +338,11 @@
         : 'No deja guardar una reserva nueva en esas fechas (bloquea).';
       activarToggle(toggleAvisoHotel, {
         onChange: async (prendido) => {
-          await guardarTarifaPorClave('capacidad_hotel_solo_aviso', prendido ? 1 : 0);
-          descAvisoHotel.textContent = prendido
+          const ok = await guardarTarifaPorClave('capacidad_hotel_solo_aviso', prendido ? 1 : 0);
+          if (ok) descAvisoHotel.textContent = prendido
             ? 'Solo avisa — se puede guardar la reserva aunque el hotel ya esté lleno.'
             : 'No deja guardar una reserva nueva en esas fechas (bloquea).';
+          return ok;
         }
       });
 

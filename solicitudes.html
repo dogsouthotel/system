@@ -112,13 +112,14 @@
     // falla (ej. si justo el token de WhatsApp es lo que está roto): así alguien lo ve en cuanto
     // abra Solicitudes, aunque nunca le haya llegado el WhatsApp de aviso.
     async function cargarAvisoBotErrores() {
-      const { data, error } = await supabase.from('bot_errores').select('*').eq('revisado', false).order('creado_en', { ascending: false }).limit(5);
+      const { data, error, count } = await supabase.from('bot_errores').select('*', { count: 'exact' }).eq('revisado', false).order('creado_en', { ascending: false }).limit(5);
       const aviso = document.getElementById('aviso-bot-errores');
       if (error || !data || data.length === 0) { aviso.classList.add('hidden'); return; }
       const etiqueta = { ia: 'La IA no contestó', envio: 'No se pudo mandar un mensaje de WhatsApp' };
+      const extra = (count || data.length) - data.length;
       document.getElementById('aviso-bot-errores-lista').innerHTML = data.map(e => `
         <p>⚠️ <strong>${escapeHtml(etiqueta[e.tipo] || e.tipo)}</strong> (${fmtFechaHora(e.creado_en)}${e.telefono ? ', ' + fmtTelefono(e.telefono) : ''}): ${escapeHtml(e.detalle) || 'sin detalle'}</p>
-      `).join('');
+      `).join('') + (extra > 0 ? `<p class="opacity-75">...y ${extra} más sin ver.</p>` : '');
       aviso.classList.remove('hidden');
     }
 
@@ -326,6 +327,10 @@
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'whatsapp_mensajes' }, (payload) => {
           if (payload.new.telefono === telefonoActual) abrirConversacion(telefonoActual);
         })
+        // El aviso de bot_errores es justo el respaldo para cuando el aviso de WhatsApp del bot
+        // también falla (ej. el token de WhatsApp roto) — sin esto, si Solicitudes ya estaba
+        // abierta cuando ocurre el fallo, nadie lo ve hasta recargar la página a mano.
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bot_errores' }, () => cargarAvisoBotErrores())
         .subscribe();
     }
   </script>

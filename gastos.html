@@ -357,7 +357,7 @@
   </div>
 
   <script type="module">
-    import { supabase, requireAccess, money, fmtDate, escapeHtml, descargarCSV } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, escapeHtml, descargarCSV, normalizarNombre } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     const PAGE_SIZE = 50;
@@ -447,7 +447,11 @@
       let q = supabase
         .from('gastos')
         .select('id, fecha, descripcion, monto, categoria_id, recurrente_id, categorias_gasto(nombre)', { count: 'exact' })
-        .order('fecha', { ascending: false });
+        // "id" como segundo criterio desempata gastos con la misma fecha exacta (los generados
+        // por "Generar gastos de este mes" caen todos el día 1) — sin esto, el orden entre la
+        // consulta de count y la de datos (o entre dos páginas distintas) no está garantizado, y
+        // un gasto podía aparecer repetido o saltarse al paginar.
+        .order('fecha', { ascending: false }).order('id', { ascending: false });
       q = aplicarFiltrosGasto(q);
 
       const desdeIdx = paginaGastos * PAGE_SIZE;
@@ -637,7 +641,14 @@
       if (!id) return;
       const ok = await pedirConfirmacion('¿Seguro que quieres eliminar este gasto recurrente? Los gastos ya generados de meses anteriores no se borran.');
       if (!ok) return;
-      const { error } = await supabase.from('gastos_recurrentes').delete().eq('id', id);
+      let { error } = await supabase.from('gastos_recurrentes').delete().eq('id', id);
+      if (error && (error.code === '23503' || String(error.message).includes('foreign key'))) {
+        // Hay gastos ya generados que todavía apuntan a este recurrente (la base de datos no deja
+        // borrarlo mientras eso sea cierto) — se les quita la referencia primero, para que el
+        // historial se quede (tal como dice el texto de arriba) y luego sí se pueda eliminar.
+        await supabase.from('gastos').update({ recurrente_id: null }).eq('recurrente_id', id);
+        ({ error } = await supabase.from('gastos_recurrentes').delete().eq('id', id));
+      }
       if (error) { alert(error.message); return; }
       cerrarModalRecurrente();
       cargarRecurrentes();
@@ -701,7 +712,11 @@
           monto: r.monto,
           recurrente_id: r.id,
         }));
-        const { error } = await supabase.from('gastos').insert(nuevos);
+        // upsert con ignoreDuplicates (en vez de insert) — por si otra persona hizo clic en este
+        // mismo botón casi al mismo tiempo: la base de datos ya no deja generar el mismo gasto
+        // recurrente dos veces el mismo mes (índice único recurrente_id+fecha), y así, si eso
+        // pasa, esta llamada simplemente ignora los que ya se generaron en vez de fallar entera.
+        const { error } = await supabase.from('gastos').upsert(nuevos, { onConflict: 'recurrente_id,fecha', ignoreDuplicates: true });
         if (error) { alert(error.message); return; }
         msg.textContent = `Se generaron ${nuevos.length} gasto(s) de este mes: ${faltantes.map(f => f.descripcion).join(', ')}.`;
         msg.classList.remove('hidden');
@@ -713,9 +728,14 @@
     });
 
     // ---- Lista de socios (para el datalist de autocompletado) ----
+    // Deduplicado por nombre normalizado (sin acentos/mayúsculas/espacios extra) — si no, "Juan
+    // Pérez" y "juan perez " aparecerían como dos socios distintos en el autocompletado, lo que
+    // fomentaba justo la inconsistencia que esto debería evitar.
     async function actualizarListaSocios() {
       const { data } = await supabase.from('movimientos_capital').select('socio').not('socio', 'is', null);
-      const nombres = [...new Set((data || []).map(r => r.socio).filter(Boolean))].sort();
+      const porNorm = new Map();
+      (data || []).forEach(r => { if (r.socio && !porNorm.has(normalizarNombre(r.socio))) porNorm.set(normalizarNombre(r.socio), r.socio); });
+      const nombres = [...porNorm.values()].sort();
       document.getElementById('lista-socios').innerHTML = nombres.map(n => `<option value="${escapeHtml(n)}">`).join('');
     }
 
@@ -842,15 +862,19 @@
       document.getElementById('total-retirado').textContent = money(totalRetirado);
       document.getElementById('total-neto-socios').textContent = money(totalAportado - totalRetirado);
 
+      // Se agrupa por nombre normalizado (sin acentos/mayúsculas/espacios extra) para que, por
+      // ejemplo, "Alvaro Barrera Segovia" y "alvaro barrera segovia " no se cuenten como dos
+      // socios distintos con su aportado/retirado/neto repartidos entre los dos.
       const socios = new Map();
       (data || []).forEach(r => {
         const nombre = r.socio || 'Sin nombre';
-        if (!socios.has(nombre)) socios.set(nombre, { aportado: 0, retirado: 0 });
-        const s = socios.get(nombre);
+        const clave = normalizarNombre(nombre);
+        if (!socios.has(clave)) socios.set(clave, { nombre, aportado: 0, retirado: 0 });
+        const s = socios.get(clave);
         if (r.tipo === 'aportacion_capital') s.aportado += Number(r.monto || 0);
         else s.retirado += Number(r.monto || 0);
       });
-      const filasResumen = [...socios.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+      const filasResumen = [...socios.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
       document.getElementById('resumen-socios').innerHTML = `
         <table class="w-full text-sm">
           <thead class="bg-slate-50">
@@ -862,9 +886,9 @@
             </tr>
           </thead>
           <tbody>
-            ${filasResumen.map(([nombre, s]) => `
+            ${filasResumen.map(s => `
               <tr class="border-b border-slate-100">
-                <td class="py-2 px-3 font-medium text-slate-800">${escapeHtml(nombre)}</td>
+                <td class="py-2 px-3 font-medium text-slate-800">${escapeHtml(s.nombre)}</td>
                 <td class="py-2 px-3 text-right text-emerald-600">${money(s.aportado)}</td>
                 <td class="py-2 px-3 text-right text-amber-600">${money(s.retirado)}</td>
                 <td class="py-2 px-3 text-right font-medium">${money(s.aportado - s.retirado)}</td>

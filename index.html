@@ -372,9 +372,16 @@
       if (miCargaId !== cargaMesId) return; // ya se eligió otro mes mientras esto cargaba
       if (error) { mostrarErrorDashboard(error); return; }
       const cobradoMes = (reservasMes || []).reduce((s, r) => s + Number(r.anticipo || 0) + Number(r.liquidacion || 0), 0);
-      const porCobrarMes = (reservasMes || []).reduce((s, r) => s + Math.max(Number(r.total || 0) - (Number(r.anticipo || 0) + Number(r.liquidacion || 0)), 0), 0);
+      // Una reserva con Total sin definir (permitido en Reservas) no debe sumar $0 a "Por cobrar"
+      // como si ya estuviera saldada — se excluye de la suma y se avisa cuántas quedaron fuera,
+      // igual que ya se hace en la tabla de "Clientes con saldo pendiente" de este mismo dashboard.
+      const reservasConTotal = (reservasMes || []).filter(r => r.total !== null && r.total !== undefined);
+      const sinTotalCount = (reservasMes || []).length - reservasConTotal.length;
+      const porCobrarMes = reservasConTotal.reduce((s, r) => s + Math.max(Number(r.total) - (Number(r.anticipo || 0) + Number(r.liquidacion || 0)), 0), 0);
       document.getElementById('kpi-cobrado').textContent = money(cobradoMes);
-      document.getElementById('kpi-por-cobrar').textContent = money(porCobrarMes);
+      const elPorCobrar = document.getElementById('kpi-por-cobrar');
+      elPorCobrar.textContent = money(porCobrarMes) + (sinTotalCount > 0 ? ' *' : '');
+      elPorCobrar.title = sinTotalCount > 0 ? `${sinTotalCount} reserva(s) de este mes no tienen Total definido y no se incluyen en esta suma.` : '';
       if (miCargaId !== cargaMesId) return; // ya se eligió otro mes mientras esto cargaba
       await cargarCalendarioOcupacion(anio, mes);
     }
