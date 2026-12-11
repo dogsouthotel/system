@@ -96,6 +96,11 @@
       const input = document.getElementById('f-fecha');
       const d = new Date(input.value + 'T00:00:00');
       if (modo === 'mes') {
+        // Se fija el día en 1 antes de sumar el mes: en modo "mes" solo importa en qué mes cae la
+        // fecha (getMonthRange toma el mes completo), así que fijar el día evita el problema de
+        // Date al sumar meses con setMonth (ej. 31 de enero + 1 mes salta a marzo, saltándose
+        // febrero por completo, porque enero tiene 31 días y JS no los recorta).
+        d.setDate(1);
         d.setMonth(d.getMonth() + direccion);
       } else {
         const dias = modo === 'dia' ? 1 : 7;
@@ -190,7 +195,11 @@
     function filaReserva(r, tipo) {
       const necesitaTransporte = tipo === 'entrada' ? r.transporte_entrada : r.transporte_salida;
       const pagado = Number(r.anticipo || 0) + Number(r.liquidacion || 0);
-      const saldo = Number(r.total || 0) - pagado;
+      // Con Total sin definir (permitido en Reservas), mostrar el saldo como "$0 - pagado" se
+      // vería como ya saldado o incluso sobrepagado — se avisa en vez de eso, igual que ya se
+      // hace en index.html y reservas.html.
+      const sinTotal = r.total === null || r.total === undefined;
+      const saldo = sinTotal ? 0 : Number(r.total || 0) - pagado;
       // Se calcula en vivo (no se confía en la columna estatus_pago guardada), igual que en
       // Reservas, para que nunca pueda verse desincronizado del saldo real que se muestra al lado.
       const estatusCalculado = pagado <= 0 ? 'pendiente' : (r.total > 0 && pagado >= r.total ? 'pagado' : 'parcial');
@@ -221,7 +230,7 @@
             </div>
             <div class="flex items-center gap-1.5 mt-1">
               <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${badge.clase}">${badge.texto}</span>
-              ${saldo > 0 ? `<span class="text-[10px] text-amber-600">Le falta pagar $${saldo.toLocaleString('es-MX', { maximumFractionDigits: 0 })}</span>` : ''}
+              ${sinTotal ? `<span class="text-[10px] text-slate-400 italic">Total sin definir</span>` : saldo > 0 ? `<span class="text-[10px] text-amber-600">Le falta pagar $${saldo.toLocaleString('es-MX', { maximumFractionDigits: 0 })}</span>` : ''}
             </div>
           </div>
           <span class="shrink-0 text-xs font-semibold px-2.5 py-1.5 rounded-lg ${necesitaTransporte ? 'bg-sky-600 text-white' : 'bg-white text-slate-400 border border-slate-200'}">

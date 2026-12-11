@@ -419,11 +419,14 @@
           btn.addEventListener('click', async () => {
             const clave = grupo.dataset.clave;
             const nivel = btn.dataset.nivel;
-            grupo.querySelectorAll('.btn-nivel-campo').forEach(b => {
-              b.className = 'btn-nivel-campo px-3 py-1.5 rounded-lg font-medium transition-colors ' + (b === btn ? claseNivel(nivel) : 'text-slate-400 hover:text-slate-700');
+            const botones = grupo.querySelectorAll('.btn-nivel-campo');
+            const nivelAnterior = Array.from(botones).find(b => !b.classList.contains('text-slate-400'))?.dataset.nivel || null;
+            const pintar = (n) => botones.forEach(b => {
+              b.className = 'btn-nivel-campo px-3 py-1.5 rounded-lg font-medium transition-colors ' + (b.dataset.nivel === n ? claseNivel(n) : 'text-slate-400 hover:text-slate-700');
             });
+            pintar(nivel); // optimista: se pinta de una vez para que se sienta instantáneo
             const { error } = await supabase.from('ajustes_campos_reserva').update({ nivel }).eq('clave', clave);
-            if (error) { alert(error.message); return; }
+            if (error) { alert(error.message); pintar(nivelAnterior); return; } // no se guardó: se revierte el botón
             mostrarGuardado();
           });
         });
@@ -508,7 +511,10 @@
         campos.forEach(id => document.getElementById(id).placeholder = 'No se pudo cargar.');
         return;
       }
-      const numeros = (data?.valor || '').split(',').map(n => n.trim()).filter(n => !!n);
+      // Importante: NO se filtran los huecos vacíos antes de repartir por índice — si se hiciera,
+      // dejar la casilla 2 en blanco y usar la 1 y la 3 movería "el de la 3" a la posición de la 2
+      // al recargar la página (cada quien se corre un lugar). Se reparte tal cual, hueco incluido.
+      const numeros = (data?.valor || '').split(',').map(n => n.trim());
       campos.forEach((id, i) => {
         const campo = document.getElementById(id);
         campo.value = numeros[i] || '';
@@ -520,7 +526,11 @@
     }
 
     async function guardarNumerosAlerta(campos) {
-      const valor = campos.map(id => document.getElementById(id).value.trim()).filter(n => !!n).join(',');
+      // Se guardan los 3 lugares tal cual (sin quitar los vacíos) para no perder la posición de
+      // cada casilla al recargar — ver el comentario de cargarNumerosAlerta. Se limpia cada número a
+      // solo dígitos (sin "+", espacios ni guiones) para que coincida con el formato que espera
+      // la Edge Function.
+      const valor = campos.map(id => document.getElementById(id).value.trim().replace(/\D/g, '')).join(',');
       await guardarCampoConfigBot('numero_alertas', valor);
     }
 

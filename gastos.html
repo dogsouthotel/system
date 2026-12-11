@@ -487,7 +487,8 @@
 
       document.querySelectorAll('.btn-editar-gasto').forEach(btn => {
         btn.addEventListener('click', async () => {
-          const { data: g } = await supabase.from('gastos').select('*').eq('id', btn.dataset.id).single();
+          const { data: g, error } = await supabase.from('gastos').select('*').eq('id', btn.dataset.id).single();
+          if (error) { alert('No se pudo abrir el gasto: ' + error.message); return; }
           if (g) abrirModalGasto(g);
         });
       });
@@ -547,7 +548,8 @@
 
       document.querySelectorAll('.btn-editar-recurrente').forEach(btn => {
         btn.addEventListener('click', async () => {
-          const { data: r } = await supabase.from('gastos_recurrentes').select('*').eq('id', btn.dataset.id).single();
+          const { data: r, error } = await supabase.from('gastos_recurrentes').select('*').eq('id', btn.dataset.id).single();
+          if (error) { alert('No se pudo abrir el gasto recurrente: ' + error.message); return; }
           if (r) abrirModalRecurrente(r);
         });
       });
@@ -687,18 +689,25 @@
         const inicioMes = fechaISO(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
         const finMes = fechaISO(new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1));
 
-        const { data: recurrentes } = await supabase.from('gastos_recurrentes').select('*').eq('activo', true);
-        const { data: yaGenerados } = await supabase
+        const { data: recurrentes, error: errorRecurrentes } = await supabase.from('gastos_recurrentes').select('*').eq('activo', true);
+        if (errorRecurrentes) { alert('No se pudieron revisar los gastos recurrentes: ' + errorRecurrentes.message); return; }
+        const { data: yaGenerados, error: errorGenerados } = await supabase
           .from('gastos')
           .select('recurrente_id')
           .gte('fecha', inicioMes)
           .lt('fecha', finMes)
           .not('recurrente_id', 'is', null);
+        if (errorGenerados) { alert('No se pudo revisar qué ya se había generado este mes: ' + errorGenerados.message); return; }
 
         const generadosSet = new Set((yaGenerados || []).map(g => g.recurrente_id));
         const faltantes = (recurrentes || []).filter(r => !generadosSet.has(r.id));
 
         const msg = document.getElementById('msg-generar');
+        if ((recurrentes || []).length === 0) {
+          msg.textContent = 'No hay ningún gasto recurrente activo configurado.';
+          msg.classList.remove('hidden');
+          return;
+        }
         if (faltantes.length === 0) {
           msg.textContent = 'Ya estaban generados todos los gastos recurrentes de este mes.';
           msg.classList.remove('hidden');
@@ -776,7 +785,8 @@
 
       document.querySelectorAll('.btn-editar-activo').forEach(btn => {
         btn.addEventListener('click', async () => {
-          const { data: r } = await supabase.from('movimientos_capital').select('*').eq('id', btn.dataset.id).single();
+          const { data: r, error } = await supabase.from('movimientos_capital').select('*').eq('id', btn.dataset.id).single();
+          if (error) { alert('No se pudo abrir el activo/pasivo: ' + error.message); return; }
           if (r) abrirModalActivo(r);
         });
       });
@@ -915,7 +925,8 @@
 
       document.querySelectorAll('.btn-editar-capital').forEach(btn => {
         btn.addEventListener('click', async () => {
-          const { data: r } = await supabase.from('movimientos_capital').select('*').eq('id', btn.dataset.id).single();
+          const { data: r, error } = await supabase.from('movimientos_capital').select('*').eq('id', btn.dataset.id).single();
+          if (error) { alert('No se pudo abrir el movimiento de capital: ' + error.message); return; }
           if (r) abrirModalCapital(r);
         });
       });

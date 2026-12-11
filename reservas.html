@@ -647,12 +647,18 @@
     // Después de editar anticipo/liquidación, ajusta el estatus de pago
     // automáticamente según lo que ya se cobró vs. el total de la reserva.
     async function sincronizarEstatusPago(id) {
-      const { data: r } = await supabase.from('reservas').select('anticipo, liquidacion, total, estatus_pago').eq('id', id).single();
+      const { data: r, error: errorLectura } = await supabase.from('reservas').select('anticipo, liquidacion, total, estatus_pago').eq('id', id).single();
+      if (errorLectura) { console.error('No se pudo leer la reserva para sincronizar estatus_pago:', errorLectura); return; }
       if (!r) return;
       const pagado = Number(r.anticipo || 0) + Number(r.liquidacion || 0);
       const nuevoEstatus = calcularEstatus(pagado, Number(r.total || 0));
       if (nuevoEstatus !== r.estatus_pago) {
-        await supabase.from('reservas').update({ estatus_pago: nuevoEstatus }).eq('id', id);
+        // La columna estatus_pago guardada solo se usa para filtrar/exportar — la lista, el
+        // modal y el recibo siempre recalculan en vivo — pero si este update fallara en
+        // silencio, esa columna quedaría desincronizada sin que nadie se entere (como pasó con
+        // los registros migrados directo por SQL antes de esta app).
+        const { error } = await supabase.from('reservas').update({ estatus_pago: nuevoEstatus }).eq('id', id);
+        if (error) console.error('No se pudo actualizar estatus_pago:', error);
       }
     }
 
@@ -1052,7 +1058,10 @@
         const encabezados = ['Orden', 'Cliente', 'Mascota', 'Entrada', 'Salida', 'Transporte entrada', 'Transporte salida', 'Teléfono', 'Dirección', 'Anticipo', 'Liquidación', 'Total', 'Le falta pagar', 'Estatus', 'Notas'];
         const filas = data.map(r => {
           const pagado = Number(r.anticipo || 0) + Number(r.liquidacion || 0);
-          const saldo = Number(r.total || 0) - pagado;
+          // Igual que en la lista/recibo: con Total sin definir, "Le falta pagar" no debe salir
+          // negativo (como si estuviera sobrepagado) — se exporta como "Sin definir".
+          const sinTotal = r.total === null || r.total === undefined;
+          const saldo = sinTotal ? 'Sin definir' : Number(r.total) - pagado;
           const estatusCalculado = calcularEstatus(pagado, Number(r.total || 0));
           return [
             r.numero_orden ? String(r.numero_orden).padStart(4, '0') : '',
@@ -1060,7 +1069,7 @@
             r.fecha_entrada || '', r.fecha_salida || '',
             r.transporte_entrada ? 'Sí' : 'No', r.transporte_salida ? 'Sí' : 'No',
             r.telefono_cliente || '', r.direccion || '',
-            r.anticipo ?? '', r.liquidacion ?? '', r.total ?? '', saldo,
+            r.anticipo ?? '', r.liquidacion ?? '', sinTotal ? 'Sin definir' : r.total, saldo,
             ETIQUETAS_ESTATUS[estatusCalculado] || '', r.notas || '',
           ];
         });
@@ -1187,6 +1196,7 @@
           document.getElementById('notas-cliente').value = btn.dataset.notas || '';
           mostrarNotaCliente('Cliente ya registrado ✓ (se usarán sus datos)');
           ocultarSugerencias();
+          actualizarAvisoDatosFaltantes();
           await Promise.all([cargarPerrosDeCliente(clienteIdSeleccionado), cargarTelefonosDeCliente(clienteIdSeleccionado)]);
         });
       });
@@ -1209,12 +1219,14 @@
       document.getElementById('notas-cliente').value = '';
       cargarPerrosDeCliente(null);
       cargarTelefonosDeCliente(null);
+      actualizarAvisoDatosFaltantes();
       clearTimeout(timeoutBusquedaCliente);
       timeoutBusquedaCliente = setTimeout(() => mostrarListaClientes(form.cliente_nombre.value.trim()), 200);
     });
 
     form.cliente_nombre.addEventListener('blur', () => {
       if (form.cliente_nombre.value.trim()) form.cliente_nombre.value = formatearNombre(form.cliente_nombre.value);
+      actualizarAvisoDatosFaltantes();
       setTimeout(ocultarSugerencias, 150);
     });
 
@@ -1525,10 +1537,23 @@
     // Calcula si la vacuna de un perro ya venció o está por vencer (30 días), a partir de la
     // fecha del último refuerzo + cada cuántos meses se debe repetir. Si falta alguno de los
     // dos datos, no se puede calcular (perro.vencimiento = null).
+    // Suma meses a una fecha sin el problema de Date.setMonth con el desbordamiento de día (ej.
+    // 31 de enero + 1 mes salta directo a marzo, saltándose febrero, porque Date no recorta el
+    // día al tamaño del mes de destino): se fija el día en 1 antes de sumar, y luego se recorta
+    // al último día del mes de destino si el día original no cabe ahí (ej. 31 ene → 28/29 feb).
+    function sumarMesesClamp(fecha, meses) {
+      const d = new Date(fecha);
+      const diaOriginal = d.getDate();
+      d.setDate(1);
+      d.setMonth(d.getMonth() + meses);
+      const ultimoDiaMesDestino = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      d.setDate(Math.min(diaOriginal, ultimoDiaMesDestino));
+      return d;
+    }
+
     function estadoVacuna(perro) {
       if (!perro.vacunas_fecha || !perro.vacunas_frecuencia_meses) return { vencimiento: null, estado: null };
-      const vencimiento = new Date(perro.vacunas_fecha + 'T00:00:00');
-      vencimiento.setMonth(vencimiento.getMonth() + Number(perro.vacunas_frecuencia_meses));
+      const vencimiento = sumarMesesClamp(new Date(perro.vacunas_fecha + 'T00:00:00'), Number(perro.vacunas_frecuencia_meses));
       const hoy = new Date(hoyLocal() + 'T00:00:00');
       const diasRestantes = Math.round((vencimiento - hoy) / 86400000);
       const estado = diasRestantes < 0 ? 'vencida' : diasRestantes <= 30 ? 'por_vencer' : null;

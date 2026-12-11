@@ -378,23 +378,34 @@
       const reservasConTotal = (reservasMes || []).filter(r => r.total !== null && r.total !== undefined);
       const sinTotalCount = (reservasMes || []).length - reservasConTotal.length;
       const porCobrarMes = reservasConTotal.reduce((s, r) => s + Math.max(Number(r.total) - (Number(r.anticipo || 0) + Number(r.liquidacion || 0)), 0), 0);
-      document.getElementById('kpi-cobrado').textContent = money(cobradoMes);
+      // "Cobrado" sí incluye el anticipo de reservas sin Total definido todavía (ese dinero
+      // realmente entró), a diferencia de "Ingresos del mes" (que viene de la vista financiera y
+      // solo suma el Total de cada reserva) — por eso "Cobrado" puede verse mayor que "Ingresos
+      // del mes" sin que sea un error; se avisa con el mismo patrón de asterisco que "Por cobrar".
+      const sinTotalConCobro = (reservasMes || []).filter(r => (r.total === null || r.total === undefined) && (Number(r.anticipo || 0) + Number(r.liquidacion || 0)) > 0).length;
+      const elCobrado = document.getElementById('kpi-cobrado');
+      elCobrado.textContent = money(cobradoMes) + (sinTotalConCobro > 0 ? ' *' : '');
+      elCobrado.title = sinTotalConCobro > 0 ? `${sinTotalConCobro} reserva(s) con anticipo pagado pero sin Total definido todavía — por eso "Cobrado" puede verse mayor que "Ingresos del mes".` : '';
       const elPorCobrar = document.getElementById('kpi-por-cobrar');
       elPorCobrar.textContent = money(porCobrarMes) + (sinTotalCount > 0 ? ' *' : '');
       elPorCobrar.title = sinTotalCount > 0 ? `${sinTotalCount} reserva(s) de este mes no tienen Total definido y no se incluyen en esta suma.` : '';
       if (miCargaId !== cargaMesId) return; // ya se eligió otro mes mientras esto cargaba
-      await cargarCalendarioOcupacion(anio, mes);
+      await cargarCalendarioOcupacion(anio, mes, miCargaId);
     }
 
     // Pinta un calendario del mes con cuántas reservas (estancias, no perros individuales) hay
     // activas cada día, para ver de un vistazo cuándo el hotel está lleno o casi lleno.
-    async function cargarCalendarioOcupacion(anio, mes) {
+    async function cargarCalendarioOcupacion(anio, mes, miCargaId) {
       const cont = document.getElementById('calendario-ocupacion');
       const inicioMes = `${anio}-${String(mes).padStart(2, '0')}-01`;
       const finMes = fechaISO(new Date(anio, mes, 0)); // último día del mes
       const { data, error } = await supabase.from('reservas').select('fecha_entrada, fecha_salida')
         .not('fecha_entrada', 'is', null).not('fecha_salida', 'is', null)
         .lte('fecha_entrada', finMes).gte('fecha_salida', inicioMes);
+      // Igual que en cargarKPIsMes: si mientras esta consulta estaba en vuelo se eligió otro mes,
+      // no se pinta — sin este guardia, un clic rápido en las flechas de navegación podía dejar
+      // el calendario mostrando un mes viejo encima del mes correcto que ya había llegado antes.
+      if (miCargaId !== undefined && miCargaId !== cargaMesId) return;
       if (error) { mostrarErrorDashboard(error); return; }
       const diasEnMes = new Date(anio, mes, 0).getDate();
       const ocupacionPorDia = new Array(diasEnMes + 1).fill(0);

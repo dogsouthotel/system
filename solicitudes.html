@@ -226,6 +226,10 @@
       document.getElementById('btn-marcar-revisada').classList.toggle('hidden', estatus !== 'nueva');
       document.getElementById('btn-descartar').classList.toggle('hidden', estatus === 'descartada');
       document.getElementById('btn-reabrir').classList.toggle('hidden', estatus !== 'descartada' && estatus !== 'revisada');
+      // Ya convertida en reserva: ocultar el botón para no crear la misma reserva por duplicado.
+      const btnCrearReserva = document.getElementById('btn-crear-reserva');
+      btnCrearReserva.classList.toggle('hidden', estatus === 'convertida');
+      btnCrearReserva.disabled = false;
     }
 
     // El bot contesta solo mientras una conversación esté en modo "automatico". El equipo puede
@@ -279,10 +283,13 @@
 
     document.getElementById('btn-crear-reserva').addEventListener('click', async () => {
       if (!telefonoActual) return;
+      const btn = document.getElementById('btn-crear-reserva');
+      btn.disabled = true; // evita crear la misma reserva dos veces con doble clic
       const conv = conversacionesActuales.find(c => c.telefono === telefonoActual);
       const nombre = conv?.nombre_whatsapp || '';
       const nota = `Mensaje de WhatsApp (+${telefonoActual}): "${conv?.ultimo_mensaje_texto || ''}"`;
-      await supabase.from('whatsapp_conversaciones').update({ estatus: 'convertida' }).eq('telefono', telefonoActual);
+      const { error } = await supabase.from('whatsapp_conversaciones').update({ estatus: 'convertida' }).eq('telefono', telefonoActual);
+      if (error) { alert('No se pudo marcar la conversación como convertida: ' + error.message); btn.disabled = false; return; }
       const params = new URLSearchParams({ desde_whatsapp: '1', telefono: telefonoActual, nombre, nota });
       window.location.href = `reservas.html?${params.toString()}`;
     });
@@ -323,7 +330,20 @@
     // actualiza sola — sin esto, el staff tendría que recargar a mano para ver mensajes nuevos.
     function suscribirCambios() {
       supabase.channel('whatsapp-solicitudes')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'whatsapp_conversaciones' }, () => cargarConversaciones())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'whatsapp_conversaciones' }, async () => {
+          await cargarConversaciones();
+          // Si alguien más cambió modo/estatus de la conversación que está abierta aquí mismo,
+          // cargarConversaciones() ya refrescó la lista pero no el panel abierto (sus botones y
+          // badges se llenan solo dentro de abrirConversacion) — sin esto, quedaban desactualizados
+          // hasta volver a abrir la conversación a mano.
+          if (telefonoActual) {
+            const conv = conversacionesActuales.find(c => c.telefono === telefonoActual);
+            if (conv) {
+              actualizarBotonesAccion(conv.estatus);
+              actualizarToggleModo(conv.modo || 'automatico', conv.necesita_revision || false);
+            }
+          }
+        })
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'whatsapp_mensajes' }, (payload) => {
           if (payload.new.telefono === telefonoActual) abrirConversacion(telefonoActual);
         })
