@@ -157,6 +157,32 @@ async function obtenerInfoNegocio(): Promise<string> {
   return (await obtenerConfigBot('info_negocio')) || INFO_NEGOCIO_RESPALDO;
 }
 
+// Busca si el número que escribe ya es cliente registrado (tabla telefonos, la misma que usa
+// Reservas), para saludarlo por su nombre y pasarle a la IA sus perros ya guardados — así no se
+// los vuelve a preguntar si ya se sabían de antes (ej. reservas hechas por teléfono o en persona,
+// no solo por WhatsApp). telefonos.telefono se guarda como "+52 8111234567" y el wa_id de Meta
+// llega como "5218111234567" (con un "1" extra) — se comparan por los últimos 10 dígitos, que son
+// el número local, igual en los dos formatos.
+async function buscarClienteExistente(telefono: string): Promise<{ nombre: string; perros: Record<string, unknown>[] } | null> {
+  const ultimosDiez = telefono.replace(/\D/g, '').slice(-10);
+  if (ultimosDiez.length < 10) return null;
+  const { data: tel } = await admin.from('telefonos').select('cliente_id').ilike('telefono', `%${ultimosDiez}`).limit(1).maybeSingle();
+  if (!tel) return null;
+  const { data: cliente } = await admin.from('clientes').select('nombre').eq('id', tel.cliente_id).maybeSingle();
+  if (!cliente?.nombre) return null;
+  const { data: mascotas } = await admin.from('mascotas').select('nombre, sexo, raza, esterilizado, temperamento').eq('cliente_id', tel.cliente_id);
+  const perros = (mascotas || []).filter((m) => !!m.nombre).map((m) => ({
+    nombre: m.nombre,
+    sexo: m.sexo || null,
+    raza: m.raza || null,
+    edad: null,
+    esterilizado: m.esterilizado ?? null,
+    descripcion_fisica: null,
+    caracter: Array.isArray(m.temperamento) && m.temperamento.length > 0 ? m.temperamento.join(', ') : null,
+  }));
+  return { nombre: cliente.nombre, perros };
+}
+
 // --- Alertas de fallo del bot --------------------------------------------------------------
 
 // No se avisa dos veces del mismo tipo de fallo en esta ventana de tiempo — si algo como el
@@ -474,7 +500,10 @@ async function guardarMensajeEntrante(telefono: string, nombreWhatsapp: string |
 // botón del menú, o IA para texto libre — en ese último caso, agrupando mensajes seguidos.
 async function despacharBot(telefono: string, esPrimeraVez: boolean, waMessageId: string, idBoton: string | null) {
   if (esPrimeraVez) {
-    const saludo = '¡Hola! 🐾 Gracias por escribirle a DogsOut Hotel. ¿En qué te podemos ayudar?';
+    const clienteExistente = await buscarClienteExistente(telefono);
+    const saludo = clienteExistente
+      ? `¡Hola ${clienteExistente.nombre}! 🐾 Qué bueno verte de nuevo por aquí. ¿En qué te podemos ayudar?`
+      : '¡Hola! 🐾 Gracias por escribirle a DogsOut Hotel. ¿En qué te podemos ayudar?';
     const envio = await enviarBotonesWhatsapp(telefono, saludo, BOTONES_MENU_PRINCIPAL);
     if (envio.ok) await admin.from('whatsapp_mensajes').insert({ telefono, direccion: 'saliente', texto: saludo });
     else await registrarError('envio', envio.error || 'No se pudo mandar el saludo inicial.', telefono);
@@ -508,9 +537,22 @@ async function despacharBot(telefono: string, esPrimeraVez: boolean, waMessageId
     .select('direccion, texto').eq('telefono', telefono).order('creado_en', { ascending: false }).limit(12);
   const historial = (historialCrudo || []).slice().reverse();
   const estadoBotPrevio = (convActual?.estado_bot as Record<string, unknown>) || {};
+  let datosReservaPrevios = (estadoBotPrevio.datos_reserva as Record<string, unknown>) || {};
 
-  const respuesta = await pedirRespuestaIA(telefono, historial, estadoBotPrevio.datos_reserva as Record<string, unknown> || {});
-  const estadoNuevo = { ...estadoBotPrevio, datos_reserva: combinarDatosReserva(estadoBotPrevio.datos_reserva as Record<string, unknown> || {}, respuesta.datos_reserva) };
+  // Si todavía no se sabe el nombre del cliente en esta conversación, se busca si ya es cliente
+  // registrado (reservas hechas por teléfono o en persona, no solo por WhatsApp) y se le pasan a
+  // la IA su nombre y sus perros ya guardados como si ya se los hubiera dicho en el chat — así no
+  // se los vuelve a preguntar. Si el cliente da datos distintos en esta conversación, esos ganan
+  // (combinarDatosReserva solo rellena lo que faltaba, nunca pisa lo ya dicho).
+  if (!datosReservaPrevios.nombre_cliente) {
+    const clienteExistente = await buscarClienteExistente(telefono);
+    if (clienteExistente) {
+      datosReservaPrevios = combinarDatosReserva({ nombre_cliente: clienteExistente.nombre, perros: clienteExistente.perros }, datosReservaPrevios);
+    }
+  }
+
+  const respuesta = await pedirRespuestaIA(telefono, historial, datosReservaPrevios);
+  const estadoNuevo = { ...estadoBotPrevio, datos_reserva: combinarDatosReserva(datosReservaPrevios, respuesta.datos_reserva) };
   await admin.from('whatsapp_conversaciones').update({ estado_bot: estadoNuevo }).eq('telefono', telefono);
 
   if (respuesta.mensajes.length > 0) await enviarVariosYGuardar(telefono, respuesta.mensajes);
