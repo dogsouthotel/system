@@ -45,7 +45,7 @@
           <button type="button" class="btn-bajar-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▼ Bajar</button>
         </div>
       </div>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
           <p class="text-xs text-slate-500">Ingresos del mes <span class="text-slate-300">·</span> reservas que entran ese mes</p>
           <p id="kpi-ingresos" class="text-2xl font-semibold text-emerald-600 mt-1">—</p>
@@ -69,6 +69,11 @@
           <p class="text-xs text-slate-500">Saldo pendiente de cobro (todas las reservas)</p>
           <p id="kpi-pendientes" class="text-2xl font-semibold text-amber-600 mt-1">—</p>
           <p class="text-xs text-slate-400 mt-1">No es solo de este mes — es todo lo que falta de cobrar, de cualquier fecha.</p>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+          <p class="text-xs text-slate-500">Descuentos dados (todas las reservas)</p>
+          <p id="kpi-descuentos" class="text-2xl font-semibold text-sky-600 mt-1">—</p>
+          <p class="text-xs text-slate-400 mt-1">Suma de todos los descuentos registrados en Reservas, de cualquier fecha.</p>
         </div>
       </div>
     </div>
@@ -517,6 +522,14 @@
       const totalSaldo = pendientesTodos.reduce((s, r) => s + Number(r.saldo || 0), 0);
       document.getElementById('kpi-pendientes').textContent = money(totalSaldo);
       renderTablaPendientes(pendientesTodos, { buscando: false });
+
+      // Suma de todos los descuentos dados, de cualquier fecha (no solo del mes elegido), igual
+      // que "Saldo pendiente de cobro" arriba — así se ve de un vistazo cuánto dinero se ha dado
+      // de descuento en total, no solo este mes.
+      const { data: descuentos, error: errDescuentos } = await supabase.from('reservas').select('descuento').gt('descuento', 0);
+      if (errDescuentos) mostrarErrorDashboard(errDescuentos);
+      const totalDescuentos = (descuentos || []).reduce((s, r) => s + Number(r.descuento || 0), 0);
+      document.getElementById('kpi-descuentos').textContent = money(totalDescuentos);
 
       // Trend chart (last 18 months)
       const trend = rows.slice(-18);

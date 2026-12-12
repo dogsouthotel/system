@@ -218,12 +218,13 @@
           <div>
             <p class="font-medium text-slate-800">${escapeHtml(r.cliente_nombre)}<span class="text-slate-400 font-normal"> — ${escapeHtml(r.mascota_nombre) || 'sin nombre'}</span></p>
             ${fechaComplementaria ? `<p class="text-xs text-slate-400 mt-0.5">${fechaComplementaria}</p>` : ''}
+            ${r.direccion
+              ? `<p class="text-xs text-slate-600 mt-0.5">📍 ${escapeHtml(r.direccion)}</p>`
+              : !r.link_maps ? `<p class="text-xs text-slate-300 italic mt-0.5">📍 Sin dirección registrada</p>` : ''}
             <div class="flex flex-wrap gap-1.5 mt-1.5">
-              ${r.direccion
-                ? `<a href="${r.link_maps ? escapeHtml(r.link_maps) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.direccion)}`}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100">📍 <span class="underline">${escapeHtml(r.direccion)}</span></a>`
-                : r.link_maps
-                ? `<a href="${escapeHtml(r.link_maps)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100">📍 <span class="underline">Ver ubicación en Maps</span></a>`
-                : `<span class="text-xs text-slate-300 italic">📍 Sin dirección registrada</span>`}
+              ${(r.direccion || r.link_maps)
+                ? `<a href="${r.link_maps ? escapeHtml(r.link_maps) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.direccion)}`}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100">🗺️ <span class="underline">Ver en Google Maps</span></a>`
+                : ''}
               ${telLimpio
                 ? `<a href="tel:${escapeHtml(telLimpio)}" class="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100">📞 <span class="underline">${escapeHtml(r.telefono_cliente)}</span></a>`
                 : `<span class="text-xs text-slate-300 italic">📞 Sin teléfono registrado</span>`}

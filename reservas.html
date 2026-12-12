@@ -213,6 +213,11 @@
           <label class="block text-xs text-slate-500 mb-1">Total <span id="ast-total" class="text-rose-500">*</span></label>
           <input name="total" type="number" step="500" min="0" class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Descuento dado (si aplica, en pesos)</label>
+          <input name="descuento" type="number" step="50" min="0" placeholder="0" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <p class="text-xs text-slate-400 mt-1">Solo informativo — no afecta el Total ni el saldo; se suma en el dashboard.</p>
+        </div>
         <p id="saldo-pendiente" class="col-span-2 text-sm font-medium text-amber-600 -mt-1"></p>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Estatus de pago (automático)</label>
@@ -1821,6 +1826,7 @@
         form.anticipo.value = reserva.anticipo ?? '';
         form.liquidacion.value = reserva.liquidacion ?? '';
         form.total.value = reserva.total ?? '';
+        form.descuento.value = reserva.descuento > 0 ? reserva.descuento : '';
         form.estatus_pago.value = reserva.estatus_pago || 'pendiente';
         form.notas.value = reserva.notas || '';
       } else {
@@ -2061,6 +2067,7 @@
           anticipo: fd.get('anticipo') ? Number(fd.get('anticipo')) : null,
           liquidacion: fd.get('liquidacion') ? Number(fd.get('liquidacion')) : null,
           total: fd.get('total') ? Number(fd.get('total')) : null,
+          descuento: fd.get('descuento') ? Number(fd.get('descuento')) : 0,
           estatus_pago: fd.get('estatus_pago'),
           notas: fd.get('notas') || null,
         };
