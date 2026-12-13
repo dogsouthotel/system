@@ -160,7 +160,7 @@
         </div>
         <p id="transporte-aviso" class="col-span-2 text-xs text-amber-600 -mt-1 hidden"></p>
         <div class="col-span-2">
-          <label class="block text-xs text-slate-500 mb-1">Dirección (para el transporte)</label>
+          <label class="block text-xs text-slate-500 mb-1">Dirección (para el transporte) <span id="ast-direccion" class="text-rose-500">*</span></label>
           <div class="grid grid-cols-3 gap-2">
             <input id="direccion-calle" placeholder="Calle" class="col-span-2 border border-slate-300 rounded-lg px-3 py-2 text-sm">
             <input id="direccion-numero" placeholder="Número" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
@@ -177,7 +177,7 @@
           <textarea id="notas-cliente" rows="2" placeholder="Preferencias, cuidados especiales, mejor forma de contactarlo..." class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
         </div>
         <div class="col-span-2">
-          <label class="block text-xs text-slate-500 mb-1">Teléfono del cliente</label>
+          <label class="block text-xs text-slate-500 mb-1">Teléfono del cliente <span id="ast-telefono-cliente" class="text-rose-500">*</span></label>
           <div id="telefonos-cliente" class="flex flex-wrap gap-1.5"></div>
           <p id="telefonos-nota" class="text-xs text-slate-400 mt-1 mb-1.5"></p>
           <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wide mb-1">Número para esta reserva</p>
@@ -322,11 +322,11 @@
           <input id="perfil-perro-nombre" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <div>
-          <label class="block text-xs text-slate-500 mb-1">Raza</label>
+          <label class="block text-xs text-slate-500 mb-1">Raza <span id="ast-mascota-raza" class="text-rose-500">*</span></label>
           <input id="perfil-raza" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <div>
-          <label class="block text-xs text-slate-500 mb-1">Sexo</label>
+          <label class="block text-xs text-slate-500 mb-1">Sexo <span id="ast-mascota-sexo" class="text-rose-500">*</span></label>
           <select id="perfil-sexo" class="w-full border border-slate-300 rounded-lg px-3 py-2">
             <option value="">No sabemos</option>
             <option value="macho">Macho</option>
@@ -338,7 +338,7 @@
           <input id="perfil-fecha-nacimiento" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <div>
-          <label class="block text-xs text-slate-500 mb-1">Esterilizado</label>
+          <label class="block text-xs text-slate-500 mb-1">Esterilizado <span id="ast-mascota-esterilizado" class="text-rose-500">*</span></label>
           <select id="perfil-esterilizado" class="w-full border border-slate-300 rounded-lg px-3 py-2">
             <option value="">No sabemos</option>
             <option value="si">Sí</option>
@@ -350,7 +350,7 @@
           <input id="perfil-peso" type="number" min="0" step="0.1" class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <div class="col-span-2">
-          <label class="block text-xs text-slate-500 mb-1">Temperamento</label>
+          <label class="block text-xs text-slate-500 mb-1">Temperamento <span id="ast-mascota-temperamento" class="text-rose-500">*</span></label>
           <div id="perfil-temperamento" class="flex flex-wrap gap-2">
             <label class="flex items-center gap-1 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 cursor-pointer">
               <input type="checkbox" value="amigable_perros" class="rounded">Amigable con perros</label>
@@ -365,7 +365,7 @@
           </div>
         </div>
         <div class="col-span-2">
-          <label class="block text-xs text-slate-500 mb-1">Alergias</label>
+          <label class="block text-xs text-slate-500 mb-1">Alergias <span id="ast-mascota-alergias" class="text-rose-500">*</span></label>
           <input id="perfil-alergias" type="text" placeholder="Ninguna conocida" class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
         <div>
@@ -482,7 +482,12 @@
 
     // Muestra u oculta el asterisco de cada campo según si Ajustes lo tiene como "obligatorio".
     function actualizarAsteriscos() {
-      const mapa = { cliente: 'ast-cliente', perros: 'ast-perros', fecha_entrada: 'ast-fecha-entrada', fecha_salida: 'ast-fecha-salida', total: 'ast-total' };
+      const mapa = {
+        cliente: 'ast-cliente', perros: 'ast-perros', fecha_entrada: 'ast-fecha-entrada', fecha_salida: 'ast-fecha-salida', total: 'ast-total',
+        telefono_cliente: 'ast-telefono-cliente', direccion: 'ast-direccion',
+        mascota_raza: 'ast-mascota-raza', mascota_sexo: 'ast-mascota-sexo', mascota_esterilizado: 'ast-mascota-esterilizado',
+        mascota_temperamento: 'ast-mascota-temperamento', mascota_alergias: 'ast-mascota-alergias',
+      };
       Object.entries(mapa).forEach(([clave, id]) => {
         document.getElementById(id).classList.toggle('hidden', nivelDe(clave) !== 'obligatorio');
       });
@@ -545,11 +550,14 @@
     // Cuenta cuántos viajes de transporte (entrada o salida) ya están agendados para esa fecha,
     // sin contar la reserva que se está editando (si ya tenía transporte marcado, no debe
     // contarse dos veces contra sí misma).
+    // Lanza si alguna de las dos consultas falla, en vez de devolver 0 en silencio — un error de
+    // red o de permisos no debe hacer que esta validación "vea" cupo donde quizás no lo hay.
     async function contarTransportesEnFecha(fecha, idExcluir) {
       let qEntrada = supabase.from('reservas').select('id', { count: 'exact', head: true }).eq('fecha_entrada', fecha).eq('transporte_entrada', true);
       let qSalida = supabase.from('reservas').select('id', { count: 'exact', head: true }).eq('fecha_salida', fecha).eq('transporte_salida', true);
       if (idExcluir) { qEntrada = qEntrada.neq('id', idExcluir); qSalida = qSalida.neq('id', idExcluir); }
-      const [{ count: cEntrada }, { count: cSalida }] = await Promise.all([qEntrada, qSalida]);
+      const [{ count: cEntrada, error: errEntrada }, { count: cSalida, error: errSalida }] = await Promise.all([qEntrada, qSalida]);
+      if (errEntrada || errSalida) throw (errEntrada || errSalida);
       return (cEntrada || 0) + (cSalida || 0);
     }
 
@@ -576,7 +584,16 @@
           hayBloqueo = true;
           avisos.push(`No hay transporte ${r.etiqueta} el ${fmtDate(r.fecha)}: es día festivo (${festivo.nombre}).`);
         } else if (tarifas.capacidad_transporte_dia > 0) {
-          const actuales = await contarTransportesEnFecha(r.fecha, form.id.value || null);
+          let actuales;
+          try {
+            actuales = await contarTransportesEnFecha(r.fecha, form.id.value || null);
+          } catch (err) {
+            console.error(err);
+            r.checkbox.checked = false;
+            hayBloqueo = true;
+            avisos.push(`No se pudo revisar el cupo de transporte ${r.etiqueta} para el ${fmtDate(r.fecha)} (error de conexión) — vuelve a marcarlo para reintentar.`);
+            continue;
+          }
           if (actuales >= tarifas.capacidad_transporte_dia) {
             if (tarifas.capacidad_solo_aviso) {
               avisos.push(`Aviso: ya se llegó al máximo de transportes ${r.etiqueta} para el ${fmtDate(r.fecha)} (${actuales}/${tarifas.capacidad_transporte_dia}), pero se puede seguir marcando.`);
@@ -606,7 +623,15 @@
       const { data: pico, error } = await supabase.rpc('pico_ocupacion_hotel', {
         p_entrada: entrada, p_salida: salida, p_excluir_id: form.id.value || null,
       });
-      if (error) { console.error(error); return true; }
+      // Antes, si esta consulta fallaba (red, permisos), se dejaba guardar igual sin avisar — un
+      // error no debe significar "sin problema de cupo", así que ahora bloquea, igual que el
+      // resto de validaciones de la app.
+      if (error) {
+        console.error(error);
+        aviso.textContent = 'No se pudo revisar la capacidad del hotel (error de conexión). Intenta guardar de nuevo.';
+        aviso.classList.remove('hidden');
+        return false;
+      }
       const nuevoTotal = (pico || 0) + 1;
       if (nuevoTotal > tarifas.capacidad_hotel_perros) {
         if (tarifas.capacidad_hotel_solo_aviso) {
@@ -2022,32 +2047,60 @@
       if (nivelDe('fecha_entrada') === 'obligatorio' && !fd.get('fecha_entrada')) faltan.push('Fecha entrada');
       if (nivelDe('fecha_salida') === 'obligatorio' && !fd.get('fecha_salida')) faltan.push('Fecha salida');
       if (nivelDe('total') === 'obligatorio' && !fd.get('total')) faltan.push('Total');
+      if (nivelDe('telefono_cliente') === 'obligatorio' && !telefonoCompleto()) faltan.push('Teléfono');
+      const necesitaTransporte = form.transporte_entrada.checked || form.transporte_salida.checked;
+      if (nivelDe('direccion') === 'obligatorio' && necesitaTransporte && !direccionCompleta()) faltan.push('Dirección');
+      // Los 5 datos de perro se guardan en el perfil de cada perro, no en este formulario — se
+      // revisan igual que en datosFaltantes(), buscando por nombre a los perros marcados en esta
+      // reserva dentro de perrosClienteActual (el único identificador confiable, ya que
+      // reservas.mascota_id nunca se llena cuando hay varios perros).
+      const CAMPOS_PERRO_OBLIGATORIOS = [
+        { clave: 'mascota_alergias', etiqueta: 'Alergias del perro', faltaSi: p => !p.alergias },
+        { clave: 'mascota_raza', etiqueta: 'Raza del perro', faltaSi: p => !p.raza },
+        { clave: 'mascota_sexo', etiqueta: 'Sexo del perro', faltaSi: p => !p.sexo },
+        { clave: 'mascota_esterilizado', etiqueta: 'Esterilizado (perro)', faltaSi: p => p.esterilizado === null || p.esterilizado === undefined },
+        { clave: 'mascota_temperamento', etiqueta: 'Temperamento del perro', faltaSi: p => !p.temperamento || !p.temperamento.length },
+      ].filter(c => nivelDe(c.clave) === 'obligatorio');
+      if (CAMPOS_PERRO_OBLIGATORIOS.length) {
+        const nombresReserva = parsearNombresMascotas(fd.get('mascota_nombre')).map(normalizarNombre);
+        const perrosReserva = perrosClienteActual.filter(p => nombresReserva.includes(normalizarNombre(p.nombre)));
+        CAMPOS_PERRO_OBLIGATORIOS.forEach(c => {
+          if (perrosReserva.some(c.faltaSi)) faltan.push(c.etiqueta);
+        });
+      }
       return faltan;
     }
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const numeroTel = form.telefono_numero.value.trim();
-      if (numeroTel && numeroTel.length !== 10) {
-        document.getElementById('telefono-error').classList.remove('hidden');
-        form.telefono_numero.focus();
-        return;
-      }
-      const fd = new FormData(form);
-      const faltanObligatorios = validarObligatorios(fd);
-      if (faltanObligatorios.length) {
-        alert(`Faltan datos obligatorios para guardar esta reserva: ${faltanObligatorios.join(', ')}.`);
-        return;
-      }
-      if (form.fecha_entrada.value && form.fecha_salida.value && form.fecha_salida.value < form.fecha_entrada.value) {
-        alert('La fecha de salida no puede ser antes de la fecha de entrada.');
-        return;
-      }
-      if (!(await validarTransporte())) return;
-      if (!(await validarCapacidadHotel())) return;
+      // Se deshabilita el botón de inmediato, ANTES de cualquier validación con await — si se
+      // deshabilitara solo después (como antes), un doble clic muy rápido podía disparar dos
+      // ejecuciones de este mismo submit en paralelo (la segunda arrancaba mientras la primera
+      // seguía esperando una respuesta de Supabase), y las dos llegaban a resolverClienteId() y
+      // creaban dos clientes nuevos duplicados para el mismo nombre. Se reactiva en el finally,
+      // así que cualquier salida temprana (datos faltantes, fecha inválida, sin cupo, etc.) lo
+      // deja disponible de nuevo para corregir y reintentar.
       const btnGuardar = form.querySelector('button[type="submit"]');
-      btnGuardar.disabled = true; // evita guardar/insertar la misma reserva dos veces con un doble clic
+      btnGuardar.disabled = true;
       try {
+        const numeroTel = form.telefono_numero.value.trim();
+        if (numeroTel && numeroTel.length !== 10) {
+          document.getElementById('telefono-error').classList.remove('hidden');
+          form.telefono_numero.focus();
+          return;
+        }
+        const fd = new FormData(form);
+        const faltanObligatorios = validarObligatorios(fd);
+        if (faltanObligatorios.length) {
+          alert(`Faltan datos obligatorios para guardar esta reserva: ${faltanObligatorios.join(', ')}.`);
+          return;
+        }
+        if (form.fecha_entrada.value && form.fecha_salida.value && form.fecha_salida.value < form.fecha_entrada.value) {
+          alert('La fecha de salida no puede ser antes de la fecha de entrada.');
+          return;
+        }
+        if (!(await validarTransporte())) return;
+        if (!(await validarCapacidadHotel())) return;
         const direccion = direccionCompleta();
         const linkMaps = campoLinkMaps.value.trim();
         const telefono = telefonoCompleto();
