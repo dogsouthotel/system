@@ -382,6 +382,14 @@
       // igual que ya se hace en la tabla de "Clientes con saldo pendiente" de este mismo dashboard.
       const reservasConTotal = (reservasMes || []).filter(r => r.total !== null && r.total !== undefined);
       const sinTotalCount = (reservasMes || []).length - reservasConTotal.length;
+      // "Ingresos del mes" (arriba) viene de sum(total) en la vista financiera, que en SQL ignora
+      // los NULL sin contarlos como $0 — si alguna reserva de este mes no tiene Total definido, el
+      // número grande de la tarjeta las excluye en silencio, a pesar de que el comentario de arriba
+      // promete sumar "las reservas que entran ese mes (estén pagadas o no)". Se avisa con el mismo
+      // patrón de asterisco que ya usan Cobrado/Por cobrar justo debajo.
+      const elIngresos = document.getElementById('kpi-ingresos');
+      elIngresos.textContent = money(ingresos) + (sinTotalCount > 0 ? ' *' : '');
+      elIngresos.title = sinTotalCount > 0 ? `${sinTotalCount} reserva(s) de este mes no tienen Total definido y no se incluyen en esta suma.` : '';
       const porCobrarMes = reservasConTotal.reduce((s, r) => s + Math.max(Number(r.total) - (Number(r.anticipo || 0) + Number(r.liquidacion || 0)), 0), 0);
       // "Cobrado" sí incluye el anticipo de reservas sin Total definido todavía (ese dinero
       // realmente entró), a diferencia de "Ingresos del mes" (que viene de la vista financiera y
@@ -591,6 +599,16 @@
           `<li class="flex justify-between"><span class="text-slate-600">Capital social neto (aportado − retirado)</span><span>${money(capitalSocialNeto)}</span></li>` +
           `<li class="flex justify-between"><span class="text-slate-600">Utilidad acumulada (todo el historial)</span><span>${money(utilidadAcumulada)}</span></li>` +
           `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(capitalSocialNeto + utilidadAcumulada)}</span></li>`;
+      } else {
+        // Antes, sin movimientos de capital (tabla vacía, o si la consulta de arriba fallaba), las
+        // tres listas se quedaban tal cual el HTML estático (vacías, sin ningún aviso) — a
+        // diferencia de otras secciones de este dashboard ("Sin datos todavía", "Sin pagos
+        // pendientes 🎉"), se veía como si la sección estuviera rota o cargando para siempre.
+        document.getElementById('balance-fecha').textContent = '';
+        const sinDatos = '<li class="text-slate-400">Sin movimientos de capital registrados</li>';
+        document.getElementById('balance-activos').innerHTML = sinDatos;
+        document.getElementById('balance-pasivos').innerHTML = sinDatos;
+        document.getElementById('balance-capital').innerHTML = sinDatos;
       }
     }
 
