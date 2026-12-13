@@ -189,10 +189,10 @@
               <option value="otro">Otro…</option>
             </select>
             <input id="telefono-codigo-otro" type="text" placeholder="+..." class="hidden w-20 border border-slate-300 rounded-lg px-2 py-2 text-sm shrink-0">
-            <input name="telefono_numero" type="tel" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="10 dígitos" class="flex-1 min-w-0 border border-slate-300 rounded-lg px-3 py-2">
+            <input name="telefono_numero" type="tel" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Número local" class="flex-1 min-w-0 border border-slate-300 rounded-lg px-3 py-2">
             <button type="button" id="btn-agregar-telefono" class="text-xs bg-slate-100 text-slate-700 rounded-lg px-3 py-2 hover:bg-slate-200 whitespace-nowrap shrink-0">+ Agregar</button>
           </div>
-          <p id="telefono-error" class="text-xs text-rose-500 mt-1 hidden">El teléfono debe tener exactamente 10 dígitos.</p>
+          <p id="telefono-error" class="text-xs text-rose-500 mt-1 hidden">El teléfono no tiene un largo válido para el código de país elegido.</p>
         </div>
 
         <p id="aviso-pago-previo" class="col-span-2 hidden text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3"></p>
@@ -1270,26 +1270,49 @@
       setTimeout(ocultarSugerencias, 150);
     });
 
-    // --- Teléfono: código de país (+52 por default, con opción "Otro") + número de exactamente 10 dígitos ---
+    // --- Teléfono: código de país (+52 por default, con opción "Otro") + número local ---
+    // México y EE.UU. usan números locales de 10 dígitos, pero España usa 9 — antes se exigían
+    // 10 dígitos sin importar el país elegido, así que un teléfono español válido (9 dígitos)
+    // siempre se marcaba como incorrecto. Para "Otro" (cualquier otro país) no se exige un largo
+    // exacto, solo un rango razonable, porque no hay forma de saber de antemano el largo correcto.
     const selectCodigoTel = form.telefono_codigo;
     const inputCodigoOtro = document.getElementById('telefono-codigo-otro');
     const codigosConocidos = ['+52', '+1', '+34'];
+    const LARGOS_TELEFONO = { '+52': 10, '+1': 10, '+34': 9 };
+
+    function codigoTelActual() {
+      return selectCodigoTel.value === 'otro' ? (inputCodigoOtro.value.trim() || '+52') : selectCodigoTel.value;
+    }
+
+    function largoMaximoTelefono() {
+      return LARGOS_TELEFONO[codigoTelActual()] || 15;
+    }
+
+    function telefonoLargoEsValido(numero) {
+      if (!numero) return true; // el teléfono es opcional
+      const largo = LARGOS_TELEFONO[codigoTelActual()];
+      return largo ? numero.length === largo : (numero.length >= 4 && numero.length <= 15);
+    }
 
     selectCodigoTel.addEventListener('change', () => {
       inputCodigoOtro.classList.toggle('hidden', selectCodigoTel.value !== 'otro');
       if (selectCodigoTel.value === 'otro') inputCodigoOtro.focus();
+      form.telefono_numero.value = form.telefono_numero.value.slice(0, largoMaximoTelefono());
       actualizarSeleccionTelefono();
     });
-    inputCodigoOtro.addEventListener('input', actualizarSeleccionTelefono);
+    inputCodigoOtro.addEventListener('input', () => {
+      form.telefono_numero.value = form.telefono_numero.value.slice(0, largoMaximoTelefono());
+      actualizarSeleccionTelefono();
+    });
 
     form.telefono_numero.addEventListener('input', () => {
-      form.telefono_numero.value = form.telefono_numero.value.replace(/\D/g, '').slice(0, 10);
+      form.telefono_numero.value = form.telefono_numero.value.replace(/\D/g, '').slice(0, largoMaximoTelefono());
       actualizarSeleccionTelefono();
     });
 
     form.telefono_numero.addEventListener('blur', () => {
       const v = form.telefono_numero.value.trim();
-      document.getElementById('telefono-error').classList.toggle('hidden', !v || v.length === 10);
+      document.getElementById('telefono-error').classList.toggle('hidden', telefonoLargoEsValido(v));
     });
     form.telefono_numero.addEventListener('change', actualizarAvisoDatosFaltantes);
 
@@ -1320,10 +1343,10 @@
           inputCodigoOtro.value = m[1];
           inputCodigoOtro.classList.remove('hidden');
         }
-        form.telefono_numero.value = m[2].slice(0, 10);
+        form.telefono_numero.value = m[2].slice(0, largoMaximoTelefono());
       } else {
         selectCodigoTel.value = '+52';
-        form.telefono_numero.value = limpio.replace(/\D/g, '').slice(0, 10);
+        form.telefono_numero.value = limpio.replace(/\D/g, '').slice(0, largoMaximoTelefono());
       }
       actualizarSeleccionTelefono();
     }
@@ -1530,7 +1553,7 @@
 
     document.getElementById('btn-agregar-telefono').addEventListener('click', async (e) => {
       const telefono = telefonoCompleto();
-      if (!telefono || form.telefono_numero.value.trim().length !== 10) {
+      if (!telefono || !telefonoLargoEsValido(form.telefono_numero.value.trim())) {
         document.getElementById('telefono-error').classList.remove('hidden');
         form.telefono_numero.focus();
         return;
@@ -2092,7 +2115,7 @@
       btnGuardar.disabled = true;
       try {
         const numeroTel = form.telefono_numero.value.trim();
-        if (numeroTel && numeroTel.length !== 10) {
+        if (numeroTel && !telefonoLargoEsValido(numeroTel)) {
           document.getElementById('telefono-error').classList.remove('hidden');
           form.telefono_numero.focus();
           return;
