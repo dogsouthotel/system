@@ -65,7 +65,16 @@
         // dentro (puede ser uno sintético, para cuentas creadas por el admin sin correo real):
         // esta función busca ese correo a partir del usuario, sin exponer nada más.
         const { data: email, error: errBusqueda } = await supabase.rpc('email_por_usuario', { p_username: usuario });
-        if (errBusqueda || !email) { showMsg('Usuario o contraseña incorrectos.', true); return; }
+        if (errBusqueda || !email) {
+          // Si el usuario no existe, antes se mostraba el error de inmediato — pero eso hace que
+          // un intento con un usuario real tarde notablemente más (por el chequeo de contraseña
+          // con bcrypt) que uno con un usuario inventado, revelando por tiempo de respuesta qué
+          // usuarios existen sin necesidad de ver el mensaje de error. Se hace un intento de login
+          // "señuelo" con un correo que nunca existe, para que tarde parecido en ambos casos.
+          await supabase.auth.signInWithPassword({ email: 'usuario-no-existe@dogsout.invalid', password });
+          showMsg('Usuario o contraseña incorrectos.', true);
+          return;
+        }
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) { showMsg('Usuario o contraseña incorrectos.', true); return; }
         const perfil = await getPerfil();

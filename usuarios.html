@@ -209,13 +209,15 @@
         toggleAdmin.addEventListener('click', async () => {
           if (toggleAdmin.disabled) return; // evita doble clic mientras ya se está guardando
           const esAdminAhora = u.rol === 'admin';
-          if (esAdminAhora) {
-            const texto = esMiPropiaCuenta
+          // Otorgar admin también se confirma, no solo quitarlo: da el mismo nivel de acceso que
+          // tiene quien lo otorga (ve y controla todo), así que un toque sin querer no debe bastar.
+          const texto = esAdminAhora
+            ? (esMiPropiaCuenta
               ? 'Te vas a quitar tu propio acceso de administrador. Si lo haces y no hay otro admin, nadie más podrá devolvértelo desde aquí. ¿Seguro que quieres continuar?'
-              : `Le vas a quitar el acceso de administrador a ${nombreODisplay}. ¿Seguro que quieres continuar?`;
-            const confirmar = await pedirConfirmacion(texto);
-            if (!confirmar) return;
-          }
+              : `Le vas a quitar el acceso de administrador a ${nombreODisplay}. ¿Seguro que quieres continuar?`)
+            : `Le vas a dar acceso de administrador a ${nombreODisplay}: va a ver y poder controlar todo, igual que tú. ¿Seguro que quieres continuar?`;
+          const confirmar = await pedirConfirmacion(texto);
+          if (!confirmar) return;
           toggleAdmin.disabled = true;
           const nuevoRol = esAdminAhora ? 'sin_asignar' : 'admin';
           const { error } = await supabase.from('perfiles').update({ rol: nuevoRol }).eq('id', u.id);
