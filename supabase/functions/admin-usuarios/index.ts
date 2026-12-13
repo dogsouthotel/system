@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
   if (body.accion === 'crear') {
     const username = String(body.username || '').trim().toLowerCase();
     const password = String(body.password || '');
-    const nombre = body.nombre ? String(body.nombre).trim() : null;
+    const nombre = body.nombre ? String(body.nombre).trim() || null : null;
 
     if (!/^[a-z0-9_]{3,20}$/.test(username)) {
       return jsonResponse({ error: 'El usuario debe tener entre 3 y 20 letras/números/guión bajo, sin espacios ni acentos.' }, 400);

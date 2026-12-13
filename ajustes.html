@@ -276,12 +276,18 @@
 
     function activarToggle(btn, { onChange }) {
       btn.addEventListener('click', async () => {
-        const valorAnterior = btn.dataset.on === 'true';
-        const nuevoValor = !valorAnterior;
-        pintarToggle(btn, nuevoValor); // optimista: se pinta de una vez para que se sienta instantáneo
-        const ok = await onChange(nuevoValor);
-        if (ok === false) { pintarToggle(btn, valorAnterior); return; } // no se guardó: se revierte el switch, sin mostrar "Guardado ✓"
-        mostrarGuardado();
+        if (btn.disabled) return;
+        btn.disabled = true;
+        try {
+          const valorAnterior = btn.dataset.on === 'true';
+          const nuevoValor = !valorAnterior;
+          pintarToggle(btn, nuevoValor); // optimista: se pinta de una vez para que se sienta instantáneo
+          const ok = await onChange(nuevoValor);
+          if (ok === false) { pintarToggle(btn, valorAnterior); return; } // no se guardó: se revierte el switch, sin mostrar "Guardado ✓"
+          mostrarGuardado();
+        } finally {
+          btn.disabled = false;
+        }
       });
     }
 
@@ -388,9 +394,29 @@
       const id = input.dataset.id;
       const valor = Number(input.value);
       if (!isFinite(valor)) return;
-      const { error } = await supabase.from('tarifas').update({ valor, updated_at: new Date().toISOString() }).eq('id', id);
-      if (error) { alert(error.message); return; }
-      mostrarGuardado();
+      // Antes un número negativo (ej. "-5" escrito a mano, que el atributo min="0" del input no
+      // bloquea) se guardaba sin ningún aviso. Para capacidad_transporte_dia/capacidad_hotel_perros
+      // eso tumbaba TODO el transporte o TODA reserva nueva de golpe (en reservas.html, cualquier
+      // cantidad es siempre ">=" o ">" que un negativo), sin que quedara claro por qué.
+      if (valor < 0) {
+        // No se llama a cargarTarifas() para deshacer el valor escrito: esa función vuelve a
+        // agregar los listeners de input-capacidad/input-capacidad-hotel (son elementos fijos del
+        // HTML, no se recrean), y llamarla una segunda vez duplicaría esos listeners, haciendo que
+        // cada cambio futuro dispare guardarTarifa() dos veces. Se recupera solo el valor actual de
+        // esta fila en la base de datos.
+        alert('Este valor no puede ser negativo.');
+        const { data: fila } = await supabase.from('tarifas').select('valor').eq('id', id).maybeSingle();
+        input.value = fila ? fila.valor : '';
+        return;
+      }
+      input.disabled = true;
+      try {
+        const { error } = await supabase.from('tarifas').update({ valor, updated_at: new Date().toISOString() }).eq('id', id);
+        if (error) { alert(error.message); return; }
+        mostrarGuardado();
+      } finally {
+        input.disabled = false;
+      }
     }
 
     // --- Campos de la reserva (tri-estado: apagado / aviso / obligatorio) ---
@@ -417,17 +443,23 @@
       document.querySelectorAll('[data-clave]').forEach(grupo => {
         grupo.querySelectorAll('.btn-nivel-campo').forEach(btn => {
           btn.addEventListener('click', async () => {
-            const clave = grupo.dataset.clave;
-            const nivel = btn.dataset.nivel;
             const botones = grupo.querySelectorAll('.btn-nivel-campo');
-            const nivelAnterior = Array.from(botones).find(b => !b.classList.contains('text-slate-400'))?.dataset.nivel || null;
-            const pintar = (n) => botones.forEach(b => {
-              b.className = 'btn-nivel-campo px-3 py-1.5 rounded-lg font-medium transition-colors ' + (b.dataset.nivel === n ? claseNivel(n) : 'text-slate-400 hover:text-slate-700');
-            });
-            pintar(nivel); // optimista: se pinta de una vez para que se sienta instantáneo
-            const { error } = await supabase.from('ajustes_campos_reserva').update({ nivel }).eq('clave', clave);
-            if (error) { alert(error.message); pintar(nivelAnterior); return; } // no se guardó: se revierte el botón
-            mostrarGuardado();
+            if (Array.from(botones).some(b => b.disabled)) return;
+            botones.forEach(b => b.disabled = true);
+            try {
+              const clave = grupo.dataset.clave;
+              const nivel = btn.dataset.nivel;
+              const nivelAnterior = Array.from(botones).find(b => !b.classList.contains('text-slate-400'))?.dataset.nivel || null;
+              const pintar = (n) => botones.forEach(b => {
+                b.className = 'btn-nivel-campo px-3 py-1.5 rounded-lg font-medium transition-colors ' + (b.dataset.nivel === n ? claseNivel(n) : 'text-slate-400 hover:text-slate-700');
+              });
+              pintar(nivel); // optimista: se pinta de una vez para que se sienta instantáneo
+              const { error } = await supabase.from('ajustes_campos_reserva').update({ nivel }).eq('clave', clave);
+              if (error) { alert(error.message); pintar(nivelAnterior); return; } // no se guardó: se revierte el botón
+              mostrarGuardado();
+            } finally {
+              botones.forEach(b => b.disabled = false);
+            }
           });
         });
       });
