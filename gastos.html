@@ -364,6 +364,13 @@
     let paginaGastos = 0;
     let categoriasData = [];
 
+    // Da formato de "Nombre Propio" al nombre del socio (misma idea que formatearNombre() en
+    // Reservas para cliente_nombre): evita que "juan perez", "Juan Pérez" y "JUAN PEREZ" queden
+    // guardados con mayúsculas/minúsculas distintas en movimientos_capital.
+    function formatearNombre(texto) {
+      return texto.trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s-])([a-záéíóúñ])/g, (m, sep, letra) => sep + letra.toUpperCase());
+    }
+
     // Confirmación centrada y reutilizable (misma idea que en Reservas y Ajustes): evita que un
     // clic accidental en "Eliminar" borre un gasto, activo o movimiento de capital sin querer.
     function pedirConfirmacion(texto) {
@@ -494,17 +501,26 @@
       });
     }
 
-    // Exporta a CSV todos los gastos que cumplen los filtros actuales (sin paginar).
+    // Exporta a CSV todos los gastos que cumplen los filtros actuales (sin límite de filas: pagina
+    // en bloques de 1000, porque PostgREST solo devuelve un máximo de filas por consulta y, si los
+    // gastos filtrados pasaran de ese límite, un .select() sin .range() cortaría el CSV a la mitad
+    // en silencio).
     async function exportarGastosCSV() {
       const btn = document.getElementById('btn-exportar-gastos');
       btn.disabled = true;
       try {
-        let q = supabase.from('gastos').select('fecha, descripcion, monto, categorias_gasto(nombre)').order('fecha', { ascending: false });
-        q = aplicarFiltrosGasto(q);
-        const { data, error } = await q;
-        if (error) { alert('No se pudo exportar: ' + error.message); return; }
+        const TAMANO_BLOQUE = 1000;
+        const data = [];
+        for (let desde = 0; ; desde += TAMANO_BLOQUE) {
+          let q = supabase.from('gastos').select('fecha, descripcion, monto, categorias_gasto(nombre)').order('fecha', { ascending: false });
+          q = aplicarFiltrosGasto(q).range(desde, desde + TAMANO_BLOQUE - 1);
+          const { data: bloque, error } = await q;
+          if (error) { alert('No se pudo exportar: ' + error.message); return; }
+          data.push(...(bloque || []));
+          if (!bloque || bloque.length < TAMANO_BLOQUE) break;
+        }
         const encabezados = ['Fecha', 'Categoría', 'Descripción', 'Monto'];
-        const filas = (data || []).map(g => [g.fecha || '', g.categorias_gasto?.nombre || 'Sin categoría', g.descripcion || '', g.monto ?? '']);
+        const filas = data.map(g => [g.fecha || '', g.categorias_gasto?.nombre || 'Sin categoría', g.descripcion || '', g.monto ?? '']);
         descargarCSV(`gastos_${hoyLocal()}.csv`, encabezados, filas);
       } finally {
         btn.disabled = false;
@@ -837,7 +853,7 @@
           categoria: fd.get('categoria') || null,
           concepto: fd.get('concepto') || null,
           monto: Number(fd.get('monto')),
-          socio: fd.get('socio') || null,
+          socio: fd.get('socio') ? formatearNombre(fd.get('socio')) : null,
         };
         const id = fd.get('id');
         const { error } = id
@@ -972,7 +988,7 @@
         const fd = new FormData(formCapital);
         const payload = {
           tipo: fd.get('tipo'),
-          socio: fd.get('socio'),
+          socio: formatearNombre(fd.get('socio') || ''),
           fecha: fd.get('fecha'),
           monto: Number(fd.get('monto')),
           concepto: fd.get('concepto') || null,
