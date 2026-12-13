@@ -195,6 +195,8 @@
           <p id="telefono-error" class="text-xs text-rose-500 mt-1 hidden">El teléfono debe tener exactamente 10 dígitos.</p>
         </div>
 
+        <p id="aviso-pago-previo" class="col-span-2 hidden text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3"></p>
+
         <div class="col-span-2 bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-center justify-between">
           <div>
             <p class="text-xs text-slate-500">Costo sugerido (según tarifas actuales)</p>
@@ -1807,6 +1809,7 @@
       mostrarNotaCliente('');
       document.getElementById('transporte-aviso').classList.add('hidden');
       document.getElementById('capacidad-hotel-aviso').classList.add('hidden');
+      document.getElementById('aviso-pago-previo').classList.add('hidden');
       clienteIdSeleccionado = reserva?.cliente_id || null;
       clienteIdReservaOriginal = reserva?.cliente_id || null;
       actualizarBotonEditarCliente();
@@ -1829,6 +1832,19 @@
         form.descuento.value = reserva.descuento > 0 ? reserva.descuento : '';
         form.estatus_pago.value = reserva.estatus_pago || 'pendiente';
         form.notas.value = reserva.notas || '';
+        // Recordatorio para no volver a contar un pago que ya se había cobrado (ej. al extender
+        // una estancia ya pagada): si el anticipo y/o la liquidación ya tenían dinero ANTES de
+        // abrir esta edición, se avisa cuánto era, para que si se cobra algo extra se sume a
+        // esos campos en vez de reescribir el mismo pago — eso fue justo lo que causó un
+        // "pagó de más" que en realidad nunca pasó, en un caso real de dic 2026.
+        const anticipoPrevio = Number(reserva.anticipo || 0);
+        const liquidacionPrevia = Number(reserva.liquidacion || 0);
+        const pagadoPrevio = anticipoPrevio + liquidacionPrevia;
+        const avisoPagoPrevio = document.getElementById('aviso-pago-previo');
+        if (pagadoPrevio > 0) {
+          avisoPagoPrevio.textContent = `💡 Ya se había cobrado ${money(pagadoPrevio)} antes de este cambio (anticipo ${money(anticipoPrevio)} + liquidación ${money(liquidacionPrevia)}). Si el cliente va a pagar más (ej. por extender la estancia), súmalo a estos campos — no vuelvas a escribir el mismo pago, o va a parecer que pagó de más sin haberlo hecho.`;
+          avisoPagoPrevio.classList.remove('hidden');
+        }
       } else {
         form.num_mascotas.value = 1;
         form.estatus_pago.value = 'pendiente';
