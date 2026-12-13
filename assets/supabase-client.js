@@ -22,7 +22,11 @@ export async function signOut() {
 export async function getPerfil() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
-  const { data } = await supabase.from('perfiles').select('*').eq('id', user.id).maybeSingle();
+  const { data, error } = await supabase.from('perfiles').select('*').eq('id', user.id).maybeSingle();
+  // Antes, un error transitorio de red/BD (no "no existe el perfil") se trataba igual que si de
+  // verdad no hubiera perfil: un admin real podía acabar mandado a sin-acceso.html por un fallo
+  // pasajero, sin ningún rastro en consola para saber que fue un error y no falta de permisos.
+  if (error) console.error('getPerfil: no se pudo leer el perfil', error);
   return data || { id: user.id, email: user.email, rol: 'sin_asignar', paginas_permitidas: [] };
 }
 
@@ -94,18 +98,33 @@ export function escapeHtml(valor) {
 // Quita acentos/mayúsculas/espacios extra para comparar o buscar nombres sin que acentos o
 // mayúsculas distintas (ej. "Mónica" vs "monica") hagan fallar la comparación o la búsqueda.
 export function normalizarNombre(texto) {
-  return (texto || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+  // La "ñ" es una letra propia del español, no una "n" con acento — normalize('NFD') la
+  // descompone igual que a una vocal acentuada, y el paso de abajo que quita marcas combinantes
+  // la convertía en "n" sin querer (ver quitar_acentos() en SQL, con el mismo problema de fondo),
+  // haciendo que "Peña" y "Pena" parecieran el mismo nombre al buscar o detectar duplicados. Se
+  // protege con un marcador antes de quitar acentos, y se restaura ya en minúsculas al final.
+  return (texto || '')
+    .replace(/[ñÑ]/g, '\u0001')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().trim().replace(/\s+/g, ' ')
+    .replace(/\u0001/g, 'ñ');
 }
 
 export function money(n) {
-  const v = Number(n || 0);
-  return v.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
+  // Number('abc' || 0) da NaN (un string no vacío ya es "truthy", así que no cae al 0), y
+  // NaN.toLocaleString(...) muestra literalmente "NaN" en la UI en vez de un monto.
+  const v = Number(n);
+  return (Number.isFinite(v) ? v : 0).toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
 }
 
 // Pone un valor dentro de comillas si hace falta (si tiene coma, comilla o salto de línea),
-// para que el CSV se abra bien en Excel/Sheets aunque el texto tenga esos caracteres.
+// para que el CSV se abra bien en Excel/Sheets aunque el texto tenga esos caracteres. También
+// neutraliza un valor que empiece con =, +, - o @: Excel/Sheets lo interpretaría como el inicio
+// de una fórmula al abrir el CSV (ej. "=WEBSERVICE(...)" filtrando datos a un sitio externo), y
+// varios campos exportados (nombre de cliente, notas) pueden venir de texto libre de WhatsApp.
 export function celdaCsv(valor) {
-  const texto = valor === null || valor === undefined ? '' : String(valor);
+  let texto = valor === null || valor === undefined ? '' : String(valor);
+  if (/^[=+\-@]/.test(texto)) texto = "'" + texto;
   if (/[",\n]/.test(texto)) return '"' + texto.replace(/"/g, '""') + '"';
   return texto;
 }
