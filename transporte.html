@@ -161,20 +161,26 @@
       }
 
       const camposReserva = 'id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, transporte_entrada, transporte_salida, direccion, link_maps, telefono_cliente, total, anticipo, liquidacion, estatus_pago';
-      const [{ data: entradas, error: err1 }, { data: salidas, error: err2 }] = await Promise.all([
+      // Una reserva sin NINGUNA de las dos fechas (el tri-estado de Ajustes permite dejarlas en
+      // blanco si no están en "obligatorio") nunca cae dentro de ningún rango de fecha_entrada ni
+      // fecha_salida — antes eso la hacía desaparecer de Transporte sin ningún aviso, en cualquier
+      // vista (día, semana o mes). Se busca aparte, sin depender del rango elegido, para que
+      // siempre quede visible en una sección propia hasta que se le pongan fechas.
+      const [{ data: entradas, error: err1 }, { data: salidas, error: err2 }, { data: sinFecha, error: err3 }] = await Promise.all([
         supabase.from('vista_transporte_calendario').select(camposReserva).gte('fecha_entrada', desde).lte('fecha_entrada', hasta).order('fecha_entrada'),
         supabase.from('vista_transporte_calendario').select(camposReserva).gte('fecha_salida', desde).lte('fecha_salida', hasta).order('fecha_salida'),
+        supabase.from('vista_transporte_calendario').select(camposReserva).is('fecha_entrada', null).is('fecha_salida', null),
       ]);
 
       if (miCargaId !== cargaActualId) return; // ya hay una carga más reciente en curso
 
-      if (err1 || err2) {
-        console.error(err1 || err2);
+      if (err1 || err2 || err3) {
+        console.error(err1 || err2 || err3);
         document.getElementById('contenedor').innerHTML = '<p class="text-center text-rose-500 py-10">No se pudo cargar el calendario. Intenta recargar la página.</p>';
         return;
       }
 
-      renderDias(desde, hasta, entradas || [], salidas || []);
+      renderDias(desde, hasta, entradas || [], salidas || [], sinFecha || []);
     }
 
     function estatusBadge(estatus) {
@@ -241,7 +247,33 @@
       `;
     }
 
-    function renderDias(desde, hasta, entradas, salidas) {
+    // Fila simple para una reserva sin fechas — no hay "llega"/"se va" que mostrar, así que no
+    // reusa filaReserva (pensada para un día concreto); solo nombre, perro, teléfono y dirección.
+    function filaSinFecha(r) {
+      const telLimpio = (r.telefono_cliente || '').replace(/\s+/g, '');
+      return `
+        <div class="flex items-start justify-between gap-3 text-sm border-b border-slate-50 py-2 px-2 last:border-0">
+          <div>
+            <p class="font-medium text-slate-800">${escapeHtml(r.cliente_nombre)}<span class="text-slate-400 font-normal"> — ${escapeHtml(r.mascota_nombre) || 'sin nombre'}</span></p>
+            ${r.direccion ? `<p class="text-xs text-slate-600 mt-0.5">📍 ${escapeHtml(r.direccion)}</p>` : ''}
+          </div>
+          ${telLimpio ? `<a href="tel:${escapeHtml(telLimpio)}" class="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100 shrink-0">📞 <span class="underline">${escapeHtml(r.telefono_cliente)}</span></a>` : ''}
+        </div>
+      `;
+    }
+
+    function renderSinFecha(sinFecha) {
+      if (!sinFecha.length) return '';
+      return `
+        <div class="bg-amber-50 rounded-xl shadow-sm border border-amber-200 p-4">
+          <p class="text-sm font-semibold text-amber-800 mb-1">⚠️ Sin fecha de entrada ni de salida (${sinFecha.length})</p>
+          <p class="text-xs text-amber-700 mb-2">No aparecen en ningún día del calendario de abajo hasta que se les pongan fechas — agrégalas en Reservas.</p>
+          <div>${sinFecha.map(filaSinFecha).join('')}</div>
+        </div>
+      `;
+    }
+
+    function renderDias(desde, hasta, entradas, salidas, sinFecha) {
       const soloTransporte = document.getElementById('f-solo-transporte').checked;
       const dias = [];
       let cur = new Date(desde + 'T00:00:00');
@@ -274,8 +306,9 @@
         `;
       }).filter(Boolean).join('');
 
-      document.getElementById('contenedor').innerHTML = bloques ||
-        '<p class="text-center text-slate-400 py-10">Sin llegadas ni salidas en este rango</p>';
+      const seccionSinFecha = renderSinFecha(sinFecha || []);
+      document.getElementById('contenedor').innerHTML = seccionSinFecha + (bloques ||
+        '<p class="text-center text-slate-400 py-10">Sin llegadas ni salidas en este rango</p>');
     }
   </script>
 </body>
