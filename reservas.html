@@ -1219,8 +1219,16 @@
       cajaSugerencias.classList.remove('hidden');
       cajaSugerencias.querySelectorAll('.sugerencia-cliente').forEach(btn => {
         btn.addEventListener('click', async () => {
+          const clienteAnterior = clienteIdSeleccionado;
           form.cliente_nombre.value = btn.dataset.nombre;
           clienteIdSeleccionado = btn.dataset.id;
+          // Si ya había otro cliente elegido y se cambia a uno distinto (ej. se había
+          // seleccionado por error, o se corrige a quién es en realidad), los perros marcados
+          // eran del cliente anterior. Dejarlos marcados guardaría esta reserva con nombres de
+          // perro que en realidad siguen ligados al perfil del cliente viejo en la tabla
+          // mascotas, no al nuevo — se limpia para forzar a elegir explícitamente entre los
+          // perros de este cliente.
+          if (clienteAnterior && clienteAnterior !== clienteIdSeleccionado) form.mascota_nombre.value = '';
           actualizarBotonEditarCliente();
           if (!form.telefono_numero.value) aplicarTelefono(btn.dataset.telefono);
           aplicarDireccion(btn.dataset.direccion);
