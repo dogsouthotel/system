@@ -100,6 +100,10 @@
     let telefonoActual = null;
     let estatusActual = 'nueva';
     let conversacionesActuales = [];
+    // Si una carga vieja de abrirConversacion() responde tarde (red lenta, o porque la suscripción
+    // realtime la volvió a llamar) después de que ya se abrió otra conversación, no debe pisar el
+    // panel con los datos de la conversación equivocada — mismo patrón que ya usa transporte.html.
+    let cargaConvActualId = 0;
 
     if (acceso) {
       await renderNav('solicitudes');
@@ -118,7 +122,7 @@
       const etiqueta = { ia: 'La IA no contestó', envio: 'No se pudo mandar un mensaje de WhatsApp', pregunta: 'Un cliente preguntó algo que la IA no supo contestar' };
       const extra = (count || data.length) - data.length;
       document.getElementById('aviso-bot-errores-lista').innerHTML = data.map(e => `
-        <p>⚠️ <strong>${escapeHtml(etiqueta[e.tipo] || e.tipo)}</strong> (${fmtFechaHora(e.creado_en)}${e.telefono ? ', ' + fmtTelefono(e.telefono) : ''}): ${escapeHtml(e.detalle) || 'sin detalle'}</p>
+        <p>⚠️ <strong>${escapeHtml(etiqueta[e.tipo] || e.tipo)}</strong> (${fmtFechaHora(e.creado_en)}${e.telefono ? ', ' + escapeHtml(fmtTelefono(e.telefono)) : ''}): ${escapeHtml(e.detalle) || 'sin detalle'}</p>
       `).join('') + (extra > 0 ? `<p class="opacity-75">...y ${extra} más sin ver.</p>` : '');
       aviso.classList.remove('hidden');
     }
@@ -170,7 +174,7 @@
       cont.innerHTML = conversacionesActuales.map(c => `
         <button data-telefono="${escapeHtml(c.telefono)}" class="fila-conversacion w-full text-left p-3 hover:bg-slate-50 ${c.telefono === telefonoActual ? 'bg-slate-100' : ''}">
           <div class="flex items-center justify-between gap-2">
-            <span class="font-medium text-sm text-slate-900 truncate">${escapeHtml(c.nombre_whatsapp) || fmtTelefono(c.telefono)}</span>
+            <span class="font-medium text-sm text-slate-900 truncate">${escapeHtml(c.nombre_whatsapp) || escapeHtml(fmtTelefono(c.telefono))}</span>
             <span class="flex items-center gap-1 shrink-0">
               ${c.necesita_revision ? '<span title="Necesita revisión" class="text-rose-500 text-xs">⚠</span>' : ''}
               <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${COLOR_ESTATUS[c.estatus] || ''}">${ETIQUETAS_ESTATUS[c.estatus] || c.estatus}</span>
@@ -197,18 +201,21 @@
     document.querySelector('.tab-estatus[data-estatus="nueva"]').classList.add('bg-slate-900', 'text-white', 'border-slate-900');
 
     async function abrirConversacion(telefono) {
+      const miCargaId = ++cargaConvActualId;
       telefonoActual = telefono;
       renderizarLista();
       document.getElementById('panel-vacio').classList.add('hidden');
       document.getElementById('panel-conversacion').classList.remove('hidden');
 
       const conv = conversacionesActuales.find(c => c.telefono === telefono) || (await supabase.from('whatsapp_conversaciones').select('*').eq('telefono', telefono).single()).data;
+      if (miCargaId !== cargaConvActualId) return; // ya se abrió otra conversación mientras esto cargaba
       document.getElementById('panel-nombre').textContent = conv?.nombre_whatsapp || fmtTelefono(telefono);
       document.getElementById('panel-telefono').textContent = fmtTelefono(telefono);
       actualizarBotonesAccion(conv?.estatus || 'nueva');
       actualizarToggleModo(conv?.modo || 'automatico', conv?.necesita_revision || false);
 
       const { data: mensajes, error } = await supabase.from('whatsapp_mensajes').select('*').eq('telefono', telefono).order('creado_en');
+      if (miCargaId !== cargaConvActualId) return; // ya se abrió otra conversación mientras esto cargaba
       if (error) { alert('No se pudieron cargar los mensajes: ' + error.message); return; }
       const hilo = document.getElementById('hilo-mensajes');
       hilo.innerHTML = mensajes.map(m => `
