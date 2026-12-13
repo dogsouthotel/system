@@ -177,16 +177,33 @@ async function obtenerInfoNegocio(): Promise<string> {
 // Reservas), para saludarlo por su nombre y pasarle a la IA sus perros ya guardados — así no se
 // los vuelve a preguntar si ya se sabían de antes (ej. reservas hechas por teléfono o en persona,
 // no solo por WhatsApp). telefonos.telefono se guarda como "+52 8111234567" y el wa_id de Meta
-// llega como "5218111234567" (con un "1" extra) — se comparan por los últimos 10 dígitos, que son
-// el número local, igual en los dos formatos.
+// llega como "5218111234567" (con un "1" extra en México) — primero se busca una coincidencia
+// exacta del número completo, y solo si no hay ninguna se cae al respaldo de comparar los
+// últimos 10 dígitos (el número local), y solo cuando ese respaldo da un único resultado.
 async function buscarClienteExistente(telefono: string): Promise<{ nombre: string; perros: Record<string, unknown>[] } | null> {
-  const ultimosDiez = telefono.replace(/\D/g, '').slice(-10);
-  if (ultimosDiez.length < 10) return null;
-  const { data: tel } = await admin.from('telefonos').select('cliente_id').ilike('telefono', `%${ultimosDiez}`).limit(1).maybeSingle();
-  if (!tel) return null;
-  const { data: cliente } = await admin.from('clientes').select('nombre').eq('id', tel.cliente_id).maybeSingle();
+  const soloDigitos = telefono.replace(/\D/g, '');
+  if (soloDigitos.length < 8) return null;
+  const { data: tels } = await admin.from('telefonos').select('cliente_id, telefono');
+  // Primero se busca una coincidencia EXACTA del número completo (con código de país), comparando
+  // solo dígitos para no depender del formato exacto ("+52 8111234567" vs "528111234567").
+  let clienteId: string | null = (tels || []).find((t) => t.telefono.replace(/\D/g, '') === soloDigitos)?.cliente_id || null;
+  if (!clienteId) {
+    // Sin coincidencia exacta (ej. el "1" extra que Meta agrega a los números de México, ver
+    // comentario arriba), se cae al respaldo de comparar solo los últimos 10 dígitos — pero SOLO
+    // si hay exactamente un cliente con esos 10 dígitos al final. Antes se tomaba el primero que
+    // apareciera sin fijarse si había más de uno, lo que podía confundir a dos clientes de países
+    // distintos (ej. México y España) que coincidieran en esos 10 dígitos por pura casualidad,
+    // saludando o atribuyendo una reserva al cliente equivocado.
+    const ultimosDiez = soloDigitos.slice(-10);
+    if (ultimosDiez.length === 10) {
+      const coincidencias = (tels || []).filter((t) => t.telefono.replace(/\D/g, '').endsWith(ultimosDiez));
+      if (coincidencias.length === 1) clienteId = coincidencias[0].cliente_id;
+    }
+  }
+  if (!clienteId) return null;
+  const { data: cliente } = await admin.from('clientes').select('nombre').eq('id', clienteId).maybeSingle();
   if (!cliente?.nombre) return null;
-  const { data: mascotas } = await admin.from('mascotas').select('nombre, sexo, raza, esterilizado, temperamento').eq('cliente_id', tel.cliente_id);
+  const { data: mascotas } = await admin.from('mascotas').select('nombre, sexo, raza, esterilizado, temperamento').eq('cliente_id', clienteId);
   const perros = (mascotas || []).filter((m) => !!m.nombre).map((m) => ({
     nombre: m.nombre,
     sexo: m.sexo || null,
