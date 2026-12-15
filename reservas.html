@@ -542,18 +542,20 @@
       return diasFestivos.find(f => f.fecha === fechaStr || (f.recurrente && f.fecha.slice(5) === mesDia));
     }
 
-    // Cuenta cuántos viajes de transporte (entrada o salida) ya están agendados para esa fecha,
+    // Cuenta cuántos PERROS (no reservas/viajes) ya están agendados en transporte para esa fecha,
     // sin contar la reserva que se está editando (si ya tenía transporte marcado, no debe
-    // contarse dos veces contra sí misma).
+    // contarse dos veces contra sí misma). La capacidad de transporte es por perro: una reserva
+    // con 3 perros ocupa 3 lugares en el vehículo, no 1.
     // Lanza si alguna de las dos consultas falla, en vez de devolver 0 en silencio — un error de
     // red o de permisos no debe hacer que esta validación "vea" cupo donde quizás no lo hay.
     async function contarTransportesEnFecha(fecha, idExcluir) {
-      let qEntrada = supabase.from('reservas').select('id', { count: 'exact', head: true }).eq('fecha_entrada', fecha).eq('transporte_entrada', true);
-      let qSalida = supabase.from('reservas').select('id', { count: 'exact', head: true }).eq('fecha_salida', fecha).eq('transporte_salida', true);
+      let qEntrada = supabase.from('reservas').select('mascota_nombre').eq('fecha_entrada', fecha).eq('transporte_entrada', true);
+      let qSalida = supabase.from('reservas').select('mascota_nombre').eq('fecha_salida', fecha).eq('transporte_salida', true);
       if (idExcluir) { qEntrada = qEntrada.neq('id', idExcluir); qSalida = qSalida.neq('id', idExcluir); }
-      const [{ count: cEntrada, error: errEntrada }, { count: cSalida, error: errSalida }] = await Promise.all([qEntrada, qSalida]);
+      const [{ data: dEntrada, error: errEntrada }, { data: dSalida, error: errSalida }] = await Promise.all([qEntrada, qSalida]);
       if (errEntrada || errSalida) throw (errEntrada || errSalida);
-      return (cEntrada || 0) + (cSalida || 0);
+      const sumarPerros = (filas) => (filas || []).reduce((s, r) => s + contarMascotas(r.mascota_nombre), 0);
+      return sumarPerros(dEntrada) + sumarPerros(dSalida);
     }
 
     // Revisa que el transporte marcado no caiga en domingo, en un día festivo, ni rebase la
@@ -589,13 +591,15 @@
             avisos.push(`No se pudo revisar el cupo de transporte ${r.etiqueta} para el ${fmtDate(r.fecha)} (error de conexión) — vuelve a marcarlo para reintentar.`);
             continue;
           }
-          if (actuales >= tarifas.capacidad_transporte_dia) {
+          const numMascotas = Math.max(1, Number(form.num_mascotas.value) || 1);
+          const totalConEsta = actuales + numMascotas;
+          if (totalConEsta > tarifas.capacidad_transporte_dia) {
             if (tarifas.capacidad_solo_aviso) {
-              avisos.push(`Aviso: ya se llegó al máximo de transportes ${r.etiqueta} para el ${fmtDate(r.fecha)} (${actuales}/${tarifas.capacidad_transporte_dia}), pero se puede seguir marcando.`);
+              avisos.push(`Aviso: con esta reserva se pasaría del máximo de perros en transporte ${r.etiqueta} para el ${fmtDate(r.fecha)} (${totalConEsta}/${tarifas.capacidad_transporte_dia}), pero se puede seguir marcando.`);
             } else {
               r.checkbox.checked = false;
               hayBloqueo = true;
-              avisos.push(`Ya se llegó al máximo de transportes ${r.etiqueta} para el ${fmtDate(r.fecha)} (${actuales}/${tarifas.capacidad_transporte_dia}).`);
+              avisos.push(`Ya se llegó al máximo de perros en transporte ${r.etiqueta} para el ${fmtDate(r.fecha)} (${actuales}/${tarifas.capacidad_transporte_dia}; esta reserva trae ${numMascotas}).`);
             }
           }
         }
@@ -607,8 +611,8 @@
       return !hayBloqueo;
     }
 
-    // Revisa que el hotel no quede por encima de su capacidad máxima en ningún día del rango de
-    // esta reserva (cuenta reservas traslapadas, no perros individuales — igual que el transporte).
+    // Revisa que el hotel no quede por encima de su capacidad máxima (en PERROS, no reservas) en
+    // ningún día del rango de esta reserva.
     async function validarCapacidadHotel() {
       const aviso = document.getElementById('capacidad-hotel-aviso');
       aviso.classList.add('hidden');
@@ -627,14 +631,15 @@
         aviso.classList.remove('hidden');
         return false;
       }
-      const nuevoTotal = (pico || 0) + 1;
+      const numMascotas = Math.max(1, Number(form.num_mascotas.value) || 1);
+      const nuevoTotal = (pico || 0) + numMascotas;
       if (nuevoTotal > tarifas.capacidad_hotel_perros) {
         if (tarifas.capacidad_hotel_solo_aviso) {
-          aviso.textContent = `Aviso: el hotel llegaría a ${nuevoTotal}/${tarifas.capacidad_hotel_perros} reservas al mismo tiempo en esas fechas, pero se puede guardar igual.`;
+          aviso.textContent = `Aviso: el hotel llegaría a ${nuevoTotal}/${tarifas.capacidad_hotel_perros} perros al mismo tiempo en esas fechas, pero se puede guardar igual.`;
           aviso.classList.remove('hidden');
           return true;
         }
-        aviso.textContent = `No se puede guardar: el hotel ya estaría lleno (${nuevoTotal}/${tarifas.capacidad_hotel_perros}) en esas fechas.`;
+        aviso.textContent = `No se puede guardar: el hotel ya estaría lleno (${nuevoTotal}/${tarifas.capacidad_hotel_perros} perros) en esas fechas.`;
         aviso.classList.remove('hidden');
         return false;
       }
@@ -1584,6 +1589,11 @@
       form.num_mascotas.value = Math.max(1, marcados.length);
       actualizarCostoSugerido();
       actualizarAvisoDatosFaltantes();
+      // La capacidad de transporte y la del hotel son por perro, así que agregar o quitar perros
+      // puede hacer que una reserva que antes cabía ya no quepa (o al revés), sin que el usuario
+      // toque los checkboxes de transporte ni las fechas.
+      validarTransporte();
+      validarCapacidadHotel();
     }
 
     function estiloBotonPerro(btn) {
