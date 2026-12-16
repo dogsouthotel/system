@@ -11,7 +11,8 @@ export async function renderNav(active) {
   const TODOS_LINKS = [
     { href: 'index.html', label: 'Dashboard', key: 'dashboard' },
     { href: 'reservas.html', label: 'Reservas', key: 'reservas' },
-    { href: 'solicitudes.html', label: 'Solicitudes', key: 'solicitudes' },
+    // Solicitudes oculto temporalmente: todavía no funciona. Para reactivarlo, descomentar:
+    // { href: 'solicitudes.html', label: 'Solicitudes', key: 'solicitudes' },
     { href: 'gastos.html', label: 'Gastos', key: 'gastos' },
     { href: 'transporte.html', label: 'Transporte', key: 'transporte' },
     { href: 'ajustes.html', label: 'Ajustes', key: 'ajustes' },
