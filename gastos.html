@@ -395,10 +395,7 @@
 
     const acceso = await requireAccess('gastos');
     if (acceso) {
-      await renderNav('gastos');
-      await cargarCategorias();
-      await cargarGastos();
-      await cargarRecurrentes();
+      await Promise.all([renderNav('gastos'), cargarCategorias(), cargarGastos(), cargarRecurrentes()]);
       configurarTabs();
     }
 

@@ -292,8 +292,7 @@
 
     const acceso = await requireAccess('dashboard');
     if (acceso) {
-      await renderNav('dashboard');
-      await loadDashboard();
+      await Promise.all([renderNav('dashboard'), loadDashboard()]);
     }
 
     function normalizarTexto(t) {
@@ -504,11 +503,16 @@
     document.getElementById('btn-mes-next').addEventListener('click', () => cambiarMes(1));
 
     async function loadDashboard() {
+      // Las consultas independientes salen todas a la vez (antes iban una tras otra).
+      const pPendientes = supabase.from('vista_pagos_pendientes').select('*');
+      const pCats = supabase.from('vista_gastos_por_categoria').select('*');
+      const pCapital = supabase.from('movimientos_capital').select('*').order('fecha', { ascending: false });
+      const pFinanzas = supabase.from('vista_finanzas_mensual').select('*').order('mes');
       const { data: tarifaCapacidad, error: errCapacidad } = await supabase.from('tarifas').select('valor').eq('clave', 'capacidad_hotel_perros').maybeSingle();
       if (errCapacidad) mostrarErrorDashboard(errCapacidad);
       capacidadHotel = Number(tarifaCapacidad?.valor || 0);
 
-      const { data: finanzas, error: errFinanzas } = await supabase.from('vista_finanzas_mensual').select('*').order('mes');
+      const { data: finanzas, error: errFinanzas } = await pFinanzas;
       if (errFinanzas) mostrarErrorDashboard(errFinanzas);
       const rows = finanzas || [];
       filasFinanzas = rows;
@@ -519,7 +523,7 @@
       document.getElementById('selector-mes').value = mesInicial;
       await cargarKPIsMes(mesInicial);
 
-      const { data: pendientes, error: errPendientes } = await supabase.from('vista_pagos_pendientes').select('*');
+      const { data: pendientes, error: errPendientes } = await pPendientes;
       if (errPendientes) mostrarErrorDashboard(errPendientes);
       pendientesTodos = pendientes || [];
       const totalSaldo = pendientesTodos.reduce((s, r) => s + Number(r.saldo || 0), 0);
@@ -541,7 +545,7 @@
       });
 
       // Expenses by category
-      const { data: cats, error: errCats } = await supabase.from('vista_gastos_por_categoria').select('*');
+      const { data: cats, error: errCats } = await pCats;
       if (errCats) mostrarErrorDashboard(errCats);
       new Chart(document.getElementById('chart-categorias'), {
         type: 'doughnut',
@@ -553,7 +557,7 @@
       });
 
       // Balance general
-      const { data: capital, error: errCapital } = await supabase.from('movimientos_capital').select('*').order('fecha', { ascending: false });
+      const { data: capital, error: errCapital } = await pCapital;
       if (errCapital) mostrarErrorDashboard(errCapital);
       const cap = capital || [];
       if (cap.length) {

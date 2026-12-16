@@ -196,12 +196,8 @@
 
     const acceso = await requireAccess('ajustes');
     if (acceso) {
-      await renderNav('ajustes');
-      await cargarTarifas();
-      await cargarFestivos();
-      await cargarCamposReserva();
-      await cargarCampoConfigBot('info_negocio', 'input-info-negocio');
-      await cargarNumerosAlerta();
+      await Promise.all([renderNav('ajustes'), cargarTarifas(), cargarFestivos(), cargarCamposReserva(),
+        cargarCampoConfigBot('info_negocio', 'input-info-negocio'), cargarNumerosAlerta()]);
     }
 
     function pedirConfirmacion(texto) {

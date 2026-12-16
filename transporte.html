@@ -76,9 +76,8 @@
 
     const acceso = await requireAccess('transporte');
     if (acceso) {
-      await renderNav('transporte');
       document.getElementById('f-fecha').value = hoyLocal();
-      await cargar();
+      await Promise.all([renderNav('transporte'), cargar()]);
     }
 
     document.getElementById('modo').addEventListener('change', cargar);

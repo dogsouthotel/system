@@ -118,9 +118,7 @@
 
     const acceso = await requireAdmin();
     if (acceso) {
-      await renderNav('usuarios');
-      await cargarUsuarios();
-      await cargarBitacora(true);
+      await Promise.all([renderNav('usuarios'), cargarUsuarios(), cargarBitacora(true)]);
     }
 
     // Confirmación centrada y reutilizable (misma idea que en Reservas/Gastos/Ajustes).

@@ -106,9 +106,7 @@
     let cargaConvActualId = 0;
 
     if (acceso) {
-      await renderNav('solicitudes');
-      await cargarConversaciones();
-      await cargarAvisoBotErrores();
+      await Promise.all([renderNav('solicitudes'), cargarConversaciones(), cargarAvisoBotErrores()]);
       suscribirCambios();
     }
 

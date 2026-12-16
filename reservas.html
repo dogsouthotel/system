@@ -501,11 +501,8 @@
     const ETIQUETAS_ESTATUS = { pendiente: 'Pendiente', parcial: 'Parcial', pagado: 'Pagado' };
 
     if (acceso) {
-      await renderNav('reservas');
       if (acceso.perfil?.rol === 'admin') document.getElementById('btn-combinar-clientes').classList.remove('hidden');
-      await cargarTarifas();
-      await cargarDiasFestivos();
-      await cargarNivelesCampos();
+      await Promise.all([renderNav('reservas'), cargarTarifas(), cargarDiasFestivos(), cargarNivelesCampos()]);
       actualizarAsteriscos();
       // Si se llegó aquí desde el buscador global del menú, precarga ese texto en el filtro.
       const busquedaUrl = new URLSearchParams(window.location.search).get('buscar');
