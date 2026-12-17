@@ -71,7 +71,9 @@
       <span id="contador" class="text-xs text-slate-400 ml-auto"></span>
     </div>
 
-    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+    <!-- En pantallas angostas la tabla se cortaba: Estatus, Saldo y Editar quedaban fuera de
+         vista sin forma obvia de llegar a ellas. En móvil se muestran tarjetas en su lugar. -->
+    <div class="hidden md:block bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
       <table class="w-full text-sm">
         <thead class="bg-slate-50">
           <tr class="text-left text-slate-500 border-b border-slate-200">
@@ -91,6 +93,8 @@
         <tbody id="tabla-reservas"></tbody>
       </table>
     </div>
+
+    <div id="tarjetas-reservas" class="md:hidden space-y-3"></div>
 
     <div class="flex items-center justify-between text-sm text-slate-500">
       <button id="btn-pag-prev" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">‹ Anterior</button>
@@ -692,28 +696,41 @@
       }
     }
 
-    // Actualiza solo el saldo y el estatus de una fila de la tabla (sin recargar todo),
-    // para que editar anticipo/liquidación con las flechitas del campo no se sienta lento.
-    function actualizarFilaPago(id) {
-      const inputAnticipo = document.querySelector(`.campo-editable[data-id="${id}"][data-campo="anticipo"]`);
-      const inputLiquidacion = document.querySelector(`.campo-editable[data-id="${id}"][data-campo="liquidacion"]`);
-      const totalEl = document.getElementById(`total-${id}`);
-      const saldoEl = document.getElementById(`saldo-${id}`);
-      const estatusEl = document.getElementById(`estatus-${id}`);
-      if (!inputAnticipo || !inputLiquidacion || !totalEl || !saldoEl || !estatusEl) return;
+    // Actualiza solo el saldo y el estatus de una fila (sin recargar todo), para que editar
+    // anticipo/liquidación con las flechitas del campo no se sienta lento. Cada reserva puede
+    // tener su anticipo/liquidación/total/saldo/estatus duplicados en dos sitios a la vez (la
+    // fila de la tabla en escritorio y la tarjeta en móvil) — por eso aquí se usan
+    // querySelectorAll y se actualizan TODAS las copias, no solo la primera.
+    function actualizarFilaPago(id, inputEditado) {
+      const totalEls = document.querySelectorAll(`[data-total-id="${id}"]`);
+      const saldoEls = document.querySelectorAll(`[data-saldo-id="${id}"]`);
+      const estatusEls = document.querySelectorAll(`[data-estatus-id="${id}"]`);
+      if (!totalEls.length || !saldoEls.length || !estatusEls.length) return;
+      const totalEl = totalEls[0];
+      const inputsAnticipo = document.querySelectorAll(`.campo-editable[data-id="${id}"][data-campo="anticipo"]`);
+      const inputsLiquidacion = document.querySelectorAll(`.campo-editable[data-id="${id}"][data-campo="liquidacion"]`);
+      if (!inputsAnticipo.length || !inputsLiquidacion.length) return;
+      // Si el cambio vino de una de las dos copias del campo (tabla o tarjeta), la otra copia se
+      // sincroniza primero, para no calcular el saldo con el valor viejo de la copia sin tocar.
+      if (inputEditado?.dataset.campo === 'anticipo') inputsAnticipo.forEach(el => { el.value = inputEditado.value; });
+      if (inputEditado?.dataset.campo === 'liquidacion') inputsLiquidacion.forEach(el => { el.value = inputEditado.value; });
       const sinTotal = totalEl.dataset.total === '';
       const total = sinTotal ? 0 : Number(totalEl.dataset.total);
-      const pagado = Number(inputAnticipo.value || 0) + Number(inputLiquidacion.value || 0);
-      if (sinTotal) { saldoEl.textContent = '—'; saldoEl.className = 'text-slate-400'; }
+      const pagado = Number(inputsAnticipo[0].value || 0) + Number(inputsLiquidacion[0].value || 0);
+      let saldoTexto, saldoClase;
+      if (sinTotal) { saldoTexto = '—'; saldoClase = 'text-slate-400'; }
       else {
         const saldo = total - pagado;
-        if (saldo > 0) { saldoEl.textContent = money(saldo); saldoEl.className = 'text-amber-600'; }
-        else if (saldo < 0) { saldoEl.textContent = `+${money(-saldo)} de más`; saldoEl.className = 'text-sky-600'; }
-        else { saldoEl.textContent = money(0); saldoEl.className = 'text-emerald-600'; }
+        if (saldo > 0) { saldoTexto = money(saldo); saldoClase = 'text-amber-600'; }
+        else if (saldo < 0) { saldoTexto = `+${money(-saldo)} de más`; saldoClase = 'text-sky-600'; }
+        else { saldoTexto = money(0); saldoClase = 'text-emerald-600'; }
       }
+      saldoEls.forEach(el => { el.textContent = saldoTexto; el.className = saldoClase; });
       const estatusCalculado = calcularEstatus(pagado, total);
-      estatusEl.className = 'inline-block text-xs font-medium px-3 py-1.5 rounded-full ' + estatusBadge(estatusCalculado);
-      estatusEl.textContent = ETIQUETAS_ESTATUS[estatusCalculado];
+      estatusEls.forEach(el => {
+        el.className = 'inline-block text-xs font-medium px-3 py-1.5 rounded-full ' + estatusBadge(estatusCalculado);
+        el.textContent = ETIQUETAS_ESTATUS[estatusCalculado];
+      });
     }
 
     // Confirmación centrada y reutilizable: muestra el diálogo en medio de la pantalla y
@@ -1010,7 +1027,13 @@
       document.getElementById('pag-info').textContent = `Página ${paginaReservas + 1} de ${totalPaginas}`;
       document.getElementById('btn-pag-prev').disabled = paginaReservas === 0;
       document.getElementById('btn-pag-next').disabled = paginaReservas >= totalPaginas - 1;
-      document.getElementById('tabla-reservas').innerHTML = data.map(r => {
+      // Cada reserva se pinta dos veces con los mismos datos: como fila de tabla (escritorio,
+      // oculta en móvil) y como tarjeta (móvil, oculta en escritorio) — ver botón
+      // "hidden md:block" / "md:hidden" en el HTML. El cálculo de pagado/saldo/estatus/badges se
+      // hace una sola vez por reserva y se usa para armar las dos.
+      const filas = [];
+      const tarjetas = [];
+      data.forEach(r => {
         const pagado = Number(r.anticipo || 0) + Number(r.liquidacion || 0);
         const sinTotal = r.total === null || r.total === undefined;
         const estatusCalculado = calcularEstatus(pagado, Number(r.total || 0));
@@ -1026,17 +1049,21 @@
         }
         const activa = r.fecha_entrada && r.fecha_salida && r.fecha_entrada <= hoy && r.fecha_salida >= hoy;
         const faltan = datosFaltantes(r, mascotasPorCliente[r.cliente_id]);
-        return `
-        <tr class="border-b border-slate-100 odd:bg-slate-50/60 hover:bg-slate-100">
-          <td class="py-2 px-3 text-slate-400 font-mono text-xs">${r.numero_orden ? '#' + String(r.numero_orden).padStart(4, '0') : '—'}</td>
-          <td class="py-2 px-3">
-            <div>${escapeHtml(r.cliente_nombre) || 'Sin definir'}</div>
-            ${(activa || faltan.length) ? `
+        const folio = r.numero_orden ? '#' + String(r.numero_orden).padStart(4, '0') : '—';
+        const badges = (activa || faltan.length) ? `
               <div class="flex items-center gap-1 flex-wrap mt-1">
                 ${activa ? '<span class="shrink-0 whitespace-nowrap text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">🏠 en curso</span>' : ''}
                 ${faltan.length ? `<span title="Faltan: ${escapeHtml(faltan.join(', '))}" class="shrink-0 whitespace-nowrap text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 cursor-help">⚠️ faltan datos</span>` : ''}
               </div>
-            ` : ''}
+            ` : '';
+        const estatusBadgeHtml = `<span data-estatus-id="${r.id}" class="inline-block text-xs font-medium px-3 py-1.5 rounded-full ${estatusBadge(estatusCalculado)}">${ETIQUETAS_ESTATUS[estatusCalculado]}</span>`;
+
+        filas.push(`
+        <tr class="border-b border-slate-100 odd:bg-slate-50/60 hover:bg-slate-100">
+          <td class="py-2 px-3 text-slate-400 font-mono text-xs">${folio}</td>
+          <td class="py-2 px-3">
+            <div>${escapeHtml(r.cliente_nombre) || 'Sin definir'}</div>
+            ${badges}
           </td>
           <td class="py-2 px-3 text-slate-500">${escapeHtml(r.mascota_nombre) || '—'}</td>
           <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha_entrada)}</td>
@@ -1047,19 +1074,64 @@
           <td class="py-2 px-3 text-right">
             <input type="number" step="500" min="0" value="${r.liquidacion ?? ''}" data-id="${r.id}" data-campo="liquidacion" class="w-24 border border-slate-200 rounded px-2 py-1 text-right text-sm campo-editable">
           </td>
-          <td class="py-2 px-3 text-right font-medium" id="total-${r.id}" data-total="${r.total ?? ''}">${r.total == null ? 'Sin definir' : money(r.total)}</td>
+          <td class="py-2 px-3 text-right font-medium" data-total-id="${r.id}" data-total="${r.total ?? ''}">${r.total == null ? 'Sin definir' : money(r.total)}</td>
           <td class="py-2 px-3 text-right font-medium">
-            <span id="saldo-${r.id}" class="${saldoClase}">${saldoTexto}</span>
+            <span data-saldo-id="${r.id}" class="${saldoClase}">${saldoTexto}</span>
           </td>
-          <td class="py-2 px-3">
-            <span id="estatus-${r.id}" class="inline-block text-xs font-medium px-3 py-1.5 rounded-full ${estatusBadge(estatusCalculado)}">${ETIQUETAS_ESTATUS[estatusCalculado]}</span>
-          </td>
+          <td class="py-2 px-3">${estatusBadgeHtml}</td>
           <td class="py-2 px-3 text-right whitespace-nowrap" data-celda-acciones="${r.id}">
             ${botonesAccionesFila(r.id)}
           </td>
         </tr>
-      `;
-      }).join('') || '<tr><td colspan="11" class="py-6 text-center text-slate-400">Sin resultados</td></tr>';
+      `);
+
+        tarjetas.push(`
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <p class="text-[11px] text-slate-400 font-mono">${folio}</p>
+              <p class="font-semibold text-slate-800 truncate">${escapeHtml(r.cliente_nombre) || 'Sin definir'}</p>
+              ${badges}
+            </div>
+            ${estatusBadgeHtml}
+          </div>
+          <div class="grid grid-cols-2 gap-x-3 gap-y-2 mt-3 text-sm">
+            <div>
+              <p class="text-[11px] text-slate-400">Mascota</p>
+              <p class="text-slate-700">${escapeHtml(r.mascota_nombre) || '—'}</p>
+            </div>
+            <div>
+              <p class="text-[11px] text-slate-400">Entrada → Salida</p>
+              <p class="text-slate-700">${fmtDate(r.fecha_entrada)} → ${fmtDate(r.fecha_salida)}</p>
+            </div>
+            <div>
+              <p class="text-[11px] text-slate-400 mb-0.5">Anticipo</p>
+              <input type="number" step="500" min="0" value="${r.anticipo ?? ''}" data-id="${r.id}" data-campo="anticipo" class="w-full border border-slate-200 rounded px-2 py-1 text-sm campo-editable">
+            </div>
+            <div>
+              <p class="text-[11px] text-slate-400 mb-0.5">Liquidación</p>
+              <input type="number" step="500" min="0" value="${r.liquidacion ?? ''}" data-id="${r.id}" data-campo="liquidacion" class="w-full border border-slate-200 rounded px-2 py-1 text-sm campo-editable">
+            </div>
+          </div>
+          <div class="flex items-center justify-between mt-3 pt-3 border-t border-slate-100 text-sm">
+            <div>
+              <p class="text-[11px] text-slate-400">Total</p>
+              <p class="font-medium" data-total-id="${r.id}" data-total="${r.total ?? ''}">${r.total == null ? 'Sin definir' : money(r.total)}</p>
+            </div>
+            <div class="text-right">
+              <p class="text-[11px] text-slate-400">Le falta pagar</p>
+              <p class="font-medium"><span data-saldo-id="${r.id}" class="${saldoClase}">${saldoTexto}</span></p>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 mt-3" data-celda-acciones="${r.id}">
+            ${botonesAccionesFila(r.id)}
+          </div>
+        </div>
+      `);
+      });
+
+      document.getElementById('tabla-reservas').innerHTML = filas.join('') || '<tr><td colspan="11" class="py-6 text-center text-slate-400">Sin resultados</td></tr>';
+      document.getElementById('tarjetas-reservas').innerHTML = tarjetas.join('') || '<p class="py-6 text-center text-slate-400">Sin resultados</p>';
 
       document.querySelectorAll('[data-celda-acciones]').forEach(celda => activarBotonesAccionesFila(celda));
 
@@ -1071,7 +1143,7 @@
           const { error } = await supabase.from('reservas').update({ [campo]: valor }).eq('id', id);
           if (error) { alert(error.message); return; }
           await sincronizarEstatusPago(id);
-          actualizarFilaPago(id);
+          actualizarFilaPago(id, input);
         });
       });
 
