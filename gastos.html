@@ -28,6 +28,7 @@
 
     <div class="flex gap-1 border-b border-slate-200">
       <button data-tab="gastos" class="btn-tab px-4 py-2 text-sm font-medium border-b-2">Gastos</button>
+      <button data-tab="personas" class="btn-tab px-4 py-2 text-sm font-medium border-b-2">Por mes y persona</button>
       <button data-tab="activos" class="btn-tab px-4 py-2 text-sm font-medium border-b-2">Activos y pasivos</button>
       <button data-tab="capital" class="btn-tab px-4 py-2 text-sm font-medium border-b-2">Capital de socios</button>
     </div>
@@ -106,6 +107,34 @@
         <button id="btn-pag-next" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">Siguiente ›</button>
       </div>
     </section>
+    </div>
+
+    <!-- Por mes y persona -->
+    <div id="tab-personas" class="hidden space-y-4">
+      <div class="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h2 class="text-base font-semibold text-slate-900">Pagos por mes y por persona</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Cuánto se le pagó a cada quien cada mes. Toca una cifra para ver el detalle, o el nombre de un mes para ver todos sus gastos.</p>
+        </div>
+        <div class="flex items-center gap-2 text-sm">
+          <button type="button" id="pp-prev" class="px-2 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-500">‹</button>
+          <span id="pp-anio" class="font-semibold text-slate-800 w-12 text-center"></span>
+          <button type="button" id="pp-next" class="px-2 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-500">›</button>
+          <button type="button" id="pp-exportar" class="text-sm text-slate-600 border border-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-50">⬇ CSV</button>
+        </div>
+      </div>
+      <p id="pp-error" class="hidden text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">No se pudieron cargar los datos. Intenta recargar la página.</p>
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table id="pp-tabla" class="w-full text-sm whitespace-nowrap"></table>
+      </div>
+      <p class="text-xs text-slate-400">"Sin persona asignada" son gastos que no están ligados a nadie (croquetas, publicidad, gasolina…). Para asignar uno, ábrelo desde el detalle y elige la persona.</p>
+      <div id="pp-detalle" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h3 id="pp-detalle-titulo" class="text-sm font-semibold text-slate-800"></h3>
+          <button type="button" id="pp-detalle-cerrar" class="text-slate-400 hover:text-slate-600 text-lg leading-none">×</button>
+        </div>
+        <div id="pp-detalle-lista" class="divide-y divide-slate-100"></div>
+      </div>
     </div>
 
     <!-- Activos y pasivos -->
@@ -204,6 +233,10 @@
         <div>
           <label class="block text-xs text-slate-500 mb-1">Categoría</label>
           <select name="categoria_id" id="select-categoria" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></select>
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Persona a quien se le pagó <span class="text-slate-400">(opcional)</span></label>
+          <select name="empleado_id" id="select-empleado" class="w-full border border-slate-300 rounded-lg px-3 py-2"></select>
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Descripción</label>
@@ -395,13 +428,13 @@
 
     const acceso = await requireAccess('gastos');
     if (acceso) {
-      await Promise.all([renderNav('gastos'), cargarCategorias(), cargarGastos(), cargarRecurrentes()]);
+      await Promise.all([renderNav('gastos'), cargarCategorias(), cargarGastos(), cargarRecurrentes(), cargarEmpleados()]);
       configurarTabs();
     }
 
     // ---- Pestañas: Gastos / Activos y pasivos / Capital de socios ----
     function configurarTabs() {
-      const tabs = { gastos: document.getElementById('tab-gastos'), activos: document.getElementById('tab-activos'), capital: document.getElementById('tab-capital') };
+      const tabs = { gastos: document.getElementById('tab-gastos'), personas: document.getElementById('tab-personas'), activos: document.getElementById('tab-activos'), capital: document.getElementById('tab-capital') };
       function mostrarTab(nombre) {
         Object.entries(tabs).forEach(([key, el]) => el.classList.toggle('hidden', key !== nombre));
         document.querySelectorAll('.btn-tab').forEach(btn => {
@@ -412,6 +445,7 @@
       document.querySelectorAll('.btn-tab').forEach(btn => {
         btn.addEventListener('click', async () => {
           mostrarTab(btn.dataset.tab);
+          if (btn.dataset.tab === 'personas') await cargarPorPersona();
           if (btn.dataset.tab === 'activos') await cargarActivos();
           if (btn.dataset.tab === 'capital') await cargarCapital();
         });
@@ -450,7 +484,7 @@
       document.getElementById('tabla-gastos').innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
       let q = supabase
         .from('gastos')
-        .select('id, fecha, descripcion, monto, categoria_id, recurrente_id, categorias_gasto(nombre)', { count: 'exact' })
+        .select('id, fecha, descripcion, monto, categoria_id, recurrente_id, categorias_gasto(nombre), empleados(nombre)', { count: 'exact' })
         // "id" como segundo criterio desempata gastos con la misma fecha exacta (los generados
         // por "Generar gastos de este mes" caen todos el día 1) — sin esto, el orden entre la
         // consulta de count y la de datos (o entre dos páginas distintas) no está garantizado, y
@@ -481,7 +515,7 @@
             <span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">${escapeHtml(g.categorias_gasto?.nombre) || 'Sin categoría'}</span>
             ${g.recurrente_id ? '<span class="text-xs text-emerald-600 ml-1" title="Generado automático">↻</span>' : ''}
           </td>
-          <td class="py-2 px-3 text-slate-500">${escapeHtml(g.descripcion) || '—'}</td>
+          <td class="py-2 px-3 text-slate-500">${g.empleados?.nombre ? `<span class="text-slate-700 font-medium">${escapeHtml(g.empleados.nombre)}</span> · ` : ''}${escapeHtml(g.descripcion) || '—'}</td>
           <td class="py-2 px-3 text-right font-medium">${money(g.monto)}</td>
           <td class="py-2 px-3 text-right">
             <button data-id="${g.id}" class="btn-editar-gasto text-xs text-slate-500 hover:text-slate-900">Editar</button>
@@ -580,6 +614,7 @@
       if (gasto) {
         formGasto.fecha.value = gasto.fecha || '';
         formGasto.categoria_id.value = gasto.categoria_id || '';
+        formGasto.empleado_id.value = gasto.empleado_id || '';
         formGasto.descripcion.value = gasto.descripcion || '';
         formGasto.monto.value = gasto.monto ?? '';
       }
@@ -600,6 +635,7 @@
       cerrarModalGasto();
       paginaGastos = 0;
       cargarGastos();
+      refrescarPorPersona();
     });
 
     formGasto.addEventListener('submit', async (e) => {
@@ -611,6 +647,7 @@
         const payload = {
           fecha: fd.get('fecha'),
           categoria_id: fd.get('categoria_id'),
+          empleado_id: fd.get('empleado_id') || null,
           descripcion: fd.get('descripcion') || null,
           monto: Number(fd.get('monto')),
         };
@@ -622,9 +659,159 @@
         cerrarModalGasto();
         paginaGastos = 0;
         cargarGastos();
+        refrescarPorPersona();
       } finally {
         btn.disabled = false;
       }
+    });
+
+
+    // ---- Personas (empleados) y pestaña "Por mes y persona" ----
+    const NOMBRE_SIN_PERSONA = 'Sin persona asignada';
+    const MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    let anioPP = new Date().getFullYear();
+    let gastosPP = [];
+    let ppCargado = false;
+    let ppCarga = 0;
+
+    async function cargarEmpleados() {
+      const { data, error } = await supabase.from('empleados').select('id, nombre').order('nombre');
+      if (error) { console.error(error); }
+      const sel = document.getElementById('select-empleado');
+      sel.innerHTML = '<option value="">— Nadie / no aplica —</option>' +
+        (data || []).map(e => `<option value="${e.id}">${escapeHtml(e.nombre)}</option>`).join('') +
+        '<option value="__nueva__">➕ Agregar persona nueva…</option>';
+    }
+    document.getElementById('select-empleado').addEventListener('change', async (e) => {
+      if (e.target.value !== '__nueva__') return;
+      const nombre = (prompt('Nombre de la persona:') || '').trim().replace(/\s+/g, ' ');
+      if (!nombre) { e.target.value = ''; return; }
+      const { data: existentes } = await supabase.from('empleados').select('id, nombre');
+      const igual = (existentes || []).find(x => normalizarNombre(x.nombre) === normalizarNombre(nombre));
+      let id = igual?.id;
+      if (!id) {
+        const { data, error } = await supabase.from('empleados').insert({ nombre }).select('id').single();
+        if (error) { alert('No se pudo agregar: ' + error.message); e.target.value = ''; return; }
+        id = data.id;
+      }
+      await cargarEmpleados();
+      e.target.value = id;
+    });
+
+    function refrescarPorPersona() { if (ppCargado) cargarPorPersona(); }
+
+    async function cargarPorPersona() {
+      ppCargado = true;
+      const miCarga = ++ppCarga;
+      document.getElementById('pp-anio').textContent = anioPP;
+      const filas = [];
+      for (let desde = 0; ; desde += 1000) {
+        const { data, error } = await supabase.from('gastos')
+          .select('id, fecha, descripcion, monto, empleado_id, categorias_gasto(nombre), empleados(nombre)')
+          .gte('fecha', `${anioPP}-01-01`).lte('fecha', `${anioPP}-12-31`)
+          .order('fecha').order('id').range(desde, desde + 999);
+        if (miCarga !== ppCarga) return; // se cambió de año mientras cargaba
+        if (error) { console.error(error); document.getElementById('pp-error').classList.remove('hidden'); return; }
+        filas.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+      document.getElementById('pp-error').classList.add('hidden');
+      gastosPP = filas;
+      pintarPorPersona();
+    }
+
+    function nombrePersona(g) { return g.empleados?.nombre || NOMBRE_SIN_PERSONA; }
+
+    // Devuelve { personas: [{nombre, meses:[12], total}], totalMes:[12], total }
+    function resumirPorPersona() {
+      const mapa = new Map();
+      const totalMes = new Array(12).fill(0);
+      gastosPP.forEach(g => {
+        const mes = Number(g.fecha.slice(5, 7)) - 1;
+        const nombre = nombrePersona(g);
+        if (!mapa.has(nombre)) mapa.set(nombre, { nombre, meses: new Array(12).fill(0), total: 0 });
+        const fila = mapa.get(nombre);
+        const monto = Number(g.monto || 0);
+        fila.meses[mes] += monto; fila.total += monto; totalMes[mes] += monto;
+      });
+      const personas = [...mapa.values()].sort((a, b) => {
+        if (a.nombre === NOMBRE_SIN_PERSONA) return 1;
+        if (b.nombre === NOMBRE_SIN_PERSONA) return -1;
+        return b.total - a.total;
+      });
+      return { personas, totalMes, total: totalMes.reduce((s, v) => s + v, 0) };
+    }
+
+    function pintarPorPersona() {
+      const { personas, totalMes, total } = resumirPorPersona();
+      const hoy = new Date();
+      const mesActual = hoy.getFullYear() === anioPP ? hoy.getMonth() : -1;
+      const celda = (v, persona, mes) => v
+        ? `<td class="px-3 py-2 text-right"><button type="button" class="pp-celda hover:underline hover:text-indigo-600" data-persona="${escapeHtml(persona)}" data-mes="${mes}">${money(v)}</button></td>`
+        : '<td class="px-3 py-2 text-right text-slate-300">—</td>';
+      const cab = MESES_CORTOS.map((m, i) =>
+        `<th class="px-3 py-2 text-right font-medium ${i === mesActual ? 'text-indigo-600' : ''}"><button type="button" class="pp-mes hover:underline" data-mes="${i}">${m}</button></th>`).join('');
+      const cuerpo = personas.map(p => `
+        <tr class="border-b border-slate-100 hover:bg-slate-50">
+          <td class="px-3 py-2 font-medium text-slate-800 sticky left-0 bg-white ${p.nombre === NOMBRE_SIN_PERSONA ? 'text-slate-500 italic' : ''}">${escapeHtml(p.nombre)}</td>
+          ${p.meses.map((v, i) => celda(v, p.nombre, i)).join('')}
+          <td class="px-3 py-2 text-right font-semibold bg-slate-50">${money(p.total)}</td>
+        </tr>`).join('');
+      document.getElementById('pp-tabla').innerHTML = `
+        <thead class="bg-slate-50"><tr class="text-slate-500 border-b border-slate-200">
+          <th class="px-3 py-2 text-left font-medium sticky left-0 bg-slate-50">Persona</th>${cab}<th class="px-3 py-2 text-right font-medium">Total ${anioPP}</th>
+        </tr></thead>
+        <tbody>${cuerpo || `<tr><td colspan="14" class="py-6 text-center text-slate-400">Sin gastos en ${anioPP}</td></tr>`}</tbody>
+        <tfoot><tr class="border-t-2 border-slate-300 font-semibold bg-slate-50">
+          <td class="px-3 py-2 sticky left-0 bg-slate-50">Total del mes</td>
+          ${totalMes.map(v => `<td class="px-3 py-2 text-right">${v ? money(v) : '<span class="text-slate-300">—</span>'}</td>`).join('')}
+          <td class="px-3 py-2 text-right">${money(total)}</td>
+        </tr></tfoot>`;
+      document.getElementById('pp-detalle').classList.add('hidden');
+    }
+
+    document.getElementById('pp-tabla').addEventListener('click', (e) => {
+      const c = e.target.closest('.pp-celda'), m = e.target.closest('.pp-mes');
+      if (c) mostrarDetallePP(Number(c.dataset.mes), c.dataset.persona);
+      else if (m) mostrarDetallePP(Number(m.dataset.mes), null);
+    });
+    document.getElementById('pp-detalle-cerrar').addEventListener('click', () => document.getElementById('pp-detalle').classList.add('hidden'));
+    document.getElementById('pp-prev').addEventListener('click', () => { anioPP--; cargarPorPersona(); });
+    document.getElementById('pp-next').addEventListener('click', () => { anioPP++; cargarPorPersona(); });
+
+    function mostrarDetallePP(mes, persona) {
+      const lista = gastosPP.filter(g => Number(g.fecha.slice(5, 7)) - 1 === mes && (persona === null || nombrePersona(g) === persona));
+      const total = lista.reduce((s, g) => s + Number(g.monto || 0), 0);
+      document.getElementById('pp-detalle-titulo').textContent =
+        `${persona ? persona + ' — ' : ''}${MESES_CORTOS[mes]} ${anioPP} · ${money(total)}`;
+      document.getElementById('pp-detalle-lista').innerHTML = lista.map(g => `
+        <div class="flex items-center justify-between gap-3 py-2 text-sm">
+          <div class="min-w-0">
+            <p class="text-slate-800 truncate">${persona === null && g.empleados?.nombre ? `<span class="font-medium">${escapeHtml(g.empleados.nombre)}</span> · ` : ''}${escapeHtml(g.descripcion) || '—'}</p>
+            <p class="text-xs text-slate-400">${fmtDate(g.fecha)} · ${escapeHtml(g.categorias_gasto?.nombre) || 'Sin categoría'}</p>
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            <span class="font-medium">${money(g.monto)}</span>
+            <button type="button" data-id="${g.id}" class="pp-editar text-xs text-slate-500 hover:text-slate-900">Editar</button>
+          </div>
+        </div>`).join('') || '<p class="text-sm text-slate-400 py-2">Sin gastos.</p>';
+      const det = document.getElementById('pp-detalle');
+      det.classList.remove('hidden');
+      det.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    document.getElementById('pp-detalle-lista').addEventListener('click', async (e) => {
+      const b = e.target.closest('.pp-editar');
+      if (!b) return;
+      const { data: g, error } = await supabase.from('gastos').select('*').eq('id', b.dataset.id).single();
+      if (error) { alert('No se pudo abrir el gasto: ' + error.message); return; }
+      abrirModalGasto(g);
+    });
+
+    document.getElementById('pp-exportar').addEventListener('click', () => {
+      const { personas, totalMes, total } = resumirPorPersona();
+      const filas = personas.map(p => [p.nombre, ...p.meses, p.total]);
+      filas.push(['Total del mes', ...totalMes, total]);
+      descargarCSV(`gastos-por-persona-${anioPP}.csv`, ['Persona', ...MESES_CORTOS, `Total ${anioPP}`], filas);
     });
 
     // ---- Modal recurrente ----
