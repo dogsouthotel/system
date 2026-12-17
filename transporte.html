@@ -179,7 +179,7 @@
         return;
       }
 
-      renderDias(desde, hasta, entradas || [], salidas || [], sinFecha || []);
+      renderDias(desde, hasta, entradas || [], salidas || [], sinFecha || [], modo === 'dia');
     }
 
     function estatusBadge(estatus) {
@@ -272,7 +272,7 @@
       `;
     }
 
-    function renderDias(desde, hasta, entradas, salidas, sinFecha) {
+    function renderDias(desde, hasta, entradas, salidas, sinFecha, esVistaDia) {
       const soloTransporte = document.getElementById('f-solo-transporte').checked;
       const dias = [];
       let cur = new Date(desde + 'T00:00:00');
@@ -292,7 +292,7 @@
         if (ents.length === 0 && sals.length === 0) return '';
         return `
           <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-            <p class="text-sm font-semibold text-slate-800 mb-2">${fmtDiaLargo(diaStr)}</p>
+            ${esVistaDia ? '' : `<p class="text-sm font-semibold text-slate-800 mb-2">${fmtDiaLargo(diaStr)}</p>`}
             ${ents.length ? `
               <p class="text-xs font-medium text-emerald-700 mt-2 mb-1">🚗 Llegan (${ents.length})</p>
               <div>${ents.map(r => filaReserva(r, 'entrada')).join('')}</div>

@@ -523,7 +523,7 @@
       document.getElementById('btn-pag-next').disabled = paginaGastos >= totalPaginas - 1;
 
       document.getElementById('tabla-gastos').innerHTML = (data || []).map(g => `
-        <tr class="border-b border-slate-100 hover:bg-slate-50">
+        <tr class="border-b border-slate-100 odd:bg-slate-50/60 hover:bg-slate-100">
           <td class="py-2 px-3 text-slate-500">${fmtDate(g.fecha)}</td>
           <td class="py-2 px-3">
             <span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">${escapeHtml(g.categorias_gasto?.nombre) || 'Sin categoría'}</span>
@@ -596,7 +596,7 @@
         return;
       }
       document.getElementById('tabla-recurrentes').innerHTML = (data || []).map(r => `
-        <tr class="border-b border-slate-100 hover:bg-slate-50">
+        <tr class="border-b border-slate-100 odd:bg-slate-50/60 hover:bg-slate-100">
           <td class="py-2 px-3">${escapeHtml(r.descripcion)}</td>
           <td class="py-2 px-3"><span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">${escapeHtml(r.categorias_gasto?.nombre) || 'Sin categoría'}</span></td>
           <td class="py-2 px-3 text-right font-medium">${money(r.monto)}</td>
@@ -776,7 +776,7 @@
       const cab = MESES_CORTOS.map((m, i) =>
         `<th class="px-3 py-2 text-right font-medium ${i === mesActual ? 'text-indigo-600' : ''}"><button type="button" class="pp-mes hover:underline" data-mes="${i}">${m}</button></th>`).join('');
       const cuerpo = personas.map(p => `
-        <tr class="border-b border-slate-100 hover:bg-slate-50">
+        <tr class="border-b border-slate-100 hover:bg-slate-100">
           <td class="px-3 py-2 font-medium text-slate-800 sticky left-0 bg-white ${p.nombre === NOMBRE_SIN_PERSONA ? 'text-slate-500 italic' : ''}">${escapeHtml(p.nombre)}</td>
           ${p.meses.map((v, i) => celda(v, p.nombre, i)).join('')}
           <td class="px-3 py-2 text-right font-semibold bg-slate-50">${money(p.total)}</td>
@@ -1096,7 +1096,7 @@
       document.getElementById('total-capital-contable').textContent = money(totalActivos - totalPasivos);
 
       document.getElementById('tabla-activos').innerHTML = (data || []).map(r => `
-        <tr class="border-b border-slate-100 hover:bg-slate-50">
+        <tr class="border-b border-slate-100 odd:bg-slate-50/60 hover:bg-slate-100">
           <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha)}</td>
           <td class="py-2 px-3">
             <span class="text-xs px-2 py-0.5 rounded-full ${r.tipo === 'activo' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${r.tipo === 'activo' ? 'Activo' : 'Pasivo'}</span>
@@ -1225,7 +1225,7 @@
           </thead>
           <tbody>
             ${filasResumen.map(s => `
-              <tr class="border-b border-slate-100">
+              <tr class="border-b border-slate-100 odd:bg-slate-50/60 hover:bg-slate-100">
                 <td class="py-2 px-3 font-medium text-slate-800">${escapeHtml(s.nombre)}</td>
                 <td class="py-2 px-3 text-right text-emerald-600">${money(s.aportado)}</td>
                 <td class="py-2 px-3 text-right text-amber-600">${money(s.retirado)}</td>
@@ -1237,7 +1237,7 @@
       `;
 
       document.getElementById('tabla-capital').innerHTML = (data || []).map(r => `
-        <tr class="border-b border-slate-100 hover:bg-slate-50">
+        <tr class="border-b border-slate-100 odd:bg-slate-50/60 hover:bg-slate-100">
           <td class="py-2 px-3 text-slate-500">${fmtDate(r.fecha)}</td>
           <td class="py-2 px-3 font-medium text-slate-800">${escapeHtml(r.socio) || '—'}</td>
           <td class="py-2 px-3">
