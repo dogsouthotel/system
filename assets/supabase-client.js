@@ -40,17 +40,24 @@ export function tienePagina(perfil, pagina) {
 
 // Mapa de cada pagina a su URL, usado para mandar al usuario a algo que sí pueda ver.
 const URL_PAGINA = {
-  dashboard: 'index.html', reservas: 'reservas.html', solicitudes: 'solicitudes.html', gastos: 'gastos.html',
+  dashboard: 'index.html', reservas: 'reservas.html', gastos: 'gastos.html',
   transporte: 'transporte.html', ajustes: 'ajustes.html', usuarios: 'usuarios.html',
 };
+
+// Primera página de la lista que sigue siendo válida (existe en URL_PAGINA). Si alguien tiene en
+// paginas_permitidas una clave que ya no existe (ej. una página que se quitó de la app), no se
+// debe quedar atorado ahí: se salta esa y usa la siguiente que sí sirva.
+function primeraPaginaValida(paginasPermitidas) {
+  return (paginasPermitidas || []).find(p => URL_PAGINA[p]) || null;
+}
 
 // A qué página mandar a este perfil al iniciar sesión (o si intenta entrar a una que no puede
 // ver): admin siempre va al Dashboard; si no, a la primera página que sí tenga permitida.
 // Se exporta de aquí (no se duplica en login.html) para que nunca queden desincronizados.
 export function destinoPorPerfil(perfil) {
   if (esAdmin(perfil)) return 'index.html';
-  const primera = (perfil?.paginas_permitidas || [])[0];
-  return primera ? (URL_PAGINA[primera] || 'sin-acceso.html') : 'sin-acceso.html';
+  const primera = primeraPaginaValida(perfil?.paginas_permitidas);
+  return primera ? URL_PAGINA[primera] : 'sin-acceso.html';
 }
 
 // Exige sesión + que el perfil tenga acceso a esta pagina (admin siempre pasa).
@@ -63,8 +70,8 @@ export async function requireAccess(pagina) {
   if (perfil && tienePagina(perfil, pagina)) {
     return { session, perfil };
   }
-  const otraPagina = (perfil?.paginas_permitidas || [])[0];
-  window.location.href = otraPagina ? (URL_PAGINA[otraPagina] || 'sin-acceso.html') : 'sin-acceso.html';
+  const otraPagina = primeraPaginaValida(perfil?.paginas_permitidas);
+  window.location.href = otraPagina ? URL_PAGINA[otraPagina] : 'sin-acceso.html';
   return null;
 }
 
@@ -77,8 +84,8 @@ export async function requireAdmin() {
   if (perfil && esAdmin(perfil)) {
     return { session, perfil };
   }
-  const otraPagina = (perfil?.paginas_permitidas || [])[0];
-  window.location.href = otraPagina ? (URL_PAGINA[otraPagina] || 'sin-acceso.html') : 'sin-acceso.html';
+  const otraPagina = primeraPaginaValida(perfil?.paginas_permitidas);
+  window.location.href = otraPagina ? URL_PAGINA[otraPagina] : 'sin-acceso.html';
   return null;
 }
 
