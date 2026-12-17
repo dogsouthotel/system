@@ -36,8 +36,14 @@
 
     <p id="dashboard-error" class="hidden text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">No se pudieron cargar algunos datos del dashboard. Las cifras de abajo pueden estar incompletas — intenta recargar la página.</p>
 
+    <div class="flex gap-1 bg-slate-100 rounded-lg p-1 w-fit">
+      <button data-tab="resumen" class="dash-tab-btn px-3 py-1.5 rounded-md text-sm font-medium">Resumen</button>
+      <button data-tab="finanzas" class="dash-tab-btn px-3 py-1.5 rounded-md text-sm font-medium">Finanzas</button>
+      <button data-tab="balance" class="dash-tab-btn px-3 py-1.5 rounded-md text-sm font-medium">Balance</button>
+    </div>
+
     <!-- KPI cards -->
-    <div data-seccion="kpis">
+    <div data-seccion="kpis" data-tab="resumen">
       <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
         <span>⠿ Resumen del mes</span>
         <div class="flex gap-1">
@@ -74,7 +80,7 @@
     </div>
 
     <!-- Calendario de ocupación del hotel -->
-    <div data-seccion="calendario">
+    <div data-seccion="calendario" data-tab="resumen">
       <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
         <span>⠿ Ocupación del hotel</span>
         <div class="flex gap-1">
@@ -112,7 +118,7 @@
     </div>
 
     <!-- Charts row -->
-    <div data-seccion="charts">
+    <div data-seccion="charts" data-tab="finanzas">
       <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
         <span>⠿ Gráficas</span>
         <div class="flex gap-1">
@@ -139,7 +145,7 @@
     </div>
 
     <!-- Resumen trimestral -->
-    <div data-seccion="trimestres">
+    <div data-seccion="trimestres" data-tab="finanzas">
       <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
         <span>⠿ Resumen por trimestre</span>
         <div class="flex gap-1">
@@ -172,7 +178,7 @@
     </div>
 
     <!-- Balance general -->
-    <div data-seccion="balance">
+    <div data-seccion="balance" data-tab="balance">
       <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
         <span>⠿ Balance general</span>
         <div class="flex gap-1">
@@ -204,7 +210,7 @@
     </div>
 
     <!-- Pagos pendientes -->
-    <div data-seccion="pendientes">
+    <div data-seccion="pendientes" data-tab="resumen">
       <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
         <span>⠿ Clientes con saldo pendiente</span>
         <div class="flex gap-1">
@@ -255,24 +261,37 @@
 
     // Orden de las secciones del dashboard (se puede reacomodar con "Reordenar secciones"; se
     // guarda en este navegador con localStorage — es una preferencia personal de quién lo mira,
-    // no algo que haya que compartir entre dispositivos).
-    const SECCIONES_DASHBOARD = ['kpis', 'calendario', 'charts', 'trimestres', 'balance', 'pendientes'];
+    // no algo que haya que compartir entre dispositivos). El orden se guarda por pestaña: cada
+    // pestaña (Resumen/Finanzas/Balance) tiene su propia lista independiente.
+    const SECCIONES_POR_TAB = {
+      resumen: ['kpis', 'calendario', 'pendientes'],
+      finanzas: ['charts', 'trimestres'],
+      balance: ['balance'],
+    };
     const CLAVE_ORDEN_DASHBOARD = 'dogsout_dashboard_orden';
     let modoReordenar = false;
+    let tabDashboardActual = 'resumen';
 
-    function ordenGuardado() {
+    function ordenGuardadoTodo() {
       try {
         const guardado = JSON.parse(localStorage.getItem(CLAVE_ORDEN_DASHBOARD) || 'null');
-        if (Array.isArray(guardado) && guardado.length === SECCIONES_DASHBOARD.length && SECCIONES_DASHBOARD.every(s => guardado.includes(s))) return guardado;
+        if (guardado && typeof guardado === 'object' && !Array.isArray(guardado)) return guardado;
       } catch {}
-      return SECCIONES_DASHBOARD.slice();
+      return {};
     }
 
-    function ordenActual() {
-      return Array.from(document.querySelectorAll('main > [data-seccion]')).map(el => el.dataset.seccion);
+    function ordenGuardado(tab) {
+      const secciones = SECCIONES_POR_TAB[tab];
+      const guardado = ordenGuardadoTodo()[tab];
+      if (Array.isArray(guardado) && guardado.length === secciones.length && secciones.every(s => guardado.includes(s))) return guardado;
+      return secciones.slice();
     }
 
-    function aplicarOrdenSecciones(orden) {
+    function ordenActual(tab) {
+      return Array.from(document.querySelectorAll(`main > [data-seccion][data-tab="${tab}"]`)).map(el => el.dataset.seccion);
+    }
+
+    function aplicarOrdenSecciones(tab, orden) {
       const main = document.querySelector('main');
       orden.forEach(clave => {
         const el = document.querySelector(`[data-seccion="${clave}"]`);
@@ -280,8 +299,8 @@
       });
     }
 
-    function actualizarBotonesOrden() {
-      const orden = ordenActual();
+    function actualizarBotonesOrden(tab) {
+      const orden = ordenActual(tab);
       orden.forEach((clave, i) => {
         const el = document.querySelector(`[data-seccion="${clave}"]`);
         el.querySelector('.btn-subir-seccion').disabled = i === 0;
@@ -290,18 +309,21 @@
     }
 
     function moverSeccion(clave, direccion) {
-      const orden = ordenActual();
+      const el = document.querySelector(`[data-seccion="${clave}"]`);
+      const tab = el.dataset.tab;
+      const orden = ordenActual(tab);
       const i = orden.indexOf(clave);
       const j = i + direccion;
       if (j < 0 || j >= orden.length) return;
       [orden[i], orden[j]] = [orden[j], orden[i]];
-      aplicarOrdenSecciones(orden);
-      localStorage.setItem(CLAVE_ORDEN_DASHBOARD, JSON.stringify(orden));
-      actualizarBotonesOrden();
+      aplicarOrdenSecciones(tab, orden);
+      const todo = ordenGuardadoTodo();
+      todo[tab] = orden;
+      localStorage.setItem(CLAVE_ORDEN_DASHBOARD, JSON.stringify(todo));
+      actualizarBotonesOrden(tab);
     }
 
-    aplicarOrdenSecciones(ordenGuardado());
-    actualizarBotonesOrden();
+    Object.keys(SECCIONES_POR_TAB).forEach(tab => aplicarOrdenSecciones(tab, ordenGuardado(tab)));
 
     document.querySelectorAll('[data-seccion]').forEach(el => {
       el.querySelector('.btn-subir-seccion').addEventListener('click', () => moverSeccion(el.dataset.seccion, -1));
@@ -316,6 +338,24 @@
       });
       document.getElementById('btn-reordenar').textContent = modoReordenar ? 'Listo' : 'Reordenar secciones';
     });
+
+    function mostrarTabDashboard(tab) {
+      tabDashboardActual = tab;
+      document.querySelectorAll('[data-seccion]').forEach(el => {
+        el.classList.toggle('hidden', el.dataset.tab !== tab);
+      });
+      document.querySelectorAll('.dash-tab-btn').forEach(btn => {
+        const activo = btn.dataset.tab === tab;
+        btn.className = 'dash-tab-btn px-3 py-1.5 rounded-md text-sm font-medium ' + (activo ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-800');
+      });
+      actualizarBotonesOrden(tab);
+    }
+
+    document.querySelectorAll('.dash-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => mostrarTabDashboard(btn.dataset.tab));
+    });
+
+    mostrarTabDashboard('resumen');
 
     const acceso = await requireAccess('dashboard');
     if (acceso) {
@@ -640,6 +680,29 @@
       });
 
       // Balance general
+      // Activos y pasivos: cuando varios movimientos comparten la misma categoría (p. ej. varios
+      // depósitos de "Efectivo en caja" en fechas distintas), antes salían como renglones sueltos
+      // — una lista plana de 40+ líneas sin ningún total intermedio. Aquí se agrupan por
+      // categoría con un subtotal, y si una categoría tiene más de un movimiento se puede
+      // desplegar para ver cada uno con su fecha.
+      function agruparPorCategoriaHtml(items) {
+        const grupos = new Map();
+        items.forEach(c => {
+          const cat = c.categoria || 'Sin categoría';
+          if (!grupos.has(cat)) grupos.set(cat, []);
+          grupos.get(cat).push(c);
+        });
+        const ordenadas = [...grupos.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+        return ordenadas.map(([cat, movs]) => {
+          const subtotal = movs.reduce((s, c) => s + Number(c.monto), 0);
+          if (movs.length === 1) {
+            return `<li class="flex justify-between"><span class="text-slate-600">${escapeHtml(cat)}</span><span>${money(subtotal)}</span></li>`;
+          }
+          const detalle = movs.map(c => `<li class="flex justify-between pl-3 text-slate-500"><span>${c.fecha ? fmtDate(c.fecha) + ' — ' : ''}${escapeHtml(c.concepto || cat)}</span><span>${money(c.monto)}</span></li>`).join('');
+          return `<li><details class="group"><summary class="flex justify-between items-center cursor-pointer list-none text-slate-600 hover:text-slate-900"><span>${escapeHtml(cat)} <span class="text-slate-400">(${movs.length})</span> <span class="text-slate-400 group-open:hidden">▸</span><span class="hidden group-open:inline text-slate-400">▾</span></span><span>${money(subtotal)}</span></summary><ul class="space-y-1 mt-1">${detalle}</ul></details></li>`;
+        }).join('');
+      }
+
       const { data: capital, error: errCapital } = await pCapital;
       if (errCapital) mostrarErrorDashboard(errCapital);
       const cap = capital || [];
@@ -662,7 +725,7 @@
         document.getElementById('balance-fecha').textContent = rows.length ? 'Historial desde: ' + fmtMes(rows[0].mes) : '';
 
         document.getElementById('balance-activos').innerHTML =
-          activos.map(c => `<li class="flex justify-between"><span class="text-slate-600">${escapeHtml(c.categoria)}</span><span>${money(c.monto)}</span></li>`).join('') +
+          agruparPorCategoriaHtml(activos) +
           `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(totalActivos)}</span></li>`;
 
         document.getElementById('balance-pasivos').innerHTML =
