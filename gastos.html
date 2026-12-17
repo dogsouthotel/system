@@ -114,13 +114,27 @@
       <div class="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 class="text-base font-semibold text-slate-900">Pagos por mes y por persona</h2>
-          <p class="text-xs text-slate-500 mt-0.5">Cuánto se le pagó a cada quien cada mes. Toca una cifra para ver el detalle, o el nombre de un mes para ver todos sus gastos.</p>
+          <p class="text-xs text-slate-500 mt-0.5">Elige un mes para ver la nómina de cada persona. Abajo, el resumen de todo el año.</p>
         </div>
         <div class="flex items-center gap-2 text-sm">
           <button type="button" id="pp-prev" class="px-2 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-500">‹</button>
           <span id="pp-anio" class="font-semibold text-slate-800 w-12 text-center"></span>
           <button type="button" id="pp-next" class="px-2 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-500">›</button>
           <button type="button" id="pp-exportar" class="text-sm text-slate-600 border border-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-50">⬇ CSV</button>
+        </div>
+      </div>
+      <!-- Nómina del mes, en tarjetas -->
+      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+        <div id="nm-chips" class="flex gap-2 overflow-x-auto pb-1"></div>
+        <div id="nm-resumen" class="rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white p-4 sm:p-5 flex flex-wrap items-end justify-between gap-3"></div>
+        <div id="nm-tarjetas" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </section>
+
+      <div class="flex items-center justify-between flex-wrap gap-2 pt-2">
+        <h3 class="text-sm font-semibold text-slate-800">Resumen del año</h3>
+        <div class="inline-flex rounded-lg border border-slate-300 overflow-hidden text-xs">
+          <button type="button" id="pp-solo-nomina" class="px-3 py-1.5">Solo nómina</button>
+          <button type="button" id="pp-todos" class="px-3 py-1.5 border-l border-slate-300">Todos los gastos</button>
         </div>
       </div>
       <p id="pp-error" class="hidden text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">No se pudieron cargar los datos. Intenta recargar la página.</p>
@@ -673,6 +687,9 @@
     let gastosPP = [];
     let ppCargado = false;
     let ppCarga = 0;
+    let soloNomina = true;
+    let mesPP = new Date().getMonth();
+    const COLORES_AVATAR = ['bg-indigo-500', 'bg-emerald-500', 'bg-rose-500', 'bg-amber-500', 'bg-sky-500', 'bg-violet-500', 'bg-teal-500', 'bg-fuchsia-500'];
 
     async function cargarEmpleados() {
       const { data, error } = await supabase.from('empleados').select('id, nombre').order('nombre');
@@ -708,7 +725,7 @@
       for (let desde = 0; ; desde += 1000) {
         const { data, error } = await supabase.from('gastos')
           .select('id, fecha, descripcion, monto, empleado_id, categorias_gasto(nombre), empleados(nombre)')
-          .gte('fecha', `${anioPP}-01-01`).lte('fecha', `${anioPP}-12-31`)
+          .gte('fecha', `${anioPP - 1}-12-01`).lte('fecha', `${anioPP}-12-31`)
           .order('fecha').order('id').range(desde, desde + 999);
         if (miCarga !== ppCarga) return; // se cambió de año mientras cargaba
         if (error) { console.error(error); document.getElementById('pp-error').classList.remove('hidden'); return; }
@@ -718,15 +735,22 @@
       document.getElementById('pp-error').classList.add('hidden');
       gastosPP = filas;
       pintarPorPersona();
+      pintarNomina();
     }
 
+    function esNomina(g) { return normalizarNombre(g.categorias_gasto?.nombre || '') === 'nomina'; }
+    // Gastos del año mostrado (la consulta trae también diciembre del año anterior, solo para
+    // poder comparar enero contra el mes previo en las tarjetas).
+    function gastosVisibles() {
+      return gastosPP.filter(g => g.fecha.startsWith(String(anioPP)) && (!soloNomina || esNomina(g)));
+    }
     function nombrePersona(g) { return g.empleados?.nombre || NOMBRE_SIN_PERSONA; }
 
     // Devuelve { personas: [{nombre, meses:[12], total}], totalMes:[12], total }
     function resumirPorPersona() {
       const mapa = new Map();
       const totalMes = new Array(12).fill(0);
-      gastosPP.forEach(g => {
+      gastosVisibles().forEach(g => {
         const mes = Number(g.fecha.slice(5, 7)) - 1;
         const nombre = nombrePersona(g);
         if (!mapa.has(nombre)) mapa.set(nombre, { nombre, meses: new Array(12).fill(0), total: 0 });
@@ -780,7 +804,7 @@
     document.getElementById('pp-next').addEventListener('click', () => { anioPP++; cargarPorPersona(); });
 
     function mostrarDetallePP(mes, persona) {
-      const lista = gastosPP.filter(g => Number(g.fecha.slice(5, 7)) - 1 === mes && (persona === null || nombrePersona(g) === persona));
+      const lista = gastosVisibles().filter(g => Number(g.fecha.slice(5, 7)) - 1 === mes && (persona === null || nombrePersona(g) === persona));
       const total = lista.reduce((s, g) => s + Number(g.monto || 0), 0);
       document.getElementById('pp-detalle-titulo').textContent =
         `${persona ? persona + ' — ' : ''}${MESES_CORTOS[mes]} ${anioPP} · ${money(total)}`;
@@ -806,6 +830,100 @@
       if (error) { alert('No se pudo abrir el gasto: ' + error.message); return; }
       abrirModalGasto(g);
     });
+
+
+    // ---- Nómina del mes en tarjetas ----
+    function nominaDe(anio, mes) { // mes 0-11 → Map persona → monto
+      const m = new Map();
+      const pref = `${anio}-${String(mes + 1).padStart(2, '0')}`;
+      gastosPP.filter(g => g.fecha.startsWith(pref) && esNomina(g)).forEach(g => {
+        const n = nombrePersona(g);
+        m.set(n, (m.get(n) || 0) + Number(g.monto || 0));
+      });
+      return m;
+    }
+    const sumaMapa = (m) => [...m.values()].reduce((s, v) => s + v, 0);
+    function colorAvatar(nombre) {
+      let h = 0; for (const c of nombre) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+      return COLORES_AVATAR[h % COLORES_AVATAR.length];
+    }
+    function deltaHtml(actual, previo, claro) {
+      if (previo === undefined) return `<span class="${claro ? 'text-white/70' : 'text-sky-600'}">nuevo este mes</span>`;
+      const d = actual - previo;
+      if (d === 0) return `<span class="${claro ? 'text-white/70' : 'text-slate-400'}">igual que el mes anterior</span>`;
+      const sube = d > 0; // en nómina, subir = pagar más
+      const color = claro ? 'text-white/90' : (sube ? 'text-amber-600' : 'text-emerald-600');
+      return `<span class="${color}">${sube ? '▲' : '▼'} ${money(Math.abs(d))} vs mes anterior</span>`;
+    }
+
+    function pintarNomina() {
+      const nombresMes = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+      // Chips de meses con su total
+      const hoy = new Date();
+      document.getElementById('nm-chips').innerHTML = MESES_CORTOS.map((m, i) => {
+        const t = sumaMapa(nominaDe(anioPP, i));
+        const sel = i === mesPP;
+        const esHoy = hoy.getFullYear() === anioPP && hoy.getMonth() === i;
+        return `<button type="button" data-mes="${i}" class="nm-chip shrink-0 rounded-xl border px-3 py-2 text-left min-w-[84px] ${sel ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 hover:border-slate-400 text-slate-700'}">
+          <div class="text-xs ${sel ? 'text-white/70' : 'text-slate-400'}">${m}${esHoy ? ' •' : ''}</div>
+          <div class="text-sm font-semibold">${t ? money(t) : '—'}</div></button>`;
+      }).join('');
+
+      const actual = nominaDe(anioPP, mesPP);
+      const prevAnio = mesPP === 0 ? anioPP - 1 : anioPP, prevMes = mesPP === 0 ? 11 : mesPP - 1;
+      const previo = nominaDe(prevAnio, prevMes);
+      const total = sumaMapa(actual), totalPrevio = sumaMapa(previo);
+      document.getElementById('nm-resumen').innerHTML = `
+        <div>
+          <p class="text-xs uppercase tracking-wide text-white/70">Nómina de ${nombresMes[mesPP]} ${anioPP}</p>
+          <p class="text-3xl sm:text-4xl font-bold mt-1">${money(total)}</p>
+          <p class="text-xs mt-1">${previo.size || totalPrevio ? deltaHtml(total, totalPrevio, true) : '<span class="text-white/70">sin nómina el mes anterior</span>'}</p>
+        </div>
+        <div class="text-right text-sm text-white/90">
+          <p><span class="text-2xl font-semibold">${actual.size}</span> persona(s)</p>
+          ${actual.size ? `<p class="text-xs text-white/70">promedio ${money(total / actual.size)}</p>` : ''}
+        </div>`;
+
+      const anualPorPersona = new Map();
+      for (let m = 0; m <= mesPP; m++) nominaDe(anioPP, m).forEach((v, n) => anualPorPersona.set(n, (anualPorPersona.get(n) || 0) + v));
+      const orden = [...actual.entries()].sort((a, b) => b[1] - a[1]);
+      document.getElementById('nm-tarjetas').innerHTML = orden.map(([nombre, monto]) => {
+        const pct = total ? Math.round(monto / total * 100) : 0;
+        const inicial = nombre === NOMBRE_SIN_PERSONA ? '?' : nombre.trim()[0].toUpperCase();
+        return `<button type="button" data-persona="${escapeHtml(nombre)}" class="nm-tarjeta text-left rounded-xl border border-slate-200 p-4 hover:shadow-md hover:border-slate-300 transition bg-white">
+          <div class="flex items-center gap-3">
+            <div class="h-10 w-10 rounded-full ${colorAvatar(nombre)} text-white font-bold flex items-center justify-center">${escapeHtml(inicial)}</div>
+            <div class="min-w-0 flex-1">
+              <p class="font-semibold text-slate-800 truncate">${escapeHtml(nombre)}</p>
+              <p class="text-[11px] text-slate-400">${pct}% de la nómina del mes</p>
+            </div>
+          </div>
+          <p class="text-2xl font-bold text-slate-900 mt-3">${money(monto)}</p>
+          <div class="h-1.5 rounded-full bg-slate-100 mt-2 overflow-hidden"><div class="h-full rounded-full ${colorAvatar(nombre)}" style="width:${pct}%"></div></div>
+          <p class="text-xs mt-2">${deltaHtml(monto, previo.get(nombre), false)}</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Acumulado ${anioPP} (hasta ${MESES_CORTOS[mesPP]}): ${money(anualPorPersona.get(nombre) || 0)}</p>
+        </button>`;
+      }).join('') || '<p class="text-sm text-slate-400 col-span-full text-center py-6">No hay nómina registrada en este mes.</p>';
+    }
+
+    document.getElementById('nm-chips').addEventListener('click', (e) => {
+      const c = e.target.closest('.nm-chip');
+      if (c) { mesPP = Number(c.dataset.mes); pintarNomina(); }
+    });
+    document.getElementById('nm-tarjetas').addEventListener('click', (e) => {
+      const t = e.target.closest('.nm-tarjeta');
+      if (!t) return;
+      // El detalle de la tabla de abajo trabaja con la nómina del año mostrado
+      if (!soloNomina) { soloNomina = true; pintarPorPersona(); marcarToggle(); }
+      mostrarDetallePP(mesPP, t.dataset.persona);
+    });
+    function marcarToggle() {
+      document.getElementById('pp-solo-nomina').className = 'px-3 py-1.5 ' + (soloNomina ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-50');
+      document.getElementById('pp-todos').className = 'px-3 py-1.5 border-l border-slate-300 ' + (!soloNomina ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-50');
+    }
+    document.getElementById('pp-solo-nomina').addEventListener('click', () => { soloNomina = true; marcarToggle(); pintarPorPersona(); });
+    document.getElementById('pp-todos').addEventListener('click', () => { soloNomina = false; marcarToggle(); pintarPorPersona(); });
+    marcarToggle();
 
     document.getElementById('pp-exportar').addEventListener('click', () => {
       const { personas, totalMes, total } = resumirPorPersona();
