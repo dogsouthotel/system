@@ -91,6 +91,20 @@
       </div>
     </div>
 
+    <!-- Detalle de un día del calendario -->
+    <div id="modal-dia" class="hidden fixed inset-0 z-50 bg-black/40 items-center justify-center p-4">
+      <div class="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[85vh] flex flex-col">
+        <div class="flex items-start justify-between p-4 border-b border-slate-200">
+          <div>
+            <h3 id="modal-dia-titulo" class="font-semibold text-slate-800"></h3>
+            <p id="modal-dia-resumen" class="text-xs text-slate-500"></p>
+          </div>
+          <button type="button" id="modal-dia-cerrar" class="text-slate-400 hover:text-slate-600 text-xl leading-none" aria-label="Cerrar">×</button>
+        </div>
+        <div id="modal-dia-lista" class="p-4 space-y-2 overflow-y-auto"></div>
+      </div>
+    </div>
+
     <!-- Charts row -->
     <div data-seccion="charts">
       <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
@@ -223,6 +237,7 @@
     let filasFinanzas = [];
     let pendientesTodos = [];
     let modoTrimestre = 'normal';
+    let reservasCalendario = [];
     let capacidadHotel = 0; // 0 = sin límite configurado en Ajustes
     let cargaMesId = 0;
 
@@ -406,7 +421,7 @@
       const cont = document.getElementById('calendario-ocupacion');
       const inicioMes = `${anio}-${String(mes).padStart(2, '0')}-01`;
       const finMes = fechaISO(new Date(anio, mes, 0)); // último día del mes
-      const { data, error } = await supabase.from('reservas').select('fecha_entrada, fecha_salida')
+      const { data, error } = await supabase.from('reservas').select('id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, estatus_pago')
         .not('fecha_entrada', 'is', null).not('fecha_salida', 'is', null)
         .lte('fecha_entrada', finMes).gte('fecha_salida', inicioMes);
       // Igual que en cargarKPIsMes: si mientras esta consulta estaba en vuelo se eligió otro mes,
@@ -415,15 +430,18 @@
       if (miCargaId !== undefined && miCargaId !== cargaMesId) return;
       if (error) { mostrarErrorDashboard(error); return; }
       const diasEnMes = new Date(anio, mes, 0).getDate();
+      // Se cuentan PERROS (no reservas), igual que la capacidad en Reservas y en la base de datos.
       const ocupacionPorDia = new Array(diasEnMes + 1).fill(0);
-      (data || []).forEach(r => {
+      reservasCalendario = data || [];
+      reservasCalendario.forEach(r => {
+        const n = contarMascotas(r.mascota_nombre);
         for (let dia = 1; dia <= diasEnMes; dia++) {
           const fechaDia = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
-          if (r.fecha_entrada <= fechaDia && r.fecha_salida >= fechaDia) ocupacionPorDia[dia]++;
+          if (r.fecha_entrada <= fechaDia && r.fecha_salida >= fechaDia) ocupacionPorDia[dia] += n;
         }
       });
       document.getElementById('ocupacion-leyenda').textContent = capacidadHotel > 0
-        ? `Capacidad configurada: ${capacidadHotel} reservas al mismo tiempo`
+        ? `Capacidad configurada: ${capacidadHotel} perros al mismo tiempo · toca un día para ver quiénes están`
         : 'Sin límite de capacidad configurado en Ajustes';
       const primerDiaSemana = new Date(anio, mes - 1, 1).getDay(); // 0 = domingo
       const hoy = hoyLocalIdx(anio, mes);
@@ -444,9 +462,58 @@
         // Hoy se resalta con un color propio (índigo) que no se usa para ningún nivel de
         // ocupación, para que no se confunda con "lleno" o "casi lleno".
         if (dia === hoy) clase = 'bg-indigo-500 text-white font-semibold ring-2 ring-indigo-300';
-        celdas.push(`<div class="rounded-lg py-1.5 ${clase}"><div>${dia}</div><div class="text-[11px]">${ocupados || ''}</div></div>`);
+        const fechaDia = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+        celdas.push(`<button type="button" data-dia="${fechaDia}" class="dia-cal rounded-lg py-1.5 cursor-pointer hover:ring-2 hover:ring-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-400 ${clase}"><div>${dia}</div><div class="text-[11px]">${ocupados || ''}</div></button>`);
       }
       cont.innerHTML = celdas.join('');
+    }
+
+    // Mismo conteo que contarMascotas() en reservas.html: "Rex, Fido y Luna" = 3 perros.
+    function contarMascotas(texto) {
+      if (!texto || !texto.trim()) return 1;
+      const limpio = texto.replace(/[,()]+/g, ' ').replace(/\b(y|e)\b/gi, ' ');
+      return limpio.split(/\s+/).filter(Boolean).length || 1;
+    }
+
+    // Clic en un día del calendario: lista de reservas (y perros) que están ese día.
+    document.getElementById('calendario-ocupacion').addEventListener('click', (e) => {
+      const btn = e.target.closest('.dia-cal');
+      if (btn) abrirDetalleDia(btn.dataset.dia);
+    });
+    function cerrarDetalleDia() {
+      const m = document.getElementById('modal-dia');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+    document.getElementById('modal-dia-cerrar').addEventListener('click', cerrarDetalleDia);
+    document.getElementById('modal-dia').addEventListener('click', (e) => { if (e.target.id === 'modal-dia') cerrarDetalleDia(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarDetalleDia(); });
+
+    function abrirDetalleDia(fecha) {
+      const delDia = reservasCalendario.filter(r => r.fecha_entrada <= fecha && r.fecha_salida >= fecha)
+        .sort((a, b) => (a.cliente_nombre || '').localeCompare(b.cliente_nombre || ''));
+      const totalPerros = delDia.reduce((s, r) => s + contarMascotas(r.mascota_nombre), 0);
+      document.getElementById('modal-dia-titulo').textContent = fmtDate(fecha);
+      document.getElementById('modal-dia-resumen').textContent = delDia.length
+        ? `${totalPerros} perro(s) en ${delDia.length} reserva(s)` + (capacidadHotel > 0 ? ` · capacidad ${capacidadHotel}` : '')
+        : 'Sin perros este día';
+      const badgePago = { pagado: 'bg-emerald-100 text-emerald-700', parcial: 'bg-amber-100 text-amber-700', pendiente: 'bg-slate-100 text-slate-600' };
+      document.getElementById('modal-dia-lista').innerHTML = delDia.map(r => {
+        const llega = r.fecha_entrada === fecha, sale = r.fecha_salida === fecha;
+        const etiqueta = llega && sale ? 'Llega y sale hoy' : llega ? 'Llega hoy' : sale ? 'Sale hoy' : 'Hospedado';
+        const color = llega ? 'bg-sky-100 text-sky-700' : sale ? 'bg-violet-100 text-violet-700' : 'bg-emerald-100 text-emerald-700';
+        return `<a href="reservas.html?buscar=${encodeURIComponent(r.cliente_nombre || '')}" class="block border border-slate-200 rounded-lg p-3 hover:bg-slate-50">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-medium text-slate-800">🐾 ${escapeHtml(r.mascota_nombre) || '—'}</span>
+            <span class="text-[11px] px-2 py-0.5 rounded-full ${color}">${etiqueta}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-xs text-slate-500 mt-1">
+            <span>${escapeHtml(r.cliente_nombre) || '—'} · ${fmtDate(r.fecha_entrada)} → ${fmtDate(r.fecha_salida)}</span>
+            <span class="px-2 py-0.5 rounded-full ${badgePago[r.estatus_pago] || badgePago.pendiente}">${escapeHtml(r.estatus_pago || 'pendiente')}</span>
+          </div>
+        </a>`;
+      }).join('') || '<p class="text-sm text-slate-400 text-center py-4">Nadie hospedado ese día.</p>';
+      const m = document.getElementById('modal-dia');
+      m.classList.remove('hidden'); m.classList.add('flex');
     }
 
     // Si el mes mostrado es el mes actual, regresa el día de hoy (para resaltarlo); si no, null.

@@ -58,7 +58,7 @@ export function tienePagina(perfil, pagina) {
 
 // Mapa de cada pagina a su URL, usado para mandar al usuario a algo que sí pueda ver.
 const URL_PAGINA = {
-  dashboard: 'index.html', reservas: 'reservas.html', solicitudes: 'solicitudes.html', gastos: 'gastos.html',
+  dashboard: 'index.html', reservas: 'reservas.html', gastos: 'gastos.html',
   transporte: 'transporte.html', ajustes: 'ajustes.html', usuarios: 'usuarios.html',
 };
 
@@ -81,7 +81,7 @@ export async function requireAccess(pagina) {
   if (perfil && tienePagina(perfil, pagina)) {
     return { session, perfil };
   }
-  const otraPagina = (perfil?.paginas_permitidas || [])[0];
+  const otraPagina = (perfil?.paginas_permitidas || []).find(p => URL_PAGINA[p]);
   window.location.href = otraPagina ? (URL_PAGINA[otraPagina] || 'sin-acceso.html') : 'sin-acceso.html';
   return null;
 }
@@ -95,7 +95,7 @@ export async function requireAdmin() {
   if (perfil && esAdmin(perfil)) {
     return { session, perfil };
   }
-  const otraPagina = (perfil?.paginas_permitidas || [])[0];
+  const otraPagina = (perfil?.paginas_permitidas || []).find(p => URL_PAGINA[p]);
   window.location.href = otraPagina ? (URL_PAGINA[otraPagina] || 'sin-acceso.html') : 'sin-acceso.html';
   return null;
 }
