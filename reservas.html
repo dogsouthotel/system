@@ -36,9 +36,10 @@
     </div>
 
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap gap-3 items-end">
-      <div>
+      <div class="relative">
         <label class="block text-xs text-slate-500 mb-1">Buscar cliente o mascota</label>
-        <input id="f-cliente" type="text" placeholder="Nombre de cliente o mascota..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
+        <input id="f-cliente" type="text" autocomplete="off" placeholder="Nombre de cliente o mascota..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
+        <div id="f-cliente-resultados" class="hidden absolute z-50 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-72 overflow-y-auto text-sm"></div>
       </div>
       <div>
         <label class="block text-xs text-slate-500 mb-1">Estatus de pago <span class="text-slate-400 font-normal">(puedes marcar varios)</span></label>
@@ -1112,6 +1113,44 @@
 
     document.getElementById('btn-filtrar').addEventListener('click', () => { paginaReservas = 0; cargarReservas(); });
     document.getElementById('f-cliente').addEventListener('keydown', e => { if (e.key === 'Enter') { paginaReservas = 0; cargarReservas(); } });
+    activarSugerenciasFiltroCliente();
+
+    // Mientras se escribe en "Buscar cliente o mascota", muestra una lista de nombres parecidos
+    // (clientes y perros) para elegir con un clic — usa buscar_nombres() (RPC), que tolera una
+    // letra equivocada, igual que el buscador del menú de arriba (ver activarBuscadorGlobal en nav.js).
+    function activarSugerenciasFiltroCliente() {
+      const input = document.getElementById('f-cliente');
+      const cont = document.getElementById('f-cliente-resultados');
+      let timeoutSugerencias;
+
+      async function sugerir(texto) {
+        if (!texto || texto.trim().length < 2) { cont.classList.add('hidden'); cont.innerHTML = ''; return; }
+        const { data } = await supabase.rpc('buscar_nombres', { q: texto.trim(), p_limite: 8 });
+        if (!data || data.length === 0) { cont.classList.add('hidden'); cont.innerHTML = ''; return; }
+        cont.innerHTML = data.map(r => `
+          <button type="button" data-nombre="${escapeHtml(r.texto)}" class="w-full text-left px-3 py-2 hover:bg-slate-50 border-b border-slate-50 last:border-0">
+            <span class="font-medium text-slate-800">${escapeHtml(r.texto)}</span>
+            <span class="text-slate-400"> — ${escapeHtml(r.detalle)}</span>
+          </button>
+        `).join('');
+        cont.classList.remove('hidden');
+        cont.querySelectorAll('button[data-nombre]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            input.value = btn.dataset.nombre;
+            cont.classList.add('hidden');
+            paginaReservas = 0;
+            cargarReservas();
+          });
+        });
+      }
+
+      input.addEventListener('input', () => {
+        clearTimeout(timeoutSugerencias);
+        timeoutSugerencias = setTimeout(() => sugerir(input.value), 200);
+      });
+      input.addEventListener('blur', () => setTimeout(() => cont.classList.add('hidden'), 150));
+      input.addEventListener('focus', () => { if (input.value.trim().length >= 2) sugerir(input.value); });
+    }
     // Filtro de estatus: botones tipo chip que se pueden marcar varios a la vez (ninguno marcado
     // = sin filtrar, se ven todos). Cada uno toma el color del estatus que representa, igual que
     // los badges de la lista, para que sea fácil asociarlos de un vistazo.

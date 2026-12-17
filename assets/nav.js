@@ -1,4 +1,4 @@
-import { supabase, signOut, getPerfil, escapeHtml, normalizarNombre } from './supabase-client.js';
+import { supabase, signOut, getPerfil, escapeHtml } from './supabase-client.js';
 
 export async function renderNav(active) {
   const el = document.getElementById('nav');
@@ -88,17 +88,10 @@ function activarBuscadorGlobal(idInput, idResultados) {
 
   async function buscar(texto) {
     if (!texto || texto.trim().length < 2) { cont.classList.add('hidden'); cont.innerHTML = ''; return; }
-    // Se busca sobre nombre_norm (sin acentos, minúsculas) con el texto también sin acentos,
-    // para que buscar "monica" encuentre a "Mónica" igual que si se escribiera con acento.
-    const q = normalizarNombre(texto.trim());
-    const [{ data: clientes }, { data: perros }] = await Promise.all([
-      supabase.from('clientes').select('id, nombre').ilike('nombre_norm', `%${q}%`).limit(6),
-      supabase.from('mascotas').select('id, nombre, clientes(nombre)').ilike('nombre_norm', `%${q}%`).limit(6),
-    ]);
-    const resultados = [
-      ...(clientes || []).map(c => ({ texto: c.nombre, sub: 'Cliente' })),
-      ...(perros || []).map(p => ({ texto: p.clientes?.nombre || p.nombre, sub: `Perro: ${p.nombre}` })),
-    ];
+    // buscar_nombres() (RPC) ya normaliza acentos y, si no hay coincidencia exacta, tolera una
+    // letra equivocada (similitud de trigramas) — así "Migel" también encuentra a "Miguel".
+    const { data } = await supabase.rpc('buscar_nombres', { q: texto.trim(), p_limite: 8 });
+    const resultados = (data || []).map(r => ({ texto: r.texto, sub: r.detalle }));
     if (resultados.length === 0) {
       cont.innerHTML = '<p class="px-3 py-2 text-sm text-slate-400">Sin resultados</p>';
       cont.classList.remove('hidden');
