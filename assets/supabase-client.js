@@ -58,7 +58,7 @@ export function tienePagina(perfil, pagina) {
 
 // Mapa de cada pagina a su URL, usado para mandar al usuario a algo que sí pueda ver.
 const URL_PAGINA = {
-  dashboard: 'index.html', reservas: 'reservas.html', gastos: 'gastos.html',
+  dashboard: 'index.html', reservas: 'reservas.html', calendario: 'calendario.html', gastos: 'gastos.html',
   transporte: 'transporte.html', ajustes: 'ajustes.html', usuarios: 'usuarios.html',
 };
 
