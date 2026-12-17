@@ -167,10 +167,7 @@
 
     const acceso = await requireAccess('ajustes');
     if (acceso) {
-      await renderNav('ajustes');
-      await cargarTarifas();
-      await cargarFestivos();
-      await cargarCamposReserva();
+      await Promise.all([renderNav('ajustes'), cargarTarifas(), cargarFestivos(), cargarCamposReserva()]);
     }
 
     function pedirConfirmacion(texto) {
@@ -201,7 +198,7 @@
     }
 
     // --- Pestañas ---
-    // El nombre de la pestaña activa se guarda en el hash de la URL (ej. #bot) para que, al
+    // El nombre de la pestaña activa se guarda en el hash de la URL (ej. #festivos) para que, al
     // recargar la página o volver con el botón de regresar del navegador, se quede en la misma
     // pestaña en vez de regresar siempre a "Tarifas".
     function activarTab(nombre) {

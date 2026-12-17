@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DogsOut Admin — Calendario</title>
+<link rel="icon" type="image/png" href="assets/img/logo.png">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DogsOut">
+<meta name="theme-color" content="#3B5998">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style> body { font-family: 'Inter', sans-serif; } .font-display { font-family: 'Nunito', sans-serif; } </style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+  <div id="nav"></div>
+
+  <main class="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-4">
+    <div class="flex items-center justify-between flex-wrap gap-3">
+      <h1 class="text-lg font-display font-bold text-slate-900">Calendario de ocupación</h1>
+      <div class="flex items-center gap-2 text-sm">
+        <span id="mes-actual" class="text-slate-500 capitalize"></span>
+        <button type="button" id="btn-mes-prev" title="Mes anterior" class="px-2 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-500">‹</button>
+        <input type="month" id="selector-mes" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-slate-700">
+        <button type="button" id="btn-mes-next" title="Mes siguiente" class="px-2 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-500">›</button>
+        <button type="button" id="btn-mes-hoy" class="text-xs text-slate-500 hover:text-slate-900 underline whitespace-nowrap">Hoy</button>
+      </div>
+    </div>
+
+    <p id="cal-error" class="hidden text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">No se pudo cargar el calendario. Intenta recargar la página.</p>
+
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+      <p id="ocupacion-leyenda" class="text-xs text-slate-400 mb-3"></p>
+      <div id="calendario-ocupacion" class="grid grid-cols-7 gap-1.5 text-center text-xs"></div>
+    </div>
+  </main>
+
+  <!-- Detalle de un día -->
+  <div id="modal-dia" class="hidden fixed inset-0 z-50 bg-black/40 items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[85vh] flex flex-col">
+      <div class="flex items-start justify-between p-4 border-b border-slate-200">
+        <div>
+          <h3 id="modal-dia-titulo" class="font-semibold text-slate-800"></h3>
+          <p id="modal-dia-resumen" class="text-xs text-slate-500"></p>
+        </div>
+        <button type="button" id="modal-dia-cerrar" class="text-slate-400 hover:text-slate-600 text-xl leading-none" aria-label="Cerrar">×</button>
+      </div>
+      <div id="modal-dia-lista" class="p-4 space-y-2 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { supabase, requireAccess, fmtDate, escapeHtml } from './assets/supabase-client.js';
+    import { renderNav } from './assets/nav.js';
+
+    let reservasCalendario = [];
+    let capacidadHotel = 0; // 0 = sin límite configurado en Ajustes
+    let cargaId = 0;
+    const puedeAbrirReservas = { valor: false };
+
+    const acceso = await requireAccess('calendario');
+    if (acceso) {
+      // Solo quien tiene la página Reservas puede abrir una reserva desde el detalle del día.
+      puedeAbrirReservas.valor = acceso.perfil?.rol === 'admin' || (acceso.perfil?.paginas_permitidas || []).includes('reservas');
+      const hoy = new Date();
+      document.getElementById('selector-mes').value = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
+      await Promise.all([renderNav('calendario'), cargarCapacidad()]);
+      await cargarMes(document.getElementById('selector-mes').value);
+    }
+
+    async function cargarCapacidad() {
+      const { data } = await supabase.from('tarifas').select('valor').eq('clave', 'capacidad_hotel_perros').maybeSingle();
+      capacidadHotel = Number(data?.valor || 0);
+    }
+
+    function fechaISO(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // Mismo conteo que contarMascotas() en reservas.html: "Rex, Fido y Luna" = 3 perros.
+    function contarMascotas(texto) {
+      if (!texto || !texto.trim()) return 1;
+      const limpio = texto.replace(/[,()]+/g, ' ').replace(/\b(y|e)\b/gi, ' ');
+      return limpio.split(/\s+/).filter(Boolean).length || 1;
+    }
+
+    async function cargarMes(valor) {
+      if (!valor) return;
+      const miCarga = ++cargaId;
+      const [anio, mes] = valor.split('-').map(Number);
+      document.getElementById('mes-actual').textContent = new Date(anio, mes - 1, 1).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
+      const inicioMes = `${anio}-${String(mes).padStart(2, '0')}-01`;
+      const finMes = fechaISO(new Date(anio, mes, 0));
+      const { data, error } = await supabase.from('reservas').select('id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, estatus_pago')
+        .not('fecha_entrada', 'is', null).not('fecha_salida', 'is', null)
+        .lte('fecha_entrada', finMes).gte('fecha_salida', inicioMes);
+      if (miCarga !== cargaId) return; // se eligió otro mes mientras cargaba
+      document.getElementById('cal-error').classList.toggle('hidden', !error);
+      if (error) { console.error(error); return; }
+      reservasCalendario = data || [];
+
+      const diasEnMes = new Date(anio, mes, 0).getDate();
+      const ocupacionPorDia = new Array(diasEnMes + 1).fill(0);
+      reservasCalendario.forEach(r => {
+        const n = contarMascotas(r.mascota_nombre);
+        for (let dia = 1; dia <= diasEnMes; dia++) {
+          const f = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+          if (r.fecha_entrada <= f && r.fecha_salida >= f) ocupacionPorDia[dia] += n;
+        }
+      });
+      document.getElementById('ocupacion-leyenda').textContent = capacidadHotel > 0
+        ? `Capacidad configurada: ${capacidadHotel} perros al mismo tiempo · toca un día para ver quiénes están`
+        : 'Toca un día para ver quiénes están';
+
+      const primerDiaSemana = new Date(anio, mes - 1, 1).getDay();
+      const hoy = new Date();
+      const diaHoy = (hoy.getFullYear() === anio && hoy.getMonth() + 1 === mes) ? hoy.getDate() : null;
+      const celdas = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map(d => `<div class="text-slate-400 font-medium pb-1">${d}</div>`);
+      for (let i = 0; i < primerDiaSemana; i++) celdas.push('<div></div>');
+      for (let dia = 1; dia <= diasEnMes; dia++) {
+        const ocupados = ocupacionPorDia[dia];
+        let clase = 'bg-slate-50 text-slate-600';
+        if (capacidadHotel > 0) {
+          const pct = ocupados / capacidadHotel;
+          if (pct >= 1) clase = 'bg-rose-100 text-rose-700 font-semibold';
+          else if (pct >= 0.7) clase = 'bg-amber-100 text-amber-700 font-medium';
+          else if (ocupados > 0) clase = 'bg-emerald-50 text-emerald-700';
+        } else if (ocupados > 0) {
+          clase = 'bg-sky-50 text-sky-700';
+        }
+        if (dia === diaHoy) clase = 'bg-indigo-500 text-white font-semibold ring-2 ring-indigo-300';
+        const f = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+        celdas.push(`<button type="button" data-dia="${f}" class="dia-cal rounded-lg py-2 cursor-pointer hover:ring-2 hover:ring-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-400 ${clase}"><div>${dia}</div><div class="text-[11px]">${ocupados || ''}</div></button>`);
+      }
+      document.getElementById('calendario-ocupacion').innerHTML = celdas.join('');
+    }
+
+    function cambiarMes(delta) {
+      const selector = document.getElementById('selector-mes');
+      const [anio, mes] = selector.value.split('-').map(Number);
+      const f = new Date(anio, mes - 1 + delta, 1);
+      selector.value = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}`;
+      cargarMes(selector.value);
+    }
+    document.getElementById('btn-mes-prev').addEventListener('click', () => cambiarMes(-1));
+    document.getElementById('btn-mes-next').addEventListener('click', () => cambiarMes(1));
+    document.getElementById('selector-mes').addEventListener('change', (e) => cargarMes(e.target.value));
+    document.getElementById('btn-mes-hoy').addEventListener('click', () => {
+      const h = new Date();
+      document.getElementById('selector-mes').value = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}`;
+      cargarMes(document.getElementById('selector-mes').value);
+    });
+
+    document.getElementById('calendario-ocupacion').addEventListener('click', (e) => {
+      const btn = e.target.closest('.dia-cal');
+      if (btn) abrirDetalleDia(btn.dataset.dia);
+    });
+    function cerrarDetalleDia() {
+      const m = document.getElementById('modal-dia');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+    document.getElementById('modal-dia-cerrar').addEventListener('click', cerrarDetalleDia);
+    document.getElementById('modal-dia').addEventListener('click', (e) => { if (e.target.id === 'modal-dia') cerrarDetalleDia(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarDetalleDia(); });
+
+    function abrirDetalleDia(fecha) {
+      const delDia = reservasCalendario.filter(r => r.fecha_entrada <= fecha && r.fecha_salida >= fecha)
+        .sort((a, b) => (a.cliente_nombre || '').localeCompare(b.cliente_nombre || ''));
+      const totalPerros = delDia.reduce((s, r) => s + contarMascotas(r.mascota_nombre), 0);
+      document.getElementById('modal-dia-titulo').textContent = fmtDate(fecha);
+      document.getElementById('modal-dia-resumen').textContent = delDia.length
+        ? `${totalPerros} perro(s) en ${delDia.length} reserva(s)` + (capacidadHotel > 0 ? ` · capacidad ${capacidadHotel}` : '')
+        : 'Sin perros este día';
+      const badgePago = { pagado: 'bg-emerald-100 text-emerald-700', parcial: 'bg-amber-100 text-amber-700', pendiente: 'bg-slate-100 text-slate-600' };
+      document.getElementById('modal-dia-lista').innerHTML = delDia.map(r => {
+        const llega = r.fecha_entrada === fecha, sale = r.fecha_salida === fecha;
+        const etiqueta = llega && sale ? 'Llega y sale hoy' : llega ? 'Llega hoy' : sale ? 'Sale hoy' : 'Hospedado';
+        const color = llega ? 'bg-sky-100 text-sky-700' : sale ? 'bg-violet-100 text-violet-700' : 'bg-emerald-100 text-emerald-700';
+        const abre = puedeAbrirReservas.valor ? `a href="reservas.html?buscar=${encodeURIComponent(r.cliente_nombre || '')}"` : 'div';
+        const cierra = puedeAbrirReservas.valor ? 'a' : 'div';
+        return `<${abre} class="block border border-slate-200 rounded-lg p-3 ${puedeAbrirReservas.valor ? 'hover:bg-slate-50' : ''}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-medium text-slate-800">🐾 ${escapeHtml(r.mascota_nombre) || '—'}</span>
+            <span class="text-[11px] px-2 py-0.5 rounded-full ${color}">${etiqueta}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-xs text-slate-500 mt-1">
+            <span>${escapeHtml(r.cliente_nombre) || '—'} · ${fmtDate(r.fecha_entrada)} → ${fmtDate(r.fecha_salida)}</span>
+            <span class="px-2 py-0.5 rounded-full ${badgePago[r.estatus_pago] || badgePago.pendiente}">${escapeHtml(r.estatus_pago || 'pendiente')}</span>
+          </div>
+        </${cierra}>`;
+      }).join('') || '<p class="text-sm text-slate-400 text-center py-4">Nadie hospedado ese día.</p>';
+      const m = document.getElementById('modal-dia');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+  </script>
+</body>
+</html>

@@ -11,6 +11,7 @@ export async function renderNav(active) {
   const TODOS_LINKS = [
     { href: 'index.html', label: 'Dashboard', key: 'dashboard' },
     { href: 'reservas.html', label: 'Reservas', key: 'reservas' },
+    { href: 'calendario.html', label: 'Calendario', key: 'calendario' },
     { href: 'gastos.html', label: 'Gastos', key: 'gastos' },
     { href: 'transporte.html', label: 'Transporte', key: 'transporte' },
     { href: 'ajustes.html', label: 'Ajustes', key: 'ajustes' },

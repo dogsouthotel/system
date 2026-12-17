@@ -19,14 +19,32 @@ export async function signOut() {
   window.location.href = 'login.html';
 }
 
+// El perfil se pide una sola vez por carga de página (antes se pedía en requireAccess y otra vez en
+// renderNav) y el usuario sale de la sesión local en vez de supabase.auth.getUser(), que hace una ida
+// extra a la red en cada llamada. La seguridad no cambia: el perfil se lee con el JWT y lo protege RLS.
+let _perfilCache = null; // { id, promesa }
+supabase.auth.onAuthStateChange(() => { _perfilCache = null; });
+
 export async function getPerfil() {
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
   if (!user) return null;
+  if (_perfilCache && _perfilCache.id === user.id) return _perfilCache.promesa;
+  const promesa = _leerPerfil(user);
+  _perfilCache = { id: user.id, promesa };
+  const perfil = await promesa;
+  // Si falló la lectura (perfil de respaldo por error de red), no lo dejes en caché.
+  if (perfil?._error && _perfilCache?.promesa === promesa) _perfilCache = null;
+  return perfil;
+}
+
+async function _leerPerfil(user) {
   const { data, error } = await supabase.from('perfiles').select('*').eq('id', user.id).maybeSingle();
   // Antes, un error transitorio de red/BD (no "no existe el perfil") se trataba igual que si de
   // verdad no hubiera perfil: un admin real podía acabar mandado a sin-acceso.html por un fallo
   // pasajero, sin ningún rastro en consola para saber que fue un error y no falta de permisos.
   if (error) console.error('getPerfil: no se pudo leer el perfil', error);
+  if (error) return { id: user.id, email: user.email, rol: 'sin_asignar', paginas_permitidas: [], _error: true };
   return data || { id: user.id, email: user.email, rol: 'sin_asignar', paginas_permitidas: [] };
 }
 
@@ -40,7 +58,7 @@ export function tienePagina(perfil, pagina) {
 
 // Mapa de cada pagina a su URL, usado para mandar al usuario a algo que sí pueda ver.
 const URL_PAGINA = {
-  dashboard: 'index.html', reservas: 'reservas.html', gastos: 'gastos.html',
+  dashboard: 'index.html', reservas: 'reservas.html', calendario: 'calendario.html', gastos: 'gastos.html',
   transporte: 'transporte.html', ajustes: 'ajustes.html', usuarios: 'usuarios.html',
 };
 
