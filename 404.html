@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Página no encontrada | Dogsout Hotel</title>
+<script>
+  // Links viejos del admin (de cuando vivía en la raíz, antes de moverse a /system/):
+  // si alguien entra a uno de esos, lo mandamos directo a su nueva ubicación en vez
+  // de mostrarle un 404 feo.
+  var PAGINAS_ADMIN = ['ajustes.html', 'calendario.html', 'gastos.html', 'index.html',
+    'login.html', 'reservas.html', 'sin-acceso.html', 'transporte.html', 'usuarios.html'];
+  var ruta = location.pathname.replace(/^\/+/, '');
+  if (PAGINAS_ADMIN.includes(ruta)) {
+    location.replace('/system/' + ruta + location.search + location.hash);
+  }
+</script>
+<style>
+  body { font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center;
+    min-height: 100vh; margin: 0; background: #f8fafc; color: #1e293b; text-align: center; padding: 1rem; }
+  a { color: #3B5998; }
+</style>
+</head>
+<body>
+  <div>
+    <h1>Página no encontrada</h1>
+    <p>No existe esa página. <a href="/">Ir al inicio</a> o <a href="/system/">ir al sistema</a>.</p>
+  </div>
+</body>
+</html>
