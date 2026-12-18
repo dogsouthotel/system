@@ -5,14 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Página no encontrada | Dogsout Hotel</title>
 <script>
-  // Links viejos del admin (de cuando vivía en la raíz, antes de moverse a /system/):
-  // si alguien entra a uno de esos, lo mandamos directo a su nueva ubicación en vez
-  // de mostrarle un 404 feo.
-  var PAGINAS_ADMIN = ['ajustes.html', 'calendario.html', 'gastos.html', 'index.html',
-    'login.html', 'reservas.html', 'sin-acceso.html', 'transporte.html', 'usuarios.html'];
+  // Links viejos del admin (de cuando vivía en la raíz, antes de moverse a /system/, y
+  // login.html que ahora es /system/login/ sin extensión): si alguien entra a uno de
+  // esos, lo mandamos directo a su nueva ubicación en vez de mostrarle un 404 feo.
+  var REDIRECCIONES = {
+    'ajustes.html': '/system/ajustes.html', 'calendario.html': '/system/calendario.html',
+    'gastos.html': '/system/gastos.html', 'index.html': '/system/index.html',
+    'login.html': '/system/login/', 'system/login.html': '/system/login/',
+    'reservas.html': '/system/reservas.html', 'sin-acceso.html': '/system/sin-acceso.html',
+    'transporte.html': '/system/transporte.html', 'usuarios.html': '/system/usuarios.html',
+  };
   var ruta = location.pathname.replace(/^\/+/, '');
-  if (PAGINAS_ADMIN.includes(ruta)) {
-    location.replace('/system/' + ruta + location.search + location.hash);
+  if (REDIRECCIONES[ruta]) {
+    location.replace(REDIRECCIONES[ruta] + location.search + location.hash);
   }
 </script>
 <style>
