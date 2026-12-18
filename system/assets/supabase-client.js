@@ -8,7 +8,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 export async function requireSession() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) {
-    window.location.href = 'login.html';
+    window.location.href = '/system/login/';
     return null;
   }
   return session;
@@ -16,7 +16,7 @@ export async function requireSession() {
 
 export async function signOut() {
   await supabase.auth.signOut();
-  window.location.href = 'login.html';
+  window.location.href = '/system/login/';
 }
 
 // El perfil se pide una sola vez por carga de página (antes se pedía en requireAccess y otra vez en
@@ -56,10 +56,13 @@ export function tienePagina(perfil, pagina) {
   return esAdmin(perfil) || (perfil?.paginas_permitidas || []).includes(pagina);
 }
 
-// Mapa de cada pagina a su URL, usado para mandar al usuario a algo que sí pueda ver.
+// Mapa de cada pagina a su URL (absoluta: estas funciones se llaman desde paginas a distinta
+// profundidad, como /system/login/, y una ruta relativa resolvería distinto segun desde donde
+// se llame). Usado para mandar al usuario a algo que sí pueda ver.
 const URL_PAGINA = {
-  dashboard: './', reservas: 'reservas.html', calendario: 'calendario.html', gastos: 'gastos.html',
-  transporte: 'transporte.html', ajustes: 'ajustes.html', usuarios: 'usuarios.html',
+  dashboard: '/system/', reservas: '/system/reservas.html', calendario: '/system/calendario.html',
+  gastos: '/system/gastos.html', transporte: '/system/transporte.html', ajustes: '/system/ajustes.html',
+  usuarios: '/system/usuarios.html',
 };
 
 // Primera página de la lista que sigue siendo válida (existe en URL_PAGINA). Si alguien tiene en
@@ -73,9 +76,9 @@ function primeraPaginaValida(paginasPermitidas) {
 // ver): admin siempre va al Dashboard; si no, a la primera página que sí tenga permitida.
 // Se exporta de aquí (no se duplica en login.html) para que nunca queden desincronizados.
 export function destinoPorPerfil(perfil) {
-  if (esAdmin(perfil)) return './';
+  if (esAdmin(perfil)) return URL_PAGINA.dashboard;
   const primera = primeraPaginaValida(perfil?.paginas_permitidas);
-  return primera ? URL_PAGINA[primera] : 'sin-acceso.html';
+  return primera ? URL_PAGINA[primera] : '/system/sin-acceso.html';
 }
 
 // Exige sesión + que el perfil tenga acceso a esta pagina (admin siempre pasa).
@@ -89,7 +92,7 @@ export async function requireAccess(pagina) {
     return { session, perfil };
   }
   const otraPagina = primeraPaginaValida(perfil?.paginas_permitidas);
-  window.location.href = otraPagina ? URL_PAGINA[otraPagina] : 'sin-acceso.html';
+  window.location.href = otraPagina ? URL_PAGINA[otraPagina] : '/system/sin-acceso.html';
   return null;
 }
 
@@ -103,7 +106,7 @@ export async function requireAdmin() {
     return { session, perfil };
   }
   const otraPagina = primeraPaginaValida(perfil?.paginas_permitidas);
-  window.location.href = otraPagina ? URL_PAGINA[otraPagina] : 'sin-acceso.html';
+  window.location.href = otraPagina ? URL_PAGINA[otraPagina] : '/system/sin-acceso.html';
   return null;
 }
 
