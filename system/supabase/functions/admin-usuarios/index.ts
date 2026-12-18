@@ -10,20 +10,29 @@ const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const DOMINIO_USUARIO = 'dogsout.local';
 
-// El navegador manda esta función desde dogsouthotel.github.io (otro origen), así que el
-// preflight OPTIONS y estos encabezados CORS son necesarios o el navegador bloquea la llamada
-// antes de que llegue aquí.
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+// El navegador manda esta función desde otro origen (dogsouthotel.com, antes dogsouthotel.github.io),
+// así que el preflight OPTIONS y estos encabezados CORS son necesarios o el navegador bloquea la
+// llamada antes de que llegue aquí. Se restringe a los orígenes reales de la app (en vez de '*')
+// porque esta función crea cuentas y cambia contraseñas con privilegios de admin.
+const ORIGENES_PERMITIDOS = ['https://dogsouthotel.com', 'https://www.dogsouthotel.com', 'https://dogsouthotel.github.io'];
 
-function jsonResponse(body, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } });
+function corsHeaders(req) {
+  const origin = req.headers.get('Origin') || '';
+  const allowOrigin = ORIGENES_PERMITIDOS.includes(origin) ? origin : ORIGENES_PERMITIDOS[0];
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
+  };
 }
 
 Deno.serve(async (req) => {
+  const CORS_HEADERS = corsHeaders(req);
+  function jsonResponse(body, status = 200) {
+    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } });
+  }
+
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
   if (req.method !== 'POST') return jsonResponse({ error: 'Método no permitido.' }, 405);
 
