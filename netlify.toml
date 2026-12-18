@@ -1,0 +1,17 @@
+# Dogsout Hotel sirve dos cosas bajo el mismo dominio:
+#  - La página de clientes (carpeta sitio/) — la publica Netlify directo.
+#  - El admin app (todo lo demás en este repo) — vive en GitHub Pages, en
+#    https://dogsouthotel.github.io/system/. Estas reglas hacen que
+#    dogsouthotel.com/system/... muestre ese admin app sin moverlo de ahí:
+#    Netlify lo pide por detrás y lo entrega como si fuera parte del mismo sitio.
+[[redirects]]
+  from = "/system"
+  to = "/system/"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/system/*"
+  to = "https://dogsouthotel.github.io/system/:splat"
+  status = 200
+  force = true

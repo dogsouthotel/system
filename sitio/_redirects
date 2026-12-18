@@ -1,0 +1,5 @@
+# Ver netlify.toml en la raíz del repo para la explicación — esta es la misma regla,
+# por si Netlify lee la config de redirecciones desde esta carpeta (la que publica)
+# en vez de desde la raíz del repo.
+/system   /system/   301!
+/system/*  https://dogsouthotel.github.io/system/:splat  200!
