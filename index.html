@@ -1,804 +1,1730 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es-MX">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DogsOut Admin — Dashboard</title>
-<link rel="icon" type="image/png" href="assets/img/logo.png">
-<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
-<link rel="manifest" href="manifest.json">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="DogsOut">
-<meta name="theme-color" content="#3B5998">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
-<script src="https://cdn.tailwindcss.com"></script>
-<style> body { font-family: 'Inter', sans-serif; } .font-display { font-family: 'Nunito', sans-serif; } </style>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hotel para Perros en Santiago NL | Dogsout Hotel — Pensión Canina Monterrey</title>
+  <meta name="description" content="Hotel para perros en Santiago, Nuevo León. Pensión canina campestre con 1,000 m² enrejados, 10 hectáreas, vigilancia 24/7 y transporte a Monterrey. Desde $500/noche. ¡Reserva por WhatsApp!">
+  <meta name="keywords" content="hotel para perros Santiago, hotel de perros Monterrey, pensión canina Nuevo León, hospedaje para perros Carretera Nacional, guardería de perros Monterrey, hotel mascotas Santiago NL, dónde dejar mi perro Monterrey, hotel campestre perros, taxi perruno Monterrey, pensión perros San Pedro Garza García">
+  <meta name="author" content="Dogsout Hotel">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  <meta name="googlebot" content="index, follow">
+  <meta name="geo.region" content="MX-NLE">
+  <meta name="geo.placename" content="Santiago, Nuevo León">
+  <meta name="geo.position" content="25.4253;-100.1378">
+  <meta name="ICBM" content="25.4253, -100.1378">
+  <link rel="canonical" href="https://dogsouthotel.com/">
+  <link rel="alternate" hreflang="es-mx" href="https://dogsouthotel.com/">
+  <link rel="alternate" hreflang="x-default" href="https://dogsouthotel.com/">
+
+  <!-- Open Graph -->
+  <meta property="og:title" content="Hotel para Perros en Santiago NL | Dogsout Hotel">
+  <meta property="og:description" content="Pensión canina campestre con 1,000 m² enrejados, 10 hectáreas para explorar y vigilancia 24/7. Servicio de transporte a Monterrey. Desde $500/noche.">
+  <meta property="og:image" content="https://dogsouthotel.com/img/og-image-new.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="800">
+  <meta property="og:image:alt" content="Perro chocando los cinco con su dueño en el campo de Dogsout Hotel">
+  <meta property="og:url" content="https://dogsouthotel.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="es_MX">
+  <meta property="og:site_name" content="Dogsout Hotel">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Hotel para Perros en Santiago NL | Dogsout Hotel">
+  <meta name="twitter:description" content="Pensión canina campestre con 1,000 m² enrejados y 10 hectáreas. Vigilancia 24/7. Transporte a Monterrey.">
+  <meta name="twitter:image" content="https://dogsouthotel.com/img/og-image-new.jpg">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="img/logo.png">
+
+  <!-- Preload para imagen hero (mejor LCP) -->
+  <link rel="preload" as="image" href="img/hero-image.jpg" fetchpriority="high">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#3B5998',
+            'primary-dark': '#2D4373',
+            'primary-light': '#4A6DB5',
+            accent: '#F5E06B',
+            'accent-dark': '#E8D050',
+            warm: '#FFF8E7',
+            'warm-dark': '#FFF0C7',
+            cream: '#FFFDF5',
+            forest: '#4A7C59',
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['"Nunito"', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+
+  <!-- GSAP -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+
+  <!-- Schema.org LocalBusiness — Hotel para perros en Santiago, NL -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": ["LodgingBusiness", "AnimalShelter"],
+    "@id": "https://dogsouthotel.com/#organization",
+    "name": "Dogsout Hotel",
+    "alternateName": ["Hotel para Perros Dogsout", "Pensión Canina Dogsout"],
+    "description": "Hotel campestre para perros en Santiago, Nuevo León. Pensión canina con más de 1,000 m² enrejados, 10 hectáreas para explorar, vigilancia 24/7 y servicio de transporte a la zona metropolitana de Monterrey.",
+    "image": [
+      "https://dogsouthotel.com/img/hero-image.jpg",
+      "https://dogsouthotel.com/img/nosotros-principal.jpg",
+      "https://dogsouthotel.com/img/tour-grupo-staff.jpg"
+    ],
+    "logo": "https://dogsouthotel.com/img/logo.png",
+    "url": "https://dogsouthotel.com",
+    "telephone": "+528135845939",
+    "email": "grupoempau@gmail.com",
+    "priceRange": "$$",
+    "currenciesAccepted": "MXN",
+    "paymentAccepted": "Transferencia bancaria, efectivo",
+    "address": {
+      "@type": "PostalAddress",
+      "addressLocality": "Santiago",
+      "addressRegion": "Nuevo León",
+      "postalCode": "67320",
+      "addressCountry": "MX",
+      "streetAddress": "Carretera Nacional, Santiago, NL"
+    },
+    "geo": {
+      "@type": "GeoCoordinates",
+      "latitude": 25.4253,
+      "longitude": -100.1378
+    },
+    "areaServed": [
+      {"@type": "City", "name": "Monterrey"},
+      {"@type": "City", "name": "San Pedro Garza García"},
+      {"@type": "City", "name": "Santiago"},
+      {"@type": "City", "name": "Apodaca"},
+      {"@type": "City", "name": "Guadalupe"},
+      {"@type": "City", "name": "Santa Catarina"},
+      {"@type": "City", "name": "San Nicolás"},
+      {"@type": "AdministrativeArea", "name": "Zona Metropolitana de Monterrey"}
+    ],
+    "openingHoursSpecification": [{
+      "@type": "OpeningHoursSpecification",
+      "dayOfWeek": ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"],
+      "opens": "00:00",
+      "closes": "23:59",
+      "description": "Atención 24/7 dentro del hotel. Reservas por WhatsApp."
+    }],
+    "amenityFeature": [
+      {"@type":"LocationFeatureSpecification","name":"Más de 1,000 m² enrejados","value":true},
+      {"@type":"LocationFeatureSpecification","name":"10 hectáreas para explorar","value":true},
+      {"@type":"LocationFeatureSpecification","name":"Vigilancia 24/7 con 4 personas","value":true},
+      {"@type":"LocationFeatureSpecification","name":"Transporte a zona metropolitana","value":true},
+      {"@type":"LocationFeatureSpecification","name":"Capacitación básica incluida","value":true},
+      {"@type":"LocationFeatureSpecification","name":"Baño incluido a partir de 4 noches","value":true},
+      {"@type":"LocationFeatureSpecification","name":"Habitaciones individuales","value":true},
+      {"@type":"LocationFeatureSpecification","name":"Cuartitos para perros chiquitos","value":true},
+      {"@type":"LocationFeatureSpecification","name":"Corrales exteriores","value":true}
+    ],
+    "hasOfferCatalog": {
+      "@type": "OfferCatalog",
+      "name": "Servicios de hospedaje para perros",
+      "itemListElement": [
+        {
+          "@type": "Offer",
+          "name": "Hospedaje base",
+          "description": "Una noche de hospedaje con alimentación, paseos diarios, capacitación básica y vigilancia 24/7.",
+          "price": "500.00",
+          "priceCurrency": "MXN",
+          "priceSpecification": {
+            "@type": "UnitPriceSpecification",
+            "price": "500.00",
+            "priceCurrency": "MXN",
+            "unitCode": "NIT",
+            "unitText": "noche"
+          }
+        },
+        {
+          "@type": "Offer",
+          "name": "Hermano adicional",
+          "description": "Cada perro adicional del mismo hogar.",
+          "price": "250.00",
+          "priceCurrency": "MXN"
+        },
+        {
+          "@type": "Offer",
+          "name": "Transporte (taxi perruno)",
+          "description": "Recolección o entrega del perro en la zona metropolitana de Monterrey.",
+          "price": "500.00",
+          "priceCurrency": "MXN"
+        }
+      ]
+    },
+    "sameAs": [
+      "https://www.instagram.com/dogsout.hotel"
+    ]
+  }
+  </script>
+
+  <!-- Schema.org FAQ - Aparece como rich snippet en Google -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "¿Cuánto cuesta un hotel para perros en Santiago, Nuevo León?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "En Dogsout Hotel la tarifa base es de $500 MXN por noche por perro, todo incluido (hospedaje, alimentación, paseos diarios, capacitación básica y vigilancia 24/7). Por cada perro adicional del mismo hogar son $250 MXN por noche."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "¿Tienen servicio de transporte para perros desde Monterrey?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Sí. Ofrecemos servicio de taxi perruno por $500 MXN por vuelta dentro de toda la zona metropolitana de Monterrey. Recogemos y entregamos a tu perro a domicilio."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "¿Qué vacunas necesita mi perro para hospedarse?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Pedimos las vacunas de moquillo, parvovirus, hepatitis infecciosa, rabia y desparasitación al día. Te pedimos traer la cartilla de vacunación al momento de la entrega."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "¿Están monitoreados las 24 horas?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Sí. Tenemos un equipo de 4 personas rotando turnos para cubrir las 24 horas, todos los días. Tu perro nunca está solo, ni de día ni de noche."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "¿Aceptan perros sin esterilizar o hembras en celo?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Sí. Los separamos en grupos del mismo sexo o con otros esterilizados. Si no se sienten cómodos en grupo, les damos cuidado especial en un espacio aparte."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "¿Qué incluye el hospedaje para perros?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Incluye hospedaje (en la opción que mejor le acomode a tu perro), alimentación individual, paseos diarios en grupos, capacitación básica durante la estancia y vigilancia 24/7. A partir de 4 noches también incluye baño y caminatas extendidas en la naturaleza."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "¿Dónde se ubica Dogsout Hotel?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Estamos en Santiago, Nuevo León, zona de la Carretera Nacional, a pocos minutos de Monterrey y San Pedro Garza García."
+        }
+      }
+    ]
+  }
+  </script>
+
+  <!-- Schema.org Breadcrumb -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {"@type":"ListItem","position":1,"name":"Inicio","item":"https://dogsouthotel.com/"},
+      {"@type":"ListItem","position":2,"name":"Servicios","item":"https://dogsouthotel.com/#servicios"},
+      {"@type":"ListItem","position":3,"name":"Precios","item":"https://dogsouthotel.com/#precios"},
+      {"@type":"ListItem","position":4,"name":"Contacto","item":"https://dogsouthotel.com/#contacto"}
+    ]
+  }
+  </script>
+
+  <style>
+    html { scroll-behavior: smooth; }
+    body { font-family: 'Inter', system-ui, sans-serif; }
+
+    /* Opacidades iniciales para que GSAP se encargue del reveal */
+    .js-reveal,
+    .js-reveal-left,
+    .js-reveal-right,
+    .js-reveal-scale,
+    .js-stagger > * {
+      opacity: 0;
+    }
+
+    /* WhatsApp floating button pulse */
+    .wa-pulse {
+      animation: pulse-ring 2s ease-out infinite;
+    }
+    @keyframes pulse-ring {
+      0% { box-shadow: 0 0 0 0 rgba(37, 211, 102, 0.5); }
+      70% { box-shadow: 0 0 0 18px rgba(37, 211, 102, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(37, 211, 102, 0); }
+    }
+
+    /* Hero: overlay sobre el video */
+    .hero-video-overlay {
+      background: linear-gradient(
+        180deg,
+        rgba(20, 30, 60, 0.55) 0%,
+        rgba(20, 30, 60, 0.35) 40%,
+        rgba(20, 30, 60, 0.65) 100%
+      );
+    }
+
+    /* Hero video: Ken Burns sutil si no hay scroll todavía */
+    @keyframes slow-zoom {
+      from { transform: scale(1); }
+      to   { transform: scale(1.08); }
+    }
+    .hero-media {
+      animation: slow-zoom 18s ease-in-out infinite alternate;
+    }
+
+    /* Galería hover */
+    .gallery-item {
+      overflow: hidden;
+      border-radius: 1rem;
+    }
+    .gallery-item img,
+    .gallery-item video {
+      transition: transform 0.6s ease;
+    }
+    .gallery-item:hover img,
+    .gallery-item:hover video {
+      transform: scale(1.08);
+    }
+    .gallery-item .gallery-overlay {
+      opacity: 0;
+      transition: opacity 0.4s ease;
+    }
+    .gallery-item:hover .gallery-overlay {
+      opacity: 1;
+    }
+
+    /* Mobile menu */
+    .mobile-menu {
+      transform: translateX(100%);
+      transition: transform 0.3s ease;
+    }
+    .mobile-menu.open {
+      transform: translateX(0);
+    }
+
+    /* Nav scroll */
+    .nav-scrolled {
+      background: rgba(255, 255, 255, 0.97) !important;
+      box-shadow: 0 2px 20px rgba(0,0,0,0.08);
+      backdrop-filter: blur(10px);
+    }
+    .nav-scrolled .nav-link { color: #374151 !important; }
+    .nav-scrolled .nav-brand-light { color: #3B5998 !important; }
+    .nav-scrolled .nav-brand-light-accent { color: #E8D050 !important; }
+
+    /* Timeline (rutina del día) */
+    .timeline-dot {
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+    .timeline-item:hover .timeline-dot {
+      transform: scale(1.15);
+      box-shadow: 0 8px 20px rgba(59, 89, 152, 0.35);
+    }
+
+    /* FAQ */
+    details[open] summary .faq-icon {
+      transform: rotate(45deg);
+    }
+    .faq-icon { transition: transform 0.3s ease; }
+
+    /* Scroll indicator */
+    @keyframes bounce-down {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(8px); }
+    }
+    .scroll-indicator {
+      animation: bounce-down 2s ease infinite;
+    }
+
+    /* Galería de instalaciones */
+    .gallery-item img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  </style>
 </head>
-<body class="bg-slate-50 min-h-screen">
-  <div id="nav"></div>
+<body class="bg-white text-gray-800 antialiased overflow-x-hidden">
 
-  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-    <div class="flex items-center justify-between flex-wrap gap-3">
-      <h1 class="text-lg font-display font-bold text-slate-900">Dashboard financiero</h1>
-      <div class="flex items-center gap-2 text-sm">
-        <span id="mes-actual" class="text-slate-500 capitalize"></span>
-        <button type="button" id="btn-mes-prev" title="Mes anterior" class="px-2 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-500">‹</button>
-        <input type="month" id="selector-mes" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-slate-700">
-        <button type="button" id="btn-mes-next" title="Mes siguiente" class="px-2 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-500">›</button>
-        <button type="button" id="btn-mes-hoy" class="text-xs text-slate-500 hover:text-slate-900 underline whitespace-nowrap">Hoy</button>
-        <button type="button" id="btn-reordenar" class="text-xs text-slate-500 hover:text-slate-900 underline whitespace-nowrap">Reordenar secciones</button>
-      </div>
-    </div>
-
-    <p id="dashboard-error" class="hidden text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">No se pudieron cargar algunos datos del dashboard. Las cifras de abajo pueden estar incompletas — intenta recargar la página.</p>
-
-    <div class="flex gap-1 bg-slate-100 rounded-lg p-1 w-fit">
-      <button data-tab="resumen" class="dash-tab-btn px-3 py-1.5 rounded-md text-sm font-medium">Resumen</button>
-      <button data-tab="finanzas" class="dash-tab-btn px-3 py-1.5 rounded-md text-sm font-medium">Finanzas</button>
-      <button data-tab="balance" class="dash-tab-btn px-3 py-1.5 rounded-md text-sm font-medium">Balance</button>
-    </div>
-
-    <!-- KPI cards -->
-    <div data-seccion="kpis" data-tab="resumen">
-      <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
-        <span>⠿ Resumen del mes</span>
-        <div class="flex gap-1">
-          <button type="button" class="btn-subir-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▲ Subir</button>
-          <button type="button" class="btn-bajar-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▼ Bajar</button>
-        </div>
-      </div>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-          <p class="text-xs text-slate-500">Ingresos del mes <span title="Es el total de las reservas que entran ese mes, estén pagadas o no." class="cursor-help text-slate-400">ⓘ</span></p>
-          <p id="kpi-ingresos" class="text-2xl font-semibold text-emerald-600 mt-1">—</p>
-          <div class="flex items-center gap-3 mt-1.5 text-xs">
-            <span class="text-slate-500">Cobrado: <span id="kpi-cobrado" class="font-medium text-emerald-600">—</span></span>
-            <span class="text-slate-500">Por cobrar: <span id="kpi-por-cobrar" class="font-medium text-amber-600">—</span></span>
+  <!-- ==================== NAVBAR ==================== -->
+  <nav id="navbar" class="fixed top-0 left-0 w-full z-50 transition-all duration-300 bg-transparent">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-20">
+        <!-- Logo -->
+        <a href="#inicio" class="flex items-center gap-3 group">
+          <img src="img/logo.png" alt="Dogsout Hotel Logo" class="h-12 w-12 group-hover:scale-110 transition-transform bg-white/80 rounded-full p-1">
+          <div class="hidden sm:block">
+            <span class="font-display text-2xl font-900 text-white nav-brand-light">Dogsout</span>
+            <span class="font-display text-2xl font-900 text-accent nav-brand-light-accent"> Hotel</span>
           </div>
-          <p id="kpi-ingresos-comp" class="text-xs mt-1 text-slate-400"></p>
+        </a>
+
+        <!-- Desktop nav -->
+        <div class="hidden md:flex items-center gap-7">
+          <a href="#servicios" class="nav-link text-sm font-semibold text-white hover:text-accent transition-colors">Servicios</a>
+          <a href="#instalaciones" class="nav-link text-sm font-semibold text-white hover:text-accent transition-colors">Instalaciones</a>
+          <a href="#rutina" class="nav-link text-sm font-semibold text-white hover:text-accent transition-colors">Rutina</a>
+          <a href="#precios" class="nav-link text-sm font-semibold text-white hover:text-accent transition-colors">Precios</a>
+          <a href="#requisitos" class="nav-link text-sm font-semibold text-white hover:text-accent transition-colors">Requisitos</a>
+          <a href="#faq" class="nav-link text-sm font-semibold text-white hover:text-accent transition-colors">FAQ</a>
+          <a href="https://wa.me/528135845939?text=Hola%2C%20quiero%20cotizar%20hospedaje%20en%20Dogsout%20Hotel" target="_blank" rel="noopener"
+             class="bg-green-500 hover:bg-green-600 text-white text-sm font-bold px-6 py-2.5 rounded-full transition-all hover:shadow-lg hover:-translate-y-0.5 flex items-center gap-2">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.625.846 5.059 2.284 7.03L.789 23.654a.75.75 0 00.917.918l4.624-1.496A11.955 11.955 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-2.332 0-4.487-.777-6.215-2.09l-.436-.338-2.838.918.918-2.838-.338-.436A9.958 9.958 0 012 12C2 6.486 6.486 2 12 2s10 4.486 10 10-4.486 10-10 10z"/></svg>
+            Reservar
+          </a>
         </div>
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-          <p class="text-xs text-slate-500">Gastos del mes</p>
-          <p id="kpi-gastos" class="text-2xl font-semibold text-rose-600 mt-1">—</p>
-          <p id="kpi-gastos-comp" class="text-xs mt-1 text-slate-400"></p>
-        </div>
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-          <p class="text-xs text-slate-500">Utilidad del mes</p>
-          <p id="kpi-utilidad" class="text-2xl font-semibold text-slate-900 mt-1">—</p>
-          <p id="kpi-utilidad-comp" class="text-xs mt-1 text-slate-400"></p>
-        </div>
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-          <p class="text-xs text-slate-500">Saldo pendiente de cobro (todas las reservas)</p>
-          <p id="kpi-pendientes" class="text-2xl font-semibold text-amber-600 mt-1">—</p>
-          <p class="text-xs text-slate-400 mt-1">No es solo de este mes — es todo lo que falta de cobrar, de cualquier fecha.</p>
-        </div>
+
+        <!-- Mobile hamburger -->
+        <button id="menuBtn" class="md:hidden p-2 rounded-lg text-white hover:bg-white/10 transition-colors" aria-label="Abrir menú">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+          </svg>
+        </button>
       </div>
     </div>
 
-    <!-- Calendario de ocupación del hotel -->
-    <div data-seccion="calendario" data-tab="resumen">
-      <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
-        <span>⠿ Ocupación del hotel</span>
-        <div class="flex gap-1">
-          <button type="button" class="btn-subir-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▲ Subir</button>
-          <button type="button" class="btn-bajar-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▼ Bajar</button>
+    <!-- Mobile menu -->
+    <div id="mobileMenu" class="mobile-menu fixed top-0 right-0 h-full w-72 bg-white shadow-2xl md:hidden z-50">
+      <div class="p-6">
+        <button id="closeMenu" class="absolute top-5 right-5 p-2 text-gray-500 hover:text-gray-800" aria-label="Cerrar menú">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+        <img src="img/logo.png" alt="Dogsout Hotel" class="h-12 w-12 mt-4 mb-8">
+        <div class="flex flex-col gap-5">
+          <a href="#servicios" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link">Servicios</a>
+          <a href="#instalaciones" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link">Instalaciones</a>
+          <a href="#rutina" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link">Rutina</a>
+          <a href="#precios" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link">Precios</a>
+          <a href="#requisitos" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link">Requisitos</a>
+          <a href="#faq" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link">FAQ</a>
+          <a href="#contacto" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link">Contacto</a>
+          <hr class="border-gray-200 my-2">
+          <a href="https://wa.me/528135845939?text=Hola%2C%20quiero%20cotizar%20hospedaje%20en%20Dogsout%20Hotel" target="_blank" rel="noopener"
+             class="bg-green-500 text-white text-center font-bold px-5 py-3 rounded-full flex items-center justify-center gap-2">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.625.846 5.059 2.284 7.03L.789 23.654a.75.75 0 00.917.918l4.624-1.496A11.955 11.955 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-2.332 0-4.487-.777-6.215-2.09l-.436-.338-2.838.918.918-2.838-.338-.436A9.958 9.958 0 012 12C2 6.486 6.486 2 12 2s10 4.486 10 10-4.486 10-10 10z"/></svg>
+            Cotizar por WhatsApp
+          </a>
         </div>
-      </div>
-      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-        <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
-          <p class="text-sm font-medium text-slate-700">Ocupación del hotel este mes</p>
-          <p id="ocupacion-leyenda" class="text-xs text-slate-400"></p>
-        </div>
-        <div class="flex items-center flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500 mb-2">
-          <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-emerald-50 border border-emerald-100"></span>Normal</span>
-          <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-amber-100"></span>Casi lleno (70%+)</span>
-          <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-rose-100"></span>Lleno</span>
-          <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-indigo-500"></span>Hoy</span>
-        </div>
-        <div id="calendario-ocupacion" class="grid grid-cols-7 gap-1.5 text-center text-xs"></div>
       </div>
     </div>
+    <div id="menuOverlay" class="fixed inset-0 bg-black/40 z-40 hidden md:hidden"></div>
+  </nav>
 
-    <!-- Detalle de un día del calendario -->
-    <div id="modal-dia" class="hidden fixed inset-0 z-50 bg-black/40 items-center justify-center p-4">
-      <div class="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[85vh] flex flex-col">
-        <div class="flex items-start justify-between p-4 border-b border-slate-200">
+
+  <!-- ==================== HERO (IMAGEN) ==================== -->
+  <section id="inicio" class="relative min-h-screen flex items-center overflow-hidden">
+
+    <!-- IMAGEN HERO -->
+    <div class="absolute inset-0 hero-media">
+      <img
+        src="img/hero-image.jpg"
+        alt="Perro feliz chocando los cinco con su dueño en el campo al atardecer — Dogsout Hotel"
+        class="w-full h-full object-cover"
+        fetchpriority="high">
+    </div>
+
+    <!-- Overlay oscuro sobre el video/imagen -->
+    <div class="hero-video-overlay absolute inset-0"></div>
+
+    <!-- Contenido del hero -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-32 relative z-10 w-full">
+      <div class="max-w-3xl">
+        <div id="heroBadge" class="inline-flex items-center gap-2 bg-white/15 backdrop-blur-md border border-white/25 text-white font-semibold text-sm px-5 py-2 rounded-full mb-6">
+          <span class="relative flex h-2.5 w-2.5">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500"></span>
+          </span>
+          Santiago, Nuevo León · Abierto hoy
+        </div>
+
+        <h1 id="heroTitle" class="font-display text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-900 text-white leading-[1.05] mb-6 drop-shadow-lg">
+          <span class="block">Hotel para perros</span>
+          <span class="block text-3xl sm:text-4xl lg:text-5xl xl:text-6xl">en Santiago, Nuevo León</span>
+          <span class="block text-accent relative inline-block mt-2">donde se sienten en casa.
+            <svg class="absolute -bottom-3 left-0 w-full" viewBox="0 0 300 12" fill="none" preserveAspectRatio="none">
+              <path d="M2 8c40-6 90-6 140-2s100 4 156 2" stroke="#F5E06B" stroke-width="5" stroke-linecap="round"/>
+            </svg>
+          </span>
+        </h1>
+
+        <p id="heroSubtitle" class="text-lg sm:text-xl text-white/90 mb-10 max-w-2xl leading-relaxed drop-shadow">
+          Pensión canina campestre con <strong class="text-accent">1,000 m² enrejados</strong>,
+          <strong class="text-accent">10 hectáreas</strong> de naturaleza, vigilancia 24/7 y
+          <strong class="text-accent">transporte a Monterrey</strong>. Cariño 100% hogareño.
+        </p>
+
+        <div id="heroCTAs" class="flex flex-col sm:flex-row gap-4">
+          <a href="https://wa.me/528135845939?text=Hola%2C%20quiero%20cotizar%20hospedaje%20en%20Dogsout%20Hotel" target="_blank" rel="noopener"
+             class="bg-green-500 hover:bg-green-600 text-white font-bold text-lg px-8 py-4 rounded-full transition-all hover:shadow-xl hover:-translate-y-1 flex items-center justify-center gap-3 group">
+            <svg class="w-6 h-6 group-hover:scale-110 transition-transform" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.625.846 5.059 2.284 7.03L.789 23.654a.75.75 0 00.917.918l4.624-1.496A11.955 11.955 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-2.332 0-4.487-.777-6.215-2.09l-.436-.338-2.838.918.918-2.838-.338-.436A9.958 9.958 0 012 12C2 6.486 6.486 2 12 2s10 4.486 10 10-4.486 10-10 10z"/></svg>
+            Reservar por WhatsApp
+          </a>
+          <a href="#instalaciones" class="border-2 border-white/60 text-white hover:bg-white hover:text-primary font-bold text-lg px-8 py-4 rounded-full transition-all text-center hover:-translate-y-1 backdrop-blur-sm">
+            Ver Instalaciones
+          </a>
+        </div>
+
+        <!-- Trust stats -->
+        <div id="heroStats" class="grid grid-cols-3 gap-4 sm:gap-8 mt-12 pt-8 border-t border-white/20 max-w-lg">
           <div>
-            <h3 id="modal-dia-titulo" class="font-semibold text-slate-800"></h3>
-            <p id="modal-dia-resumen" class="text-xs text-slate-500"></p>
+            <p class="font-display text-3xl sm:text-4xl font-900 text-accent"><span class="counter" data-target="1000">0</span>m²</p>
+            <p class="text-xs sm:text-sm text-white/80 font-medium mt-1">Área enrejada</p>
           </div>
-          <button type="button" id="modal-dia-cerrar" class="text-slate-400 hover:text-slate-600 text-xl leading-none" aria-label="Cerrar">×</button>
+          <div>
+            <p class="font-display text-3xl sm:text-4xl font-900 text-accent"><span class="counter" data-target="10">0</span> ha</p>
+            <p class="text-xs sm:text-sm text-white/80 font-medium mt-1">Para explorar</p>
+          </div>
+          <div>
+            <p class="font-display text-3xl sm:text-4xl font-900 text-accent">24/7</p>
+            <p class="text-xs sm:text-sm text-white/80 font-medium mt-1">Vigilancia</p>
+          </div>
         </div>
-        <div id="modal-dia-lista" class="p-4 space-y-2 overflow-y-auto"></div>
       </div>
     </div>
 
-    <!-- Charts row -->
-    <div data-seccion="charts" data-tab="finanzas">
-      <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
-        <span>⠿ Gráficas</span>
-        <div class="flex gap-1">
-          <button type="button" class="btn-subir-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▲ Subir</button>
-          <button type="button" class="btn-bajar-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▼ Bajar</button>
+    <!-- Scroll indicator -->
+    <div class="absolute bottom-8 left-1/2 -translate-x-1/2 scroll-indicator hidden sm:block">
+      <a href="#propuesta" class="text-white/70 hover:text-white transition-colors" aria-label="Ver más">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg>
+      </a>
+    </div>
+  </section>
+
+
+  <!-- ==================== PROPUESTA DE VALOR ==================== -->
+  <section id="propuesta" class="py-20 sm:py-28 bg-cream relative overflow-hidden">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center mb-14 js-reveal">
+        <span class="inline-block bg-primary/10 text-primary font-bold text-sm px-5 py-2 rounded-full mb-5">Por qué Dogsout</span>
+        <h2 class="font-display text-3xl sm:text-4xl lg:text-5xl font-900 text-gray-900 mb-5">Campestre aventura <span class="text-primary">+</span> 100% hogar</h2>
+        <p class="text-gray-600 text-lg max-w-2xl mx-auto">No somos una pensión cualquiera. Tu perro llega a un lugar donde puede correr libre en la naturaleza y también dormir calientito en casa.</p>
+      </div>
+
+      <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6 js-stagger">
+        <!-- Card 1 -->
+        <div class="bg-white rounded-2xl p-7 shadow-sm hover:shadow-xl transition-shadow border border-gray-100">
+          <div class="w-14 h-14 bg-primary/10 rounded-xl flex items-center justify-center mb-5">
+            <svg class="w-7 h-7 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V7M3 7l9-4 9 4M3 7h18M9 21V12h6v9"/></svg>
+          </div>
+          <h3 class="font-display font-900 text-xl text-gray-900 mb-2">1,000 m² enrejados</h3>
+          <p class="text-gray-600 text-sm leading-relaxed">Área amplia y segura donde tu perro convive con otros huéspedes bajo supervisión.</p>
+        </div>
+        <!-- Card 2 -->
+        <div class="bg-white rounded-2xl p-7 shadow-sm hover:shadow-xl transition-shadow border border-gray-100">
+          <div class="w-14 h-14 bg-forest/15 rounded-xl flex items-center justify-center mb-5">
+            <svg class="w-7 h-7 text-forest" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M12 2L3 7l9 5 9-5-9-5zM3 17l9 5 9-5M3 12l9 5 9-5"/></svg>
+          </div>
+          <h3 class="font-display font-900 text-xl text-gray-900 mb-2">10 hectáreas naturales</h3>
+          <p class="text-gray-600 text-sm leading-relaxed">Caminatas diarias en campo abierto. Aventura real, no sólo patio chico.</p>
+        </div>
+        <!-- Card 3 -->
+        <div class="bg-white rounded-2xl p-7 shadow-sm hover:shadow-xl transition-shadow border border-gray-100">
+          <div class="w-14 h-14 bg-green-100 rounded-xl flex items-center justify-center mb-5">
+            <svg class="w-7 h-7 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+          </div>
+          <h3 class="font-display font-900 text-xl text-gray-900 mb-2">Vigilancia 24/7</h3>
+          <p class="text-gray-600 text-sm leading-relaxed">4 personas pendientes las 24 horas. Tu perro nunca está solo, ni de día ni de noche.</p>
+        </div>
+        <!-- Card 4 -->
+        <div class="bg-white rounded-2xl p-7 shadow-sm hover:shadow-xl transition-shadow border border-gray-100">
+          <div class="w-14 h-14 bg-accent/30 rounded-xl flex items-center justify-center mb-5">
+            <svg class="w-7 h-7 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+          </div>
+          <h3 class="font-display font-900 text-xl text-gray-900 mb-2">Ambiente hogareño</h3>
+          <p class="text-gray-600 text-sm leading-relaxed">Duermen en casa, no en cuartitos fríos. Tu perro se siente acompañado y en familia.</p>
         </div>
       </div>
-      <div class="grid lg:grid-cols-3 gap-4">
-        <div class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-          <p class="text-sm font-medium text-slate-700 mb-2">Ingresos vs. Gastos por mes</p>
-          <!-- Con 18 meses las fechas del eje se amontonan en pantallas angostas; un ancho mínimo
-               + scroll horizontal deja cada mes con espacio legible en vez de aplastarlas todas. -->
-          <div class="overflow-x-auto">
-            <div class="min-w-[640px]">
-              <canvas id="chart-tendencia" height="110"></canvas>
+    </div>
+  </section>
+
+
+  <!-- ==================== SERVICIOS (HOSPEDAJE) ==================== -->
+  <section id="servicios" class="py-24 sm:py-32 bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center mb-16 js-reveal">
+        <span class="inline-block bg-primary/10 text-primary font-bold text-sm px-5 py-2 rounded-full mb-5">Nuestros Servicios</span>
+        <h2 class="font-display text-3xl sm:text-4xl lg:text-5xl font-900 text-gray-900 mb-5">Hospedaje adaptado a cada perro</h2>
+        <p class="text-gray-600 text-lg max-w-2xl mx-auto">Elegimos la mejor opción para tu mascota según su tamaño, carácter y cómo se lleva con otros perros.</p>
+      </div>
+
+      <!-- Opciones de hospedaje: 2 cards apiladas izquierda + 1 grande derecha -->
+      <div class="grid md:grid-cols-2 gap-7 mb-20 js-stagger">
+
+        <!-- COLUMNA IZQUIERDA: 2 cards apiladas -->
+        <div class="grid grid-rows-2 gap-7">
+
+          <!-- Habitación individual -->
+          <article class="relative rounded-3xl overflow-hidden shadow-lg group bg-gradient-to-br from-primary to-primary-dark text-white p-8 lg:p-10 min-h-[320px] flex flex-col justify-between">
+            <div class="absolute inset-0 opacity-30 mix-blend-overlay">
+              <img src="img/card-habitaciones.jpg" alt="" class="w-full h-full object-cover">
+            </div>
+            <div class="relative z-10">
+              <div class="inline-flex items-center gap-2 bg-white/20 backdrop-blur-sm font-bold text-xs uppercase tracking-wider px-3 py-1 rounded-full mb-5">
+                <span>🏠</span> Más privado
+              </div>
+              <h3 class="font-display text-2xl sm:text-3xl font-900 mb-3">Habitaciones individuales</h3>
+              <p class="text-white/90 leading-relaxed">Espacio privado con cama cómoda para perros que prefieren su tranquilidad o requieren descanso aparte.</p>
+            </div>
+            <div class="relative z-10 mt-6">
+              <ul class="text-sm text-white/90 space-y-1.5">
+                <li>• Ideal para perros tímidos o senior</li>
+                <li>• Ambiente tranquilo y cómodo</li>
+              </ul>
+            </div>
+          </article>
+
+          <!-- Corrales exteriores -->
+          <article class="relative rounded-3xl overflow-hidden shadow-lg group bg-gradient-to-br from-forest to-green-700 text-white p-8 lg:p-10 min-h-[320px] flex flex-col justify-between">
+            <div class="absolute inset-0 opacity-35 mix-blend-overlay">
+              <img src="img/card-corrales.jpg" alt="" class="w-full h-full object-cover">
+            </div>
+            <div class="relative z-10">
+              <div class="inline-flex items-center gap-2 bg-white/20 backdrop-blur-sm font-bold text-xs uppercase tracking-wider px-3 py-1 rounded-full mb-5">
+                <span>🌳</span> Al aire libre
+              </div>
+              <h3 class="font-display text-2xl sm:text-3xl font-900 mb-3">Corrales exteriores</h3>
+              <p class="text-white/90 leading-relaxed">Perros enérgicos que disfrutan estar afuera, con sombra natural de los árboles y espacio para moverse libre.</p>
+            </div>
+            <div class="relative z-10 mt-6">
+              <ul class="text-sm text-white/90 space-y-1.5">
+                <li>• Sombra natural de árboles</li>
+                <li>• Perfecto para perros activos</li>
+              </ul>
+            </div>
+          </article>
+
+        </div>
+
+        <!-- COLUMNA DERECHA: Card GRANDE Favorita de los Huéspedes -->
+        <article class="relative rounded-3xl overflow-hidden shadow-xl group bg-gradient-to-br from-warm-dark to-warm text-gray-900 p-8 lg:p-12 flex flex-col justify-between border-2 border-accent/40">
+          <!-- Decoración fondo -->
+          <div class="absolute top-0 right-0 w-64 h-64 bg-accent/20 rounded-full blur-3xl -translate-y-1/3 translate-x-1/3"></div>
+          <div class="absolute bottom-0 left-0 w-48 h-48 bg-primary/10 rounded-full blur-3xl translate-y-1/3 -translate-x-1/3"></div>
+
+          <div class="relative z-10">
+            <div class="inline-flex items-center gap-2 bg-primary text-white font-bold text-xs uppercase tracking-wider px-4 py-1.5 rounded-full mb-6 shadow-md">
+              <span>❤️</span> Favorita de los huéspedes
+            </div>
+            <h3 class="font-display text-3xl sm:text-4xl lg:text-5xl font-900 mb-5 text-primary leading-tight">Dormir juntos en casa</h3>
+            <p class="text-gray-700 leading-relaxed text-lg mb-6">
+              Para perros sociables que no quieren estar solos. Duermen en casa en grupo, acompañados toda la noche por el equipo.
+            </p>
+            <p class="text-gray-600 leading-relaxed">
+              La opción más popular de Dogsout Hotel: ambiente 100% hogareño donde tu perro se siente en familia, sin barrotes ni jaulas frías. Perfecto para perros que extrañan a sus dueños.
+            </p>
+          </div>
+
+          <div class="relative z-10 mt-8">
+            <div class="grid sm:grid-cols-2 gap-3">
+              <div class="flex items-center gap-3 bg-white/70 backdrop-blur-sm rounded-xl px-4 py-3">
+                <span class="text-2xl">🌙</span>
+                <span class="font-semibold text-gray-800 text-sm">Compañía toda la noche</span>
+              </div>
+              <div class="flex items-center gap-3 bg-white/70 backdrop-blur-sm rounded-xl px-4 py-3">
+                <span class="text-2xl">🏡</span>
+                <span class="font-semibold text-gray-800 text-sm">Ambiente familiar</span>
+              </div>
+              <div class="flex items-center gap-3 bg-white/70 backdrop-blur-sm rounded-xl px-4 py-3">
+                <span class="text-2xl">👥</span>
+                <span class="font-semibold text-gray-800 text-sm">En grupo, no en perrera</span>
+              </div>
+              <div class="flex items-center gap-3 bg-white/70 backdrop-blur-sm rounded-xl px-4 py-3">
+                <span class="text-2xl">😴</span>
+                <span class="font-semibold text-gray-800 text-sm">Descansan calientitos</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+      </div>
+
+      <!-- Mensaje de asignación -->
+      <div class="bg-primary/5 border border-primary/20 rounded-2xl p-6 sm:p-8 text-center max-w-3xl mx-auto js-reveal">
+        <div class="flex items-start sm:items-center gap-4 justify-center flex-col sm:flex-row text-center sm:text-left">
+          <div class="w-12 h-12 bg-primary rounded-full flex items-center justify-center flex-shrink-0">
+            <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          </div>
+          <p class="text-gray-700 leading-relaxed">
+            <strong class="text-gray-900">Nosotros te recomendamos la mejor opción</strong> según el carácter de tu perro, cómo se lleva con otros perros y qué necesita para estar tranquilo.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ==================== QUÉ INCLUYE LA ESTANCIA ==================== -->
+  <section id="incluye" class="py-24 sm:py-28 bg-gradient-to-b from-white to-cream">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid lg:grid-cols-2 gap-14 items-center">
+        <div class="js-reveal-left">
+          <span class="inline-block bg-accent/30 text-primary font-bold text-sm px-5 py-2 rounded-full mb-5">Lo que incluye tu reserva</span>
+          <h2 class="font-display text-3xl sm:text-4xl lg:text-5xl font-900 text-gray-900 mb-6">Nuestro servicio del hotel</h2>
+          <p class="text-gray-700 text-lg leading-relaxed mb-8">
+            Incluye <strong class="text-gray-900">paseos grupales</strong>, juguetes 🎾, platos 🥣,
+            <strong class="text-gray-900">vigilancia 24/7</strong> y
+            <strong class="text-gray-900">capacitación básica durante su estancia</strong>.
+            A partir de <strong class="text-primary">4 noches</strong> también incluimos
+            <strong class="text-gray-900">baño</strong> 🚿 y
+            <strong class="text-gray-900">paseos extendidos</strong> en la naturaleza.
+          </p>
+
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div class="flex items-center gap-3 bg-white rounded-xl px-4 py-3 shadow-sm">
+              <span class="text-2xl">🐾</span>
+              <span class="font-semibold text-gray-800 text-sm">Paseos grupales diarios</span>
+            </div>
+            <div class="flex items-center gap-3 bg-white rounded-xl px-4 py-3 shadow-sm">
+              <span class="text-2xl">🎾</span>
+              <span class="font-semibold text-gray-800 text-sm">Juguetes y platos</span>
+            </div>
+            <div class="flex items-center gap-3 bg-white rounded-xl px-4 py-3 shadow-sm">
+              <span class="text-2xl">👀</span>
+              <span class="font-semibold text-gray-800 text-sm">Vigilancia 24/7</span>
+            </div>
+            <div class="flex items-center gap-3 bg-white rounded-xl px-4 py-3 shadow-sm">
+              <span class="text-2xl">🎓</span>
+              <span class="font-semibold text-gray-800 text-sm">Capacitación básica</span>
+            </div>
+            <div class="flex items-center gap-3 bg-white rounded-xl px-4 py-3 shadow-sm border-l-4 border-accent sm:col-span-2">
+              <span class="text-2xl">🚿</span>
+              <div>
+                <span class="font-semibold text-gray-800 text-sm block">Baño gratis</span>
+                <span class="text-xs text-primary font-bold">+ a partir de 4 noches</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-3 bg-white rounded-xl px-4 py-3 shadow-sm border-l-4 border-forest sm:col-span-2">
+              <span class="text-2xl">🌲</span>
+              <div>
+                <span class="font-semibold text-gray-800 text-sm block">Paseos extendidos en la naturaleza</span>
+                <span class="text-xs text-primary font-bold">+ a partir de 4 noches</span>
+              </div>
             </div>
           </div>
         </div>
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-          <p class="text-sm font-medium text-slate-700 mb-2">Gastos por categoría</p>
-          <canvas id="chart-categorias" height="200"></canvas>
+
+        <!-- Transporte destacado -->
+        <div class="js-reveal-right">
+          <div class="bg-gradient-to-br from-primary to-primary-dark text-white rounded-3xl p-8 lg:p-10 shadow-xl relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-48 h-48 bg-accent/20 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
+            <div class="relative z-10">
+              <div class="inline-flex items-center gap-2 bg-white/15 backdrop-blur-sm font-bold text-xs uppercase tracking-wider px-3 py-1 rounded-full mb-5">
+                <span>🚐</span> Taxi perruno
+              </div>
+              <h3 class="font-display text-3xl sm:text-4xl font-900 mb-4">Transporte puerta a puerta</h3>
+              <p class="text-white/90 leading-relaxed mb-8 text-lg">
+                Recogemos y entregamos a tu perro en cualquier parte de la
+                <strong class="text-accent">zona metropolitana de Monterrey</strong>. Sin que muevas el coche.
+              </p>
+
+              <div class="bg-white/10 backdrop-blur-sm rounded-2xl p-6 border border-white/20">
+                <p class="text-sm uppercase tracking-wider text-white/70 font-bold mb-2">Tarifa por vuelta</p>
+                <p class="font-display text-5xl sm:text-6xl font-900 text-accent mb-2">$500</p>
+                <p class="text-white/80 text-sm">MXN por viaje (ida o regreso)</p>
+              </div>
+
+              <a href="https://wa.me/528135845939?text=Hola%2C%20quiero%20cotizar%20hospedaje%20con%20servicio%20de%20transporte." target="_blank" rel="noopener"
+                 class="mt-7 inline-flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white font-bold px-7 py-3.5 rounded-full transition-all hover:shadow-lg hover:-translate-y-0.5">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.625.846 5.059 2.284 7.03L.789 23.654a.75.75 0 00.917.918l4.624-1.496A11.955 11.955 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-2.332 0-4.487-.777-6.215-2.09l-.436-.338-2.838.918.918-2.838-.338-.436A9.958 9.958 0 012 12C2 6.486 6.486 2 12 2s10 4.486 10 10-4.486 10-10 10z"/></svg>
+                Cotizar con transporte
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== QUE OCUPAMOS DE USTEDES ==================== -->
+      <div class="mt-20 js-reveal">
+        <div class="bg-white rounded-3xl shadow-lg overflow-hidden border border-gray-100">
+          <div class="bg-gradient-to-r from-primary to-primary-dark p-6 sm:p-8 text-center">
+            <div class="inline-flex items-center gap-2 bg-white/15 backdrop-blur-sm font-bold text-xs uppercase tracking-wider px-3 py-1 rounded-full mb-3 text-white">
+              <span>📋</span> Antes de tu reserva
+            </div>
+            <h3 class="font-display text-2xl sm:text-3xl lg:text-4xl font-900 text-white mb-2">Que ocupamos de ustedes</h3>
+            <p class="text-white/80 text-sm sm:text-base max-w-xl mx-auto">Estos 3 detalles son indispensables para asegurar el bienestar de tu perro y de todos los huéspedes.</p>
+          </div>
+          <div class="grid sm:grid-cols-3 gap-0 divide-y sm:divide-y-0 sm:divide-x divide-gray-100">
+            <div class="p-6 sm:p-7 text-center">
+              <div class="w-16 h-16 bg-accent/30 rounded-full flex items-center justify-center mx-auto mb-4">
+                <span class="text-3xl">🥘</span>
+              </div>
+              <h4 class="font-display font-900 text-lg text-gray-900 mb-2">Su alimento</h4>
+              <p class="text-gray-600 text-sm leading-relaxed">Cada perro debe llevar su propio alimento. Así respetamos su dieta y evitamos malestares.</p>
+            </div>
+            <div class="p-6 sm:p-7 text-center">
+              <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <span class="text-3xl">💉</span>
+              </div>
+              <h4 class="font-display font-900 text-lg text-gray-900 mb-2">Cartilla de vacunación</h4>
+              <p class="text-gray-600 text-sm leading-relaxed">Actualizada y al día. Te la pediremos al momento de la entrega.</p>
+            </div>
+            <div class="p-6 sm:p-7 text-center">
+              <div class="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                <span class="text-3xl">💊</span>
+              </div>
+              <h4 class="font-display font-900 text-lg text-gray-900 mb-2">Pastilla Bravecto</h4>
+              <p class="text-gray-600 text-sm leading-relaxed">Tratamiento antipulgas. Indispensable para prevenir contagios entre huéspedes.</p>
+            </div>
+          </div>
+          <div class="bg-cream p-5 text-center border-t border-gray-100">
+            <p class="text-sm text-gray-700">
+              <span class="text-green-600 font-bold">📲 Por WhatsApp</span> te pediremos los datos de tu huésped antes de su llegada.
+            </p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+
+  <!-- ==================== INSTALACIONES (GALERÍA) ==================== -->
+  <section id="instalaciones" class="py-24 sm:py-32 bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center mb-14 js-reveal">
+        <span class="inline-block bg-forest/15 text-forest font-bold text-sm px-5 py-2 rounded-full mb-5">Instalaciones</span>
+        <h2 class="font-display text-3xl sm:text-4xl lg:text-5xl font-900 text-gray-900 mb-5">Tómate el tour</h2>
+        <p class="text-gray-600 text-lg max-w-2xl mx-auto">Las áreas donde tu perro va a comer, jugar, explorar y descansar.</p>
+      </div>
+
+      <!-- Galería de instalaciones - 6 fotos reales -->
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4 lg:gap-5 js-stagger">
+
+        <!-- LA CASA - Foto principal grande (2 cols x 2 rows en desktop) -->
+        <figure class="gallery-item relative aspect-square md:aspect-[4/5] lg:aspect-auto lg:row-span-2 lg:col-span-3 col-span-2 bg-gray-200">
+          <img src="img/tour-grupo-staff.jpg"
+               alt="Convivencia diaria de los huéspedes de Dogsout Hotel con el equipo"
+               class="w-full h-full object-cover" loading="lazy">
+          <figcaption class="gallery-overlay absolute inset-0 bg-gradient-to-t from-primary/85 via-primary/40 to-transparent flex items-end p-6">
+            <div>
+              <p class="text-accent text-xs uppercase tracking-wider font-bold mb-1">Zona principal</p>
+              <p class="text-white font-display font-900 text-2xl sm:text-3xl">La Casa</p>
+              <p class="text-white/90 text-sm mt-1">Donde conviven acompañados de nuestro equipo</p>
+            </div>
+          </figcaption>
+        </figure>
+
+        <!-- CUARTITOS -->
+        <figure class="gallery-item relative aspect-square lg:col-span-3 bg-gray-200">
+          <img src="img/tour-cuartitos.jpg"
+               alt="Cuartitos individuales para perros pequeños y medianos"
+               class="w-full h-full object-cover" loading="lazy">
+          <figcaption class="gallery-overlay absolute inset-0 bg-gradient-to-t from-primary/85 via-primary/40 to-transparent flex items-end p-5">
+            <div>
+              <p class="text-accent text-xs uppercase tracking-wider font-bold mb-1">Espacio propio</p>
+              <p class="text-white font-display font-900 text-xl">Cuartitos individuales</p>
+              <p class="text-white/90 text-xs mt-1">Para perros chiquitos o que necesitan tranquilidad</p>
+            </div>
+          </figcaption>
+        </figure>
+
+        <!-- CORRALES GRANDES -->
+        <figure class="gallery-item relative aspect-square lg:col-span-3 bg-gray-200">
+          <img src="img/tour-corrales.jpg"
+               alt="Corrales grandes con muros y vegetación natural"
+               class="w-full h-full object-cover" loading="lazy">
+          <figcaption class="gallery-overlay absolute inset-0 bg-gradient-to-t from-forest/85 via-forest/40 to-transparent flex items-end p-5">
+            <div>
+              <p class="text-accent text-xs uppercase tracking-wider font-bold mb-1">Al aire libre</p>
+              <p class="text-white font-display font-900 text-xl">Corrales grandes</p>
+              <p class="text-white/90 text-xs mt-1">1,000 m² enrejados con sombra natural</p>
+            </div>
+          </figcaption>
+        </figure>
+
+        <!-- ZONA DE PASEOS - Foto ancha (toda la fila) -->
+        <figure class="gallery-item relative aspect-[16/9] md:aspect-[3/1] lg:col-span-6 col-span-2 md:col-span-3 bg-gray-200">
+          <img src="img/tour-paseos.jpg"
+               alt="Zona de paseos amplia — 10 hectáreas para explorar"
+               class="w-full h-full object-cover" loading="lazy">
+          <figcaption class="gallery-overlay absolute inset-0 bg-gradient-to-t from-primary/85 via-primary/30 to-transparent flex items-end p-6 sm:p-8">
+            <div>
+              <p class="text-accent text-xs uppercase tracking-wider font-bold mb-1">10 hectáreas</p>
+              <p class="text-white font-display font-900 text-2xl sm:text-3xl">Zona de paseos</p>
+              <p class="text-white/90 text-sm mt-1 max-w-md">Campo abierto donde salen a caminar todos los días en grupos supervisados.</p>
+            </div>
+          </figcaption>
+        </figure>
+
+        <!-- BANNER INSTAGRAM - Fila ancha con CTA al perfil -->
+        <a href="https://www.instagram.com/dogsout.hotel" target="_blank" rel="noopener"
+           class="gallery-item relative aspect-[16/9] md:aspect-[3/1] lg:col-span-6 col-span-2 md:col-span-3 group block overflow-hidden rounded-2xl">
+          <div class="absolute inset-0 bg-gradient-to-br from-purple-600 via-pink-500 to-orange-400"></div>
+          <div class="relative h-full flex flex-col sm:flex-row items-center justify-center sm:justify-between p-6 sm:p-10 gap-4 text-white text-center sm:text-left">
+            <div class="flex-1">
+              <div class="inline-flex items-center gap-2 bg-white/20 backdrop-blur-sm font-bold text-xs uppercase tracking-wider px-3 py-1 rounded-full mb-3">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/></svg>
+                Más en Instagram
+              </div>
+              <h3 class="font-display font-900 text-2xl sm:text-3xl lg:text-4xl mb-2">Vive el día a día de los huéspedes</h3>
+              <p class="text-white/90 text-sm sm:text-base">Más fotos y videos en HD, momentos del día y los perros disfrutando. Síguenos.</p>
+            </div>
+            <div class="flex-shrink-0">
+              <span class="inline-flex items-center gap-2 bg-white text-pink-600 font-bold text-base sm:text-lg px-6 py-3 rounded-full shadow-lg group-hover:scale-105 transition-transform">
+                @dogsout.hotel
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
+              </span>
+            </div>
+          </div>
+        </a>
+
+        <!-- NATURALEZA -->
+        <figure class="gallery-item relative aspect-square lg:col-span-3 bg-gray-200">
+          <img src="img/tour-naturaleza.jpg"
+               alt="Perro corriendo libre en el pasto natural"
+               class="w-full h-full object-cover" loading="lazy">
+          <figcaption class="gallery-overlay absolute inset-0 bg-gradient-to-t from-forest/85 via-forest/40 to-transparent flex items-end p-5">
+            <div>
+              <p class="text-accent text-xs uppercase tracking-wider font-bold mb-1">Aventura real</p>
+              <p class="text-white font-display font-900 text-xl">Naturaleza</p>
+              <p class="text-white/90 text-xs mt-1">Pasto, árboles y mucho que olfatear</p>
+            </div>
+          </figcaption>
+        </figure>
+
+        <!-- HORA DEL JUEGO -->
+        <figure class="gallery-item relative aspect-square lg:col-span-3 bg-gray-200">
+          <img src="img/tour-juego.jpg"
+               alt="Dos perros jugando y corriendo juntos"
+               class="w-full h-full object-cover" loading="lazy">
+          <figcaption class="gallery-overlay absolute inset-0 bg-gradient-to-t from-primary/85 via-primary/40 to-transparent flex items-end p-5">
+            <div>
+              <p class="text-accent text-xs uppercase tracking-wider font-bold mb-1">Diversión garantizada</p>
+              <p class="text-white font-display font-900 text-xl">Hora del juego</p>
+              <p class="text-white/90 text-xs mt-1">Energía quemada = perro feliz y bien dormido</p>
+            </div>
+          </figcaption>
+        </figure>
+
+      </div>
+
+      <!-- Vigilancia 24/7 banner -->
+      <div class="mt-12 bg-gradient-to-r from-gray-900 to-primary-dark rounded-3xl overflow-hidden relative js-reveal">
+        <div class="p-8 sm:p-10 lg:p-12 relative z-10 text-white">
+          <div class="grid md:grid-cols-3 gap-8 items-center">
+            <div class="md:col-span-2">
+              <div class="inline-flex items-center gap-2 bg-red-500/20 border border-red-400/30 text-red-300 font-bold text-xs uppercase tracking-wider px-3 py-1 rounded-full mb-4">
+                <span class="w-2 h-2 bg-red-500 rounded-full animate-pulse"></span> Monitoreo permanente
+              </div>
+              <h3 class="font-display text-2xl sm:text-3xl font-900 mb-3">4 personas pendientes las 24 horas</h3>
+              <p class="text-white/80 leading-relaxed">Tu perro nunca está solo. Turnos rotativos de día y de noche para garantizar su seguridad, hidratación, descanso y bienestar.</p>
+            </div>
+            <div class="flex md:justify-end">
+              <a href="https://wa.me/528135845939?text=Hola%2C%20quiero%20saber%20m%C3%A1s%20sobre%20la%20vigilancia%2024%2F7." target="_blank" rel="noopener"
+                 class="inline-flex items-center gap-2 bg-white text-primary font-bold px-7 py-3.5 rounded-full hover:-translate-y-0.5 transition-all">
+                Preguntar por WhatsApp
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
+              </a>
+            </div>
+          </div>
         </div>
       </div>
     </div>
+  </section>
 
-    <!-- Resumen trimestral -->
-    <div data-seccion="trimestres" data-tab="finanzas">
-      <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
-        <span>⠿ Resumen por trimestre</span>
-        <div class="flex gap-1">
-          <button type="button" class="btn-subir-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▲ Subir</button>
-          <button type="button" class="btn-bajar-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▼ Bajar</button>
-        </div>
+
+  <!-- ==================== RUTINA DIARIA (TIMELINE) ==================== -->
+  <section id="rutina" class="py-24 sm:py-32 bg-cream relative overflow-hidden">
+    <div class="absolute top-10 left-10 w-72 h-72 bg-accent/20 rounded-full blur-3xl"></div>
+    <div class="absolute bottom-10 right-10 w-72 h-72 bg-primary/10 rounded-full blur-3xl"></div>
+
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+      <div class="text-center mb-16 js-reveal">
+        <span class="inline-block bg-primary/10 text-primary font-bold text-sm px-5 py-2 rounded-full mb-5">Un día en Dogsout</span>
+        <h2 class="font-display text-3xl sm:text-4xl lg:text-5xl font-900 text-gray-900 mb-5">La rutina que hace felices a los huéspedes</h2>
+        <p class="text-gray-600 text-lg max-w-2xl mx-auto">Horarios claros, actividad constante y descansos bien marcados. Tu perro regresa feliz y bien dormido.</p>
       </div>
-      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-        <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
-          <p class="text-sm font-medium text-slate-700">Resumen por trimestre</p>
-          <div class="flex items-center gap-1 bg-slate-100 rounded-lg p-1 text-xs">
-            <button id="btn-trim-normal" class="px-3 py-1.5 rounded-lg font-medium">Normal (Ene-Mar, Abr-Jun...)</button>
-            <button id="btn-trim-custom" class="px-3 py-1.5 rounded-lg font-medium">Desde Febrero (Feb-Abr, May-Jul...)</button>
+
+      <div class="relative">
+        <!-- Línea vertical del timeline -->
+        <div class="absolute left-6 sm:left-1/2 top-0 bottom-0 w-0.5 bg-gradient-to-b from-primary via-accent to-forest -translate-x-px hidden sm:block"></div>
+        <div class="absolute left-6 top-0 bottom-0 w-0.5 bg-gradient-to-b from-primary via-accent to-forest sm:hidden"></div>
+
+        <div class="space-y-8 sm:space-y-10">
+
+          <!-- 7-8am -->
+          <div class="timeline-item relative pl-16 sm:pl-0 sm:grid sm:grid-cols-2 sm:gap-8 js-reveal-left">
+            <div class="sm:text-right sm:pr-12">
+              <span class="inline-block bg-primary text-white font-bold text-sm px-4 py-1 rounded-full mb-2">7 – 8 AM</span>
+              <h3 class="font-display text-2xl font-900 text-gray-900">Buenos días</h3>
+              <p class="text-gray-600 mt-2">Se levantan y salen a las secciones exteriores por grupos según tamaño y carácter.</p>
+            </div>
+            <div class="timeline-dot absolute left-6 sm:left-1/2 top-1 -translate-x-1/2 w-5 h-5 rounded-full bg-primary border-4 border-white shadow-lg z-10"></div>
           </div>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead>
-              <tr class="text-left text-slate-500 border-b border-slate-200">
-                <th class="py-2 pr-4">Trimestre</th>
-                <th class="py-2 pr-4 text-right">Ingresos</th>
-                <th class="py-2 pr-4 text-right">Gastos</th>
-                <th class="py-2 pr-4 text-right">Utilidad</th>
-              </tr>
-            </thead>
-            <tbody id="tabla-trimestres"></tbody>
-          </table>
+
+          <!-- 9am -->
+          <div class="timeline-item relative pl-16 sm:pl-0 sm:grid sm:grid-cols-2 sm:gap-8 js-reveal-right">
+            <div class="sm:col-start-2 sm:pl-12">
+              <span class="inline-block bg-forest text-white font-bold text-sm px-4 py-1 rounded-full mb-2">9 AM</span>
+              <h3 class="font-display text-2xl font-900 text-gray-900">Primer paseo</h3>
+              <p class="text-gray-600 mt-2">Salen a caminar en grupos por las áreas verdes. Energía pura.</p>
+            </div>
+            <div class="timeline-dot absolute left-6 sm:left-1/2 top-1 -translate-x-1/2 w-5 h-5 rounded-full bg-forest border-4 border-white shadow-lg z-10"></div>
+          </div>
+
+          <!-- 10-12 -->
+          <div class="timeline-item relative pl-16 sm:pl-0 sm:grid sm:grid-cols-2 sm:gap-8 js-reveal-left">
+            <div class="sm:text-right sm:pr-12">
+              <span class="inline-block bg-accent-dark text-gray-900 font-bold text-sm px-4 py-1 rounded-full mb-2">10 AM – 12 PM</span>
+              <h3 class="font-display text-2xl font-900 text-gray-900">Desayuno individual</h3>
+              <p class="text-gray-600 mt-2">Cada perro come su porción en su espacio, sin competir ni apresurarse.</p>
+            </div>
+            <div class="timeline-dot absolute left-6 sm:left-1/2 top-1 -translate-x-1/2 w-5 h-5 rounded-full bg-accent-dark border-4 border-white shadow-lg z-10"></div>
+          </div>
+
+          <!-- 12-2 -->
+          <div class="timeline-item relative pl-16 sm:pl-0 sm:grid sm:grid-cols-2 sm:gap-8 js-reveal-right">
+            <div class="sm:col-start-2 sm:pl-12">
+              <span class="inline-block bg-primary-light text-white font-bold text-sm px-4 py-1 rounded-full mb-2">12 – 2 PM</span>
+              <h3 class="font-display text-2xl font-900 text-gray-900">Descanso bajo la sombra</h3>
+              <p class="text-gray-600 mt-2">Afuera bajo los árboles, o en verano debajo de la casa donde corre el aire.</p>
+            </div>
+            <div class="timeline-dot absolute left-6 sm:left-1/2 top-1 -translate-x-1/2 w-5 h-5 rounded-full bg-primary-light border-4 border-white shadow-lg z-10"></div>
+          </div>
+
+          <!-- 2-4 -->
+          <div class="timeline-item relative pl-16 sm:pl-0 sm:grid sm:grid-cols-2 sm:gap-8 js-reveal-left">
+            <div class="sm:text-right sm:pr-12">
+              <span class="inline-block bg-forest text-white font-bold text-sm px-4 py-1 rounded-full mb-2">2 – 4 PM</span>
+              <h3 class="font-display text-2xl font-900 text-gray-900">Segundo paseo</h3>
+              <p class="text-gray-600 mt-2">Otra vuelta por la naturaleza en grupos. Perfecto para quemar energía.</p>
+            </div>
+            <div class="timeline-dot absolute left-6 sm:left-1/2 top-1 -translate-x-1/2 w-5 h-5 rounded-full bg-forest border-4 border-white shadow-lg z-10"></div>
+          </div>
+
+          <!-- 6-8 -->
+          <div class="timeline-item relative pl-16 sm:pl-0 sm:grid sm:grid-cols-2 sm:gap-8 js-reveal-right">
+            <div class="sm:col-start-2 sm:pl-12">
+              <span class="inline-block bg-accent-dark text-gray-900 font-bold text-sm px-4 py-1 rounded-full mb-2">6 – 8 PM</span>
+              <h3 class="font-display text-2xl font-900 text-gray-900">Cena individual</h3>
+              <p class="text-gray-600 mt-2">Descanso y cena en su espacio. Momento tranquilo antes de dormir.</p>
+            </div>
+            <div class="timeline-dot absolute left-6 sm:left-1/2 top-1 -translate-x-1/2 w-5 h-5 rounded-full bg-accent-dark border-4 border-white shadow-lg z-10"></div>
+          </div>
+
+          <!-- 8-10 -->
+          <div class="timeline-item relative pl-16 sm:pl-0 sm:grid sm:grid-cols-2 sm:gap-8 js-reveal-left">
+            <div class="sm:text-right sm:pr-12">
+              <span class="inline-block bg-primary text-white font-bold text-sm px-4 py-1 rounded-full mb-2">8 – 10 PM</span>
+              <h3 class="font-display text-2xl font-900 text-gray-900">Regreso bajo techo</h3>
+              <p class="text-gray-600 mt-2">Vuelven en grupos a las áreas cubiertas. Se preparan para acomodarse.</p>
+            </div>
+            <div class="timeline-dot absolute left-6 sm:left-1/2 top-1 -translate-x-1/2 w-5 h-5 rounded-full bg-primary border-4 border-white shadow-lg z-10"></div>
+          </div>
+
+          <!-- 11pm -->
+          <div class="timeline-item relative pl-16 sm:pl-0 sm:grid sm:grid-cols-2 sm:gap-8 js-reveal-right">
+            <div class="sm:col-start-2 sm:pl-12">
+              <span class="inline-block bg-gray-800 text-white font-bold text-sm px-4 py-1 rounded-full mb-2">11 PM</span>
+              <h3 class="font-display text-2xl font-900 text-gray-900">Luces apagadas 🌙</h3>
+              <p class="text-gray-600 mt-2">Todos acomodados en sus secciones o cuartitos. Vigilancia nocturna permanente.</p>
+            </div>
+            <div class="timeline-dot absolute left-6 sm:left-1/2 top-1 -translate-x-1/2 w-5 h-5 rounded-full bg-gray-800 border-4 border-white shadow-lg z-10"></div>
+          </div>
+
         </div>
       </div>
     </div>
+  </section>
 
-    <!-- Balance general -->
-    <div data-seccion="balance" data-tab="balance">
-      <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
-        <span>⠿ Balance general</span>
-        <div class="flex gap-1">
-          <button type="button" class="btn-subir-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▲ Subir</button>
-          <button type="button" class="btn-bajar-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▼ Bajar</button>
+
+  <!-- ==================== PRECIOS ==================== -->
+  <section id="precios" class="py-24 sm:py-32 bg-white">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center mb-14 js-reveal">
+        <span class="inline-block bg-accent/30 text-primary font-bold text-sm px-5 py-2 rounded-full mb-5">Precios transparentes</span>
+        <h2 class="font-display text-3xl sm:text-4xl lg:text-5xl font-900 text-gray-900 mb-5">Tarifas claras, sin sorpresas</h2>
+        <p class="text-gray-600 text-lg max-w-2xl mx-auto">Una tarifa base por noche y descuento especial si tus perros son hermanos del mismo hogar.</p>
+      </div>
+
+      <div class="grid md:grid-cols-3 gap-6 js-stagger">
+        <!-- Base -->
+        <div class="bg-white rounded-3xl p-8 border-2 border-gray-100 hover:border-primary/30 transition-colors">
+          <div class="text-sm font-bold text-primary uppercase tracking-wider mb-3">Hospedaje base</div>
+          <div class="flex items-baseline gap-2 mb-1">
+            <span class="font-display text-5xl font-900 text-gray-900">$500</span>
+            <span class="text-gray-500 font-semibold">/ noche</span>
+          </div>
+          <p class="text-gray-500 text-sm mb-6">Por perro, todo incluido.</p>
+          <ul class="space-y-3 text-sm text-gray-700 mb-8">
+            <li class="flex items-start gap-2"><span class="text-green-500 mt-0.5">✓</span> Hospedaje (la opción que mejor le acomode)</li>
+            <li class="flex items-start gap-2"><span class="text-green-500 mt-0.5">✓</span> Alimentación individual</li>
+            <li class="flex items-start gap-2"><span class="text-green-500 mt-0.5">✓</span> Paseos diarios en grupo</li>
+            <li class="flex items-start gap-2"><span class="text-green-500 mt-0.5">✓</span> Capacitación básica</li>
+            <li class="flex items-start gap-2"><span class="text-green-500 mt-0.5">✓</span> Vigilancia 24/7</li>
+          </ul>
+        </div>
+
+        <!-- Hermano adicional (destacado) -->
+        <div class="bg-gradient-to-br from-primary to-primary-dark text-white rounded-3xl p-8 shadow-xl transform md:scale-105 relative">
+          <span class="absolute top-4 right-4 bg-accent text-primary font-bold text-xs uppercase tracking-wider px-3 py-1 rounded-full">Más popular</span>
+          <div class="text-sm font-bold text-accent uppercase tracking-wider mb-3">Hermano adicional</div>
+          <div class="flex items-baseline gap-2 mb-1">
+            <span class="font-display text-5xl font-900">$250</span>
+            <span class="text-white/70 font-semibold">/ noche</span>
+          </div>
+          <p class="text-white/80 text-sm mb-6">Por cada perro extra del mismo hogar.</p>
+          <ul class="space-y-3 text-sm text-white/95 mb-8">
+            <li class="flex items-start gap-2"><span class="text-accent mt-0.5">✓</span> Mismo trato completo que el primero</li>
+            <li class="flex items-start gap-2"><span class="text-accent mt-0.5">✓</span> Duermen juntos si se llevan bien</li>
+            <li class="flex items-start gap-2"><span class="text-accent mt-0.5">✓</span> Mitad de precio del base</li>
+          </ul>
+          <div class="bg-white/10 backdrop-blur-sm border border-white/20 rounded-xl p-4 text-sm text-white/90">
+            <strong class="text-accent block mb-1">¿Qué cuenta como hermano?</strong>
+            Perros que viven en la misma casa y que pueden convivir tranquilos entre ellos.
+          </div>
+        </div>
+
+        <!-- Transporte -->
+        <div class="bg-white rounded-3xl p-8 border-2 border-gray-100 hover:border-forest/40 transition-colors">
+          <div class="text-sm font-bold text-forest uppercase tracking-wider mb-3">Transporte</div>
+          <div class="flex items-baseline gap-2 mb-1">
+            <span class="font-display text-5xl font-900 text-gray-900">$500</span>
+            <span class="text-gray-500 font-semibold">/ vuelta</span>
+          </div>
+          <p class="text-gray-500 text-sm mb-6">Dentro de la zona metropolitana.</p>
+          <ul class="space-y-3 text-sm text-gray-700 mb-8">
+            <li class="flex items-start gap-2"><span class="text-green-500 mt-0.5">✓</span> Recogemos en tu casa</li>
+            <li class="flex items-start gap-2"><span class="text-green-500 mt-0.5">✓</span> O entregamos a tu regreso</li>
+            <li class="flex items-start gap-2"><span class="text-green-500 mt-0.5">✓</span> Cubre todo Monterrey y municipios</li>
+          </ul>
+          <p class="text-xs text-gray-400">La tarifa aplica por vuelta (ida o regreso).</p>
         </div>
       </div>
-      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-        <div class="flex items-center justify-between mb-3">
-          <p class="text-sm font-medium text-slate-700">Balance general</p>
-          <span id="balance-fecha" class="text-xs text-slate-400"></span>
-        </div>
-        <div class="grid sm:grid-cols-3 gap-4 text-sm">
-          <div>
-            <p class="text-slate-500 mb-1">Activos</p>
-            <ul id="balance-activos" class="space-y-1"></ul>
-          </div>
-          <div>
-            <p class="text-slate-500 mb-1">Pasivos</p>
-            <ul id="balance-pasivos" class="space-y-1"></ul>
-          </div>
-          <div>
-            <p class="text-slate-500 mb-1">Capital contable</p>
-            <ul id="balance-capital" class="space-y-1"></ul>
-          </div>
-        </div>
-        <p class="text-xs text-slate-400 mt-3">Activos y pasivos: lo registrado en Gastos → Activos y pasivos. Capital contable: lo que aportaron los socios (menos lo que han retirado) más la utilidad acumulada de todas las reservas y gastos registrados en la app. Puede no coincidir exacto con Activos − Pasivos si parte de la utilidad se gastó en algo que no quedó registrado como activo (por ejemplo efectivo en caja).</p>
+
+      <div class="mt-10 text-center js-reveal">
+        <a href="https://wa.me/528135845939?text=Hola%2C%20quiero%20cotizar%20una%20reserva%20en%20Dogsout%20Hotel." target="_blank" rel="noopener"
+           class="inline-flex items-center gap-3 bg-green-500 hover:bg-green-600 text-white font-bold text-lg px-10 py-4 rounded-full transition-all hover:shadow-xl hover:-translate-y-1">
+          <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.625.846 5.059 2.284 7.03L.789 23.654a.75.75 0 00.917.918l4.624-1.496A11.955 11.955 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-2.332 0-4.487-.777-6.215-2.09l-.436-.338-2.838.918.918-2.838-.338-.436A9.958 9.958 0 012 12C2 6.486 6.486 2 12 2s10 4.486 10 10-4.486 10-10 10z"/></svg>
+          Cotizar mi reserva
+        </a>
+        <p class="text-gray-400 text-sm mt-4">Respondemos en minutos por WhatsApp.</p>
       </div>
     </div>
+  </section>
 
-    <!-- Pagos pendientes -->
-    <div data-seccion="pendientes" data-tab="resumen">
-      <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
-        <span>⠿ Clientes con saldo pendiente</span>
-        <div class="flex gap-1">
-          <button type="button" class="btn-subir-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▲ Subir</button>
-          <button type="button" class="btn-bajar-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▼ Bajar</button>
-        </div>
+
+  <!-- ==================== REQUISITOS ==================== -->
+  <section id="requisitos" class="py-24 sm:py-32 bg-gradient-to-b from-cream to-white">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center mb-16 js-reveal">
+        <span class="inline-block bg-green-100 text-green-700 font-bold text-sm px-5 py-2 rounded-full mb-5">Requisitos de admisión</span>
+        <h2 class="font-display text-3xl sm:text-4xl lg:text-5xl font-900 text-gray-900 mb-5">Lo único que pedimos</h2>
+        <p class="text-gray-600 text-lg max-w-2xl mx-auto">Queremos que tu perro y el resto de los huéspedes estén seguros y sanos.</p>
       </div>
-      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-        <div class="flex items-center justify-between flex-wrap gap-3 mb-3">
-          <div>
-            <p class="text-sm font-medium text-slate-700">Clientes con saldo pendiente</p>
-            <p class="text-xs text-slate-400">Incluye reservas de cualquier fecha, las más atrasadas primero — sin buscar, muestra las primeras 10.</p>
+
+      <div class="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto js-stagger">
+        <!-- Vacunas -->
+        <div class="bg-white rounded-2xl p-8 border border-gray-100 shadow-sm">
+          <div class="w-14 h-14 bg-green-100 rounded-2xl flex items-center justify-center mb-5">
+            <svg class="w-7 h-7 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
           </div>
-          <div class="flex items-center gap-2">
-            <input type="text" id="buscar-pendiente" placeholder="Buscar cliente..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-44">
-            <a href="reservas.html" class="text-xs text-slate-500 hover:text-slate-900 whitespace-nowrap">Ver todas las reservas →</a>
-          </div>
+          <h3 class="font-display text-xl font-900 text-gray-900 mb-3">Vacunas al día</h3>
+          <ul class="space-y-2 text-gray-700 text-sm mb-3">
+            <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 bg-primary rounded-full"></span>Moquillo</li>
+            <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 bg-primary rounded-full"></span>Parvovirus</li>
+            <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 bg-primary rounded-full"></span>Hepatitis infecciosa</li>
+            <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 bg-primary rounded-full"></span>Rabia</li>
+            <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 bg-primary rounded-full"></span>Desparasitación al día</li>
+          </ul>
+          <p class="text-xs text-gray-500 italic">Trae la cartilla de vacunación a la entrega.</p>
         </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead>
-              <tr class="text-left text-slate-500 border-b border-slate-200">
-                <th class="py-2 pr-4">Cliente</th>
-                <th class="py-2 pr-4">Mascota</th>
-                <th class="py-2 pr-4">Entrada</th>
-                <th class="py-2 pr-4 text-right">Total</th>
-                <th class="py-2 pr-4 text-right">Pagado</th>
-                <th class="py-2 pr-4 text-right">Saldo</th>
-              </tr>
-            </thead>
-            <tbody id="tabla-pendientes"></tbody>
-          </table>
+
+        <!-- Esterilización / celo -->
+        <div class="bg-white rounded-2xl p-8 border border-gray-100 shadow-sm">
+          <div class="w-14 h-14 bg-accent/30 rounded-2xl flex items-center justify-center mb-5">
+            <svg class="w-7 h-7 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+          </div>
+          <h3 class="font-display text-xl font-900 text-gray-900 mb-3">Sin esterilizar / en celo</h3>
+          <p class="text-gray-700 text-sm leading-relaxed mb-3">
+            <strong class="text-green-600">Sí los aceptamos.</strong> Los acomodamos con perros del mismo sexo o con otros esterilizados.
+          </p>
+          <p class="text-gray-700 text-sm leading-relaxed">
+            Si no se sienten cómodos, les damos <strong class="text-gray-900">cuidado especial</strong> en un espacio aparte.
+          </p>
         </div>
       </div>
     </div>
-  </main>
+  </section>
 
-  <script type="module">
-    import { supabase, requireAccess, money, fmtDate, fmtMes, escapeHtml } from './assets/supabase-client.js';
-    import { renderNav } from './assets/nav.js';
 
-    let filasFinanzas = [];
-    let pendientesTodos = [];
-    let modoTrimestre = 'normal';
-    let reservasCalendario = [];
-    let capacidadHotel = 0; // 0 = sin límite configurado en Ajustes
-    let cargaMesId = 0;
+  <!-- ==================== SOBRE NOSOTROS ==================== -->
+  <section id="nosotros" class="py-24 sm:py-32 bg-white relative overflow-hidden">
+    <div class="absolute top-0 right-0 w-96 h-96 bg-accent/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
+    <div class="absolute bottom-0 left-0 w-96 h-96 bg-primary/5 rounded-full blur-3xl translate-y-1/2 -translate-x-1/2"></div>
 
-    // Orden de las secciones del dashboard (se puede reacomodar con "Reordenar secciones"; se
-    // guarda en este navegador con localStorage — es una preferencia personal de quién lo mira,
-    // no algo que haya que compartir entre dispositivos). El orden se guarda por pestaña: cada
-    // pestaña (Resumen/Finanzas/Balance) tiene su propia lista independiente.
-    const SECCIONES_POR_TAB = {
-      resumen: ['kpis', 'calendario', 'pendientes'],
-      finanzas: ['charts', 'trimestres'],
-      balance: ['balance'],
-    };
-    const CLAVE_ORDEN_DASHBOARD = 'dogsout_dashboard_orden';
-    let modoReordenar = false;
-    let tabDashboardActual = 'resumen';
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+      <div class="grid lg:grid-cols-2 gap-16 items-center">
+        <div class="js-reveal-left">
+          <div class="relative">
+            <div class="rounded-3xl overflow-hidden shadow-xl">
+              <img src="img/nosotros-principal.jpg" alt="Las 10 hectáreas de Dogsout Hotel con los perros explorando libres" class="w-full h-[400px] sm:h-[500px] object-cover">
+            </div>
+            <div class="absolute -bottom-8 -right-4 sm:-right-8 w-40 sm:w-56 rounded-2xl overflow-hidden shadow-xl border-4 border-white">
+              <img src="img/nosotros-secundaria.jpg" alt="Perros descansando con su cuidador en el campo al atardecer" class="w-full h-32 sm:h-44 object-cover">
+            </div>
+            <div class="absolute top-6 -left-3 sm:-left-6 bg-accent rounded-2xl px-5 py-3 shadow-lg">
+              <p class="font-display font-900 text-primary text-xl">Santiago, N.L.</p>
+              <p class="text-primary/70 text-sm font-semibold">Carretera Nacional</p>
+            </div>
+          </div>
+        </div>
 
-    function ordenGuardadoTodo() {
-      try {
-        const guardado = JSON.parse(localStorage.getItem(CLAVE_ORDEN_DASHBOARD) || 'null');
-        if (guardado && typeof guardado === 'object' && !Array.isArray(guardado)) return guardado;
-      } catch {}
-      return {};
-    }
+        <div class="js-reveal-right">
+          <span class="inline-block bg-primary/10 text-primary font-bold text-sm px-5 py-2 rounded-full mb-5">Sobre Nosotros</span>
+          <h2 class="font-display text-3xl sm:text-4xl lg:text-5xl font-900 text-gray-900 mb-6">Donde tu perro es <span class="text-primary">familia</span></h2>
+          <p class="text-gray-600 text-lg leading-relaxed mb-5">
+            En <strong class="text-gray-800">Dogsout Hotel</strong> combinamos dos cosas que normalmente no van juntas: la libertad de un rancho campestre y la calidez de una casa.
+          </p>
+          <p class="text-gray-600 text-lg leading-relaxed mb-8">
+            Más de <strong class="text-gray-900">1,000 m² enrejados</strong> para que convivan con otros perros, <strong class="text-gray-900">10 hectáreas</strong> de naturaleza para explorar, y una casa donde duermen acompañados. Todo con <strong class="text-gray-900">4 personas atendiendo 24/7</strong>.
+          </p>
 
-    function ordenGuardado(tab) {
-      const secciones = SECCIONES_POR_TAB[tab];
-      const guardado = ordenGuardadoTodo()[tab];
-      if (Array.isArray(guardado) && guardado.length === secciones.length && secciones.every(s => guardado.includes(s))) return guardado;
-      return secciones.slice();
-    }
+          <div class="grid grid-cols-2 gap-5">
+            <div class="bg-warm rounded-2xl p-5">
+              <div class="w-11 h-11 bg-primary/10 rounded-xl flex items-center justify-center mb-3">
+                <svg class="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+              </div>
+              <p class="font-bold text-gray-800 text-sm">Equipo 24/7</p>
+              <p class="text-gray-500 text-xs mt-1">4 personas pendientes</p>
+            </div>
+            <div class="bg-warm rounded-2xl p-5">
+              <div class="w-11 h-11 bg-green-100 rounded-xl flex items-center justify-center mb-3">
+                <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              </div>
+              <p class="font-bold text-gray-800 text-sm">10 hectáreas</p>
+              <p class="text-gray-500 text-xs mt-1">De naturaleza real</p>
+            </div>
+            <div class="bg-warm rounded-2xl p-5">
+              <div class="w-11 h-11 bg-accent/30 rounded-xl flex items-center justify-center mb-3">
+                <svg class="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
+              </div>
+              <p class="font-bold text-gray-800 text-sm">Rutinas educativas</p>
+              <p class="text-gray-500 text-xs mt-1">Incluidas sin costo</p>
+            </div>
+            <div class="bg-warm rounded-2xl p-5">
+              <div class="w-11 h-11 bg-pink-100 rounded-xl flex items-center justify-center mb-3">
+                <svg class="w-5 h-5 text-pink-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+              </div>
+              <p class="font-bold text-gray-800 text-sm">Trato hogareño</p>
+              <p class="text-gray-500 text-xs mt-1">Cariño, no perrera</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-    function ordenActual(tab) {
-      return Array.from(document.querySelectorAll(`main > [data-seccion][data-tab="${tab}"]`)).map(el => el.dataset.seccion);
-    }
 
-    function aplicarOrdenSecciones(tab, orden) {
-      const main = document.querySelector('main');
-      orden.forEach(clave => {
-        const el = document.querySelector(`[data-seccion="${clave}"]`);
-        if (el) main.appendChild(el);
-      });
-    }
+  <!-- ==================== TESTIMONIOS ==================== -->
+  <!--
+    ============ TODO CLIENTE: TESTIMONIOS REALES ============
+    Sustituye estos 3 testimonios placeholder por reseñas
+    REALES de clientes con su nombre y el nombre del perro.
+    (El cliente dijo: "agregar que varios clientes tipo reseñas")
+    Ideal: 3 a 6 testimonios reales. Si tienes foto del cliente
+    o del perro, mejor.
+    ===========================================================
+  -->
+  <section class="py-24 sm:py-28 bg-gradient-to-b from-white to-cream">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center mb-16 js-reveal">
+        <span class="inline-block bg-accent/30 text-primary font-bold text-sm px-5 py-2 rounded-full mb-5">Testimonios</span>
+        <h2 class="font-display text-3xl sm:text-4xl font-900 text-gray-900 mb-4">Lo que dicen las familias</h2>
+        <p class="text-gray-500">Comentarios de clientes reales después de la estancia de su perro.</p>
+      </div>
 
-    function actualizarBotonesOrden(tab) {
-      const orden = ordenActual(tab);
-      orden.forEach((clave, i) => {
-        const el = document.querySelector(`[data-seccion="${clave}"]`);
-        el.querySelector('.btn-subir-seccion').disabled = i === 0;
-        el.querySelector('.btn-bajar-seccion').disabled = i === orden.length - 1;
-      });
-    }
+      <div class="grid md:grid-cols-3 gap-8 js-stagger">
+        <div class="bg-white rounded-2xl p-8 border border-gray-100 shadow-sm hover:shadow-lg transition-shadow">
+          <div class="flex items-center gap-1 mb-4">
+            <span class="text-accent text-lg">★★★★★</span>
+          </div>
+          <p class="text-gray-600 leading-relaxed mb-6">"Dejé a mi perrita por primera vez y estaba nerviosa. Me mandaban fotos todo el día. Regresó feliz, cansada de jugar y hasta mejor portada. La capacitación que incluyen se nota."</p>
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center"><span class="font-bold text-primary text-sm">MG</span></div>
+            <div>
+              <p class="font-bold text-gray-800 text-sm">María G.</p>
+              <p class="text-gray-400 text-xs">Dueña de Luna</p>
+            </div>
+          </div>
+        </div>
 
-    function moverSeccion(clave, direccion) {
-      const el = document.querySelector(`[data-seccion="${clave}"]`);
-      const tab = el.dataset.tab;
-      const orden = ordenActual(tab);
-      const i = orden.indexOf(clave);
-      const j = i + direccion;
-      if (j < 0 || j >= orden.length) return;
-      [orden[i], orden[j]] = [orden[j], orden[i]];
-      aplicarOrdenSecciones(tab, orden);
-      const todo = ordenGuardadoTodo();
-      todo[tab] = orden;
-      localStorage.setItem(CLAVE_ORDEN_DASHBOARD, JSON.stringify(todo));
-      actualizarBotonesOrden(tab);
-    }
+        <div class="bg-white rounded-2xl p-8 border border-gray-100 shadow-sm hover:shadow-lg transition-shadow">
+          <div class="flex items-center gap-1 mb-4">
+            <span class="text-accent text-lg">★★★★★</span>
+          </div>
+          <p class="text-gray-600 leading-relaxed mb-6">"Max estuvo una semana y la pasó increíble. El lugar es amplio, con áreas verdes enormes. Contrataste el transporte y nos lo trajeron limpiecito por el baño que incluye. Ya es su segundo hogar."</p>
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-accent/30 rounded-full flex items-center justify-center"><span class="font-bold text-primary text-sm">CR</span></div>
+            <div>
+              <p class="font-bold text-gray-800 text-sm">Carlos R.</p>
+              <p class="text-gray-400 text-xs">Dueño de Max</p>
+            </div>
+          </div>
+        </div>
 
-    Object.keys(SECCIONES_POR_TAB).forEach(tab => aplicarOrdenSecciones(tab, ordenGuardado(tab)));
+        <div class="bg-white rounded-2xl p-8 border border-gray-100 shadow-sm hover:shadow-lg transition-shadow">
+          <div class="flex items-center gap-1 mb-4">
+            <span class="text-accent text-lg">★★★★★</span>
+          </div>
+          <p class="text-gray-600 leading-relaxed mb-6">"Tengo tres perros y que sea la mitad para los hermanos ayudó muchísimo. Los tres durmieron juntos en la casa, como si estuvieran en la nuestra. Súper recomendado."</p>
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center"><span class="font-bold text-green-600 text-sm">AL</span></div>
+            <div>
+              <p class="font-bold text-gray-800 text-sm">Ana L.</p>
+              <p class="text-gray-400 text-xs">Dueña de Toby, Rex y Kira</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-    document.querySelectorAll('[data-seccion]').forEach(el => {
-      el.querySelector('.btn-subir-seccion').addEventListener('click', () => moverSeccion(el.dataset.seccion, -1));
-      el.querySelector('.btn-bajar-seccion').addEventListener('click', () => moverSeccion(el.dataset.seccion, 1));
-    });
 
-    document.getElementById('btn-reordenar').addEventListener('click', () => {
-      modoReordenar = !modoReordenar;
-      document.querySelectorAll('.orden-controles').forEach(el => {
-        el.classList.toggle('hidden', !modoReordenar);
-        el.classList.toggle('flex', modoReordenar);
-      });
-      document.getElementById('btn-reordenar').textContent = modoReordenar ? 'Listo' : 'Reordenar secciones';
-    });
+  <!-- ==================== FAQ ==================== -->
+  <section id="faq" class="py-24 sm:py-32 bg-white">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center mb-14 js-reveal">
+        <span class="inline-block bg-primary/10 text-primary font-bold text-sm px-5 py-2 rounded-full mb-5">Preguntas frecuentes</span>
+        <h2 class="font-display text-3xl sm:text-4xl lg:text-5xl font-900 text-gray-900 mb-5">Lo que suelen preguntarnos</h2>
+        <p class="text-gray-600 text-lg">Y si no resolvemos tu duda aquí, escríbenos por WhatsApp sin pena.</p>
+      </div>
 
-    function mostrarTabDashboard(tab) {
-      tabDashboardActual = tab;
-      document.querySelectorAll('[data-seccion]').forEach(el => {
-        el.classList.toggle('hidden', el.dataset.tab !== tab);
-      });
-      document.querySelectorAll('.dash-tab-btn').forEach(btn => {
-        const activo = btn.dataset.tab === tab;
-        btn.className = 'dash-tab-btn px-3 py-1.5 rounded-md text-sm font-medium ' + (activo ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-800');
-      });
-      actualizarBotonesOrden(tab);
-    }
+      <div class="space-y-4 js-stagger">
+        <details class="group bg-cream rounded-2xl p-6 border border-gray-100">
+          <summary class="flex items-center justify-between cursor-pointer list-none">
+            <h3 class="font-display font-900 text-lg text-gray-900 pr-4">¿Ofrecen guardería por día (daycare)?</h3>
+            <span class="faq-icon text-primary text-2xl flex-shrink-0">+</span>
+          </summary>
+          <p class="text-gray-600 mt-4 leading-relaxed">Por ahora <strong>no manejamos guardería por día</strong>. Nos enfocamos en hospedaje de una o más noches para ofrecer la mejor experiencia campestre a cada huésped.</p>
+        </details>
 
-    document.querySelectorAll('.dash-tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => mostrarTabDashboard(btn.dataset.tab));
-    });
+        <details class="group bg-cream rounded-2xl p-6 border border-gray-100">
+          <summary class="flex items-center justify-between cursor-pointer list-none">
+            <h3 class="font-display font-900 text-lg text-gray-900 pr-4">¿Cómo se hace una reserva?</h3>
+            <span class="faq-icon text-primary text-2xl flex-shrink-0">+</span>
+          </summary>
+          <p class="text-gray-600 mt-4 leading-relaxed">Todo se hace <strong>por WhatsApp</strong>. Escríbenos con las fechas y los datos de tu perro, y nuestro equipo te confirma disponibilidad y tarifa en minutos.</p>
+        </details>
 
-    mostrarTabDashboard('resumen');
+        <details class="group bg-cream rounded-2xl p-6 border border-gray-100">
+          <summary class="flex items-center justify-between cursor-pointer list-none">
+            <h3 class="font-display font-900 text-lg text-gray-900 pr-4">¿Están monitoreados 24/7?</h3>
+            <span class="faq-icon text-primary text-2xl flex-shrink-0">+</span>
+          </summary>
+          <p class="text-gray-600 mt-4 leading-relaxed">Sí. Tenemos un equipo de <strong>4 personas rotando turnos</strong> para cubrir las 24 horas, todos los días. Nunca dejamos a los huéspedes solos.</p>
+        </details>
 
-    const acceso = await requireAccess('dashboard');
-    if (acceso) {
-      await Promise.all([renderNav('dashboard'), loadDashboard()]);
-    }
+        <details class="group bg-cream rounded-2xl p-6 border border-gray-100">
+          <summary class="flex items-center justify-between cursor-pointer list-none">
+            <h3 class="font-display font-900 text-lg text-gray-900 pr-4">¿Cómo funciona el descuento de hermanos?</h3>
+            <span class="faq-icon text-primary text-2xl flex-shrink-0">+</span>
+          </summary>
+          <p class="text-gray-600 mt-4 leading-relaxed">El primer perro paga tarifa base ($500/noche). Cada perro adicional del <strong>mismo hogar</strong> que conviva bien con los otros paga sólo $250/noche. No hay límite en el número de hermanos.</p>
+        </details>
 
-    function normalizarTexto(t) {
-      return (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-    }
+        <details class="group bg-cream rounded-2xl p-6 border border-gray-100">
+          <summary class="flex items-center justify-between cursor-pointer list-none">
+            <h3 class="font-display font-900 text-lg text-gray-900 pr-4">¿Cuánto cuesta el transporte?</h3>
+            <span class="faq-icon text-primary text-2xl flex-shrink-0">+</span>
+          </summary>
+          <p class="text-gray-600 mt-4 leading-relaxed">$500 MXN <strong>por vuelta</strong> dentro de la zona metropolitana de Monterrey. Si quieres ida y regreso, son dos vueltas. Recogemos y entregamos a domicilio.</p>
+        </details>
 
-    // "YYYY-MM-DD" a partir de la fecha LOCAL de un objeto Date (no de .toISOString(), que pasa a
-    // UTC y puede recorrer un día en zonas horarias adelantadas respecto a UTC).
-    function fechaISO(d) {
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    }
+        <details class="group bg-cream rounded-2xl p-6 border border-gray-100">
+          <summary class="flex items-center justify-between cursor-pointer list-none">
+            <h3 class="font-display font-900 text-lg text-gray-900 pr-4">¿Qué vacunas necesita mi perro?</h3>
+            <span class="faq-icon text-primary text-2xl flex-shrink-0">+</span>
+          </summary>
+          <p class="text-gray-600 mt-4 leading-relaxed">Moquillo, parvovirus, hepatitis infecciosa, rabia y desparasitación al día. Te pedimos traer la cartilla de vacunación al momento de la entrega.</p>
+        </details>
 
-    // Si cualquier consulta clave del dashboard falla, se avisa de forma visible en vez de dejar
-    // que las tarjetas se queden en $0 o "sin pendientes" sin que se note que algo no cargó bien.
-    function mostrarErrorDashboard(error) {
-      console.error(error);
-      document.getElementById('dashboard-error').classList.remove('hidden');
-    }
+        <details class="group bg-cream rounded-2xl p-6 border border-gray-100">
+          <summary class="flex items-center justify-between cursor-pointer list-none">
+            <h3 class="font-display font-900 text-lg text-gray-900 pr-4">¿Hacen prueba de sociabilidad?</h3>
+            <span class="faq-icon text-primary text-2xl flex-shrink-0">+</span>
+          </summary>
+          <p class="text-gray-600 mt-4 leading-relaxed">No. Sólo te pedimos que nos expliques cómo es tu perro. Si tiene <strong>malos hábitos</strong>, avísanos para prevenir problemas y acomodarlo correctamente.</p>
+        </details>
 
-    // Flecha de comparación contra el mismo mes del año pasado (no el mes inmediato anterior, para
-    // no comparar temporada alta contra temporada baja en un negocio con estacionalidad).
-    function renderComparacion(elId, actual, anterior, subirEsBueno) {
-      const el = document.getElementById(elId);
-      if (anterior === undefined) {
-        el.textContent = 'Sin datos del año pasado para comparar';
-        el.className = 'text-xs mt-1 text-slate-400';
-        return;
-      }
-      if (anterior === 0) {
-        el.textContent = actual === 0 ? 'Igual que el año pasado' : `${actual > 0 ? '▲' : '▼'} vs $0 el año pasado`;
-        el.className = 'text-xs mt-1 ' + (actual === 0 ? 'text-slate-400' : ((actual > 0) === subirEsBueno ? 'text-emerald-600' : 'text-rose-600'));
-        return;
-      }
-      const cambio = ((actual - anterior) / Math.abs(anterior)) * 100;
-      const subio = cambio >= 0;
-      el.textContent = `${subio ? '▲' : '▼'} ${Math.abs(cambio).toFixed(0)}% vs año pasado`;
-      el.className = 'text-xs mt-1 ' + (subio === subirEsBueno ? 'text-emerald-600' : 'text-rose-600');
-    }
+        <details class="group bg-cream rounded-2xl p-6 border border-gray-100">
+          <summary class="flex items-center justify-between cursor-pointer list-none">
+            <h3 class="font-display font-900 text-lg text-gray-900 pr-4">¿Aceptan perros sin esterilizar o hembras en celo?</h3>
+            <span class="faq-icon text-primary text-2xl flex-shrink-0">+</span>
+          </summary>
+          <p class="text-gray-600 mt-4 leading-relaxed">Sí. Los separamos en grupos del mismo sexo o con otros esterilizados. Si no se sienten cómodos en grupo, les damos cuidado especial en un espacio aparte.</p>
+        </details>
 
-    // Si el usuario cambia de mes varias veces seguido antes de que termine de cargar, una
-    // respuesta vieja que llega tarde no debe pisar la pantalla con datos de un mes que ya no es
-    // el que está seleccionado. (cargaMesId se declara antes del bloque de arranque, arriba.)
+        <details class="group bg-cream rounded-2xl p-6 border border-gray-100">
+          <summary class="flex items-center justify-between cursor-pointer list-none">
+            <h3 class="font-display font-900 text-lg text-gray-900 pr-4">¿Dónde están ubicados?</h3>
+            <span class="faq-icon text-primary text-2xl flex-shrink-0">+</span>
+          </summary>
+          <p class="text-gray-600 mt-4 leading-relaxed">En Santiago, Nuevo León, zona de la Carretera Nacional. Te compartimos la ubicación exacta por WhatsApp al confirmar la reserva.</p>
+        </details>
+      </div>
+    </div>
+  </section>
 
-    // Carga las tarjetas "del mes" (Ingresos/Gastos/Utilidad/Cobrado/Por cobrar) para el mes que
-    // esté elegido en el selector, con su comparación contra el mismo mes del año pasado.
-    async function cargarKPIsMes(mesInput) {
-      const miCargaId = ++cargaMesId;
-      const [anio, mes] = mesInput.split('-').map(Number);
-      document.getElementById('mes-actual').textContent = new Date(anio, mes - 1, 1).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
-      const mesISO = `${anio}-${String(mes).padStart(2, '0')}-01`;
-      const mesSiguienteISO = fechaISO(new Date(anio, mes, 1));
-      const mesAnioPasadoISO = `${anio - 1}-${String(mes).padStart(2, '0')}-01`;
 
-      const mesRow = filasFinanzas.find(r => r.mes === mesISO);
-      const mesAnteriorRow = filasFinanzas.find(r => r.mes === mesAnioPasadoISO);
-      const ingresos = Number(mesRow?.ingresos || 0);
-      const gastos = Number(mesRow?.gastos || 0);
-      const utilidad = ingresos - gastos;
-      document.getElementById('kpi-ingresos').textContent = money(ingresos);
-      document.getElementById('kpi-gastos').textContent = money(gastos);
-      const utilEl = document.getElementById('kpi-utilidad');
-      utilEl.textContent = money(utilidad);
-      utilEl.className = 'text-2xl font-semibold mt-1 ' + (utilidad >= 0 ? 'text-emerald-600' : 'text-rose-600');
+  <!-- ==================== CONTACTO ==================== -->
+  <section id="contacto" class="py-24 sm:py-32 bg-gradient-to-b from-cream to-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center mb-16 js-reveal">
+        <span class="inline-block bg-green-100 text-green-700 font-bold text-sm px-5 py-2 rounded-full mb-5">Contacto</span>
+        <h2 class="font-display text-3xl sm:text-4xl lg:text-5xl font-900 text-gray-900 mb-4">¿Listo para reservar?</h2>
+        <p class="text-gray-500 text-lg max-w-2xl mx-auto">Todas las reservas se hacen por WhatsApp. Respondemos rápido.</p>
+      </div>
 
-      const ingresosAnterior = mesAnteriorRow ? Number(mesAnteriorRow.ingresos || 0) : undefined;
-      const gastosAnterior = mesAnteriorRow ? Number(mesAnteriorRow.gastos || 0) : undefined;
-      const utilidadAnterior = mesAnteriorRow ? Number(mesAnteriorRow.ingresos || 0) - Number(mesAnteriorRow.gastos || 0) : undefined;
-      renderComparacion('kpi-ingresos-comp', ingresos, ingresosAnterior, true);
-      renderComparacion('kpi-gastos-comp', gastos, gastosAnterior, false);
-      renderComparacion('kpi-utilidad-comp', utilidad, utilidadAnterior, true);
+      <div class="grid md:grid-cols-2 gap-10 max-w-5xl mx-auto">
+        <div class="js-reveal-left space-y-5">
+          <a href="https://wa.me/528135845939" target="_blank" rel="noopener"
+             class="bg-green-50 hover:bg-green-100 rounded-2xl p-6 flex items-start gap-4 transition-colors group block">
+            <div class="w-12 h-12 bg-green-500 rounded-xl flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform">
+              <svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.625.846 5.059 2.284 7.03L.789 23.654a.75.75 0 00.917.918l4.624-1.496A11.955 11.955 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-2.332 0-4.487-.777-6.215-2.09l-.436-.338-2.838.918.918-2.838-.338-.436A9.958 9.958 0 012 12C2 6.486 6.486 2 12 2s10 4.486 10 10-4.486 10-10 10z"/></svg>
+            </div>
+            <div>
+              <h3 class="font-bold text-gray-900 mb-1">WhatsApp (reservas)</h3>
+              <p class="text-green-600 font-semibold">+52 813 584 5939</p>
+              <p class="text-gray-400 text-sm mt-1">Nuestro equipo responde en minutos</p>
+            </div>
+          </a>
 
-      // "Ingresos del mes" es el valor total de las reservas que entran ese mes (estén pagadas o
-      // no). Aquí se separa cuánto de eso ya se cobró (anticipo+liquidación) y cuánto falta.
-      const { data: reservasMes, error } = await supabase.from('reservas').select('total, anticipo, liquidacion')
-        .gte('fecha_entrada', mesISO).lt('fecha_entrada', mesSiguienteISO);
-      if (miCargaId !== cargaMesId) return; // ya se eligió otro mes mientras esto cargaba
-      if (error) { mostrarErrorDashboard(error); return; }
-      const cobradoMes = (reservasMes || []).reduce((s, r) => s + Number(r.anticipo || 0) + Number(r.liquidacion || 0), 0);
-      // Una reserva con Total sin definir (permitido en Reservas) no debe sumar $0 a "Por cobrar"
-      // como si ya estuviera saldada — se excluye de la suma y se avisa cuántas quedaron fuera,
-      // igual que ya se hace en la tabla de "Clientes con saldo pendiente" de este mismo dashboard.
-      const reservasConTotal = (reservasMes || []).filter(r => r.total !== null && r.total !== undefined);
-      const sinTotalCount = (reservasMes || []).length - reservasConTotal.length;
-      // "Ingresos del mes" (arriba) viene de sum(total) en la vista financiera, que en SQL ignora
-      // los NULL sin contarlos como $0 — si alguna reserva de este mes no tiene Total definido, el
-      // número grande de la tarjeta las excluye en silencio, a pesar de que el comentario de arriba
-      // promete sumar "las reservas que entran ese mes (estén pagadas o no)". Se avisa con el mismo
-      // patrón de asterisco que ya usan Cobrado/Por cobrar justo debajo.
-      const elIngresos = document.getElementById('kpi-ingresos');
-      elIngresos.textContent = money(ingresos) + (sinTotalCount > 0 ? ' *' : '');
-      elIngresos.title = sinTotalCount > 0 ? `${sinTotalCount} reserva(s) de este mes no tienen Total definido y no se incluyen en esta suma.` : '';
-      const porCobrarMes = reservasConTotal.reduce((s, r) => s + Math.max(Number(r.total) - (Number(r.anticipo || 0) + Number(r.liquidacion || 0)), 0), 0);
-      // "Cobrado" sí incluye el anticipo de reservas sin Total definido todavía (ese dinero
-      // realmente entró), a diferencia de "Ingresos del mes" (que viene de la vista financiera y
-      // solo suma el Total de cada reserva) — por eso "Cobrado" puede verse mayor que "Ingresos
-      // del mes" sin que sea un error; se avisa con el mismo patrón de asterisco que "Por cobrar".
-      const sinTotalConCobro = (reservasMes || []).filter(r => (r.total === null || r.total === undefined) && (Number(r.anticipo || 0) + Number(r.liquidacion || 0)) > 0).length;
-      const elCobrado = document.getElementById('kpi-cobrado');
-      elCobrado.textContent = money(cobradoMes) + (sinTotalConCobro > 0 ? ' *' : '');
-      elCobrado.title = sinTotalConCobro > 0 ? `${sinTotalConCobro} reserva(s) con anticipo pagado pero sin Total definido todavía — por eso "Cobrado" puede verse mayor que "Ingresos del mes".` : '';
-      const elPorCobrar = document.getElementById('kpi-por-cobrar');
-      elPorCobrar.textContent = money(porCobrarMes) + (sinTotalCount > 0 ? ' *' : '');
-      elPorCobrar.title = sinTotalCount > 0 ? `${sinTotalCount} reserva(s) de este mes no tienen Total definido y no se incluyen en esta suma.` : '';
-      if (miCargaId !== cargaMesId) return; // ya se eligió otro mes mientras esto cargaba
-      await cargarCalendarioOcupacion(anio, mes, miCargaId);
-    }
+          <div class="bg-gray-50 rounded-2xl p-6 flex items-start gap-4">
+            <div class="w-12 h-12 bg-primary rounded-xl flex items-center justify-center flex-shrink-0">
+              <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            </div>
+            <div>
+              <h3 class="font-bold text-gray-900 mb-1">Ubicación</h3>
+              <p class="text-gray-600">Santiago, Nuevo León</p>
+              <p class="text-gray-400 text-sm mt-1">Zona Carretera Nacional · compartimos ubicación exacta al reservar</p>
+            </div>
+          </div>
 
-    // Pinta un calendario del mes con cuántas reservas (estancias, no perros individuales) hay
-    // activas cada día, para ver de un vistazo cuándo el hotel está lleno o casi lleno.
-    async function cargarCalendarioOcupacion(anio, mes, miCargaId) {
-      const cont = document.getElementById('calendario-ocupacion');
-      const inicioMes = `${anio}-${String(mes).padStart(2, '0')}-01`;
-      const finMes = fechaISO(new Date(anio, mes, 0)); // último día del mes
-      const { data, error } = await supabase.from('reservas').select('id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, estatus_pago')
-        .not('fecha_entrada', 'is', null).not('fecha_salida', 'is', null)
-        .lte('fecha_entrada', finMes).gte('fecha_salida', inicioMes);
-      // Igual que en cargarKPIsMes: si mientras esta consulta estaba en vuelo se eligió otro mes,
-      // no se pinta — sin este guardia, un clic rápido en las flechas de navegación podía dejar
-      // el calendario mostrando un mes viejo encima del mes correcto que ya había llegado antes.
-      if (miCargaId !== undefined && miCargaId !== cargaMesId) return;
-      if (error) { mostrarErrorDashboard(error); return; }
-      const diasEnMes = new Date(anio, mes, 0).getDate();
-      // Se cuentan PERROS (no reservas), igual que la capacidad en Reservas y en la base de datos.
-      const ocupacionPorDia = new Array(diasEnMes + 1).fill(0);
-      reservasCalendario = data || [];
-      reservasCalendario.forEach(r => {
-        const n = contarMascotas(r.mascota_nombre);
-        for (let dia = 1; dia <= diasEnMes; dia++) {
-          const fechaDia = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
-          if (r.fecha_entrada <= fechaDia && r.fecha_salida >= fechaDia) ocupacionPorDia[dia] += n;
+          <div class="bg-gray-50 rounded-2xl p-6 flex items-start gap-4">
+            <div class="w-12 h-12 bg-accent rounded-xl flex items-center justify-center flex-shrink-0">
+              <svg class="w-6 h-6 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </div>
+            <div>
+              <h3 class="font-bold text-gray-900 mb-1">Atención</h3>
+              <p class="text-gray-600">Los 7 días de la semana</p>
+              <p class="text-gray-400 text-sm mt-1">Vigilancia dentro del hotel 24/7</p>
+            </div>
+          </div>
+
+          <a href="https://www.instagram.com/dogsout.hotel" target="_blank" rel="noopener"
+             class="bg-gradient-to-r from-purple-50 to-pink-50 hover:from-purple-100 hover:to-pink-100 rounded-2xl p-6 flex items-start gap-4 transition-colors group block">
+            <div class="w-12 h-12 bg-gradient-to-br from-purple-500 to-pink-500 rounded-xl flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform">
+              <svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/></svg>
+            </div>
+            <div>
+              <h3 class="font-bold text-gray-900 mb-1">Instagram</h3>
+              <p class="text-pink-500 font-semibold">@dogsout.hotel</p>
+              <p class="text-gray-400 text-sm mt-1">Fotos y videos de los huéspedes</p>
+            </div>
+          </a>
+        </div>
+
+        <div class="js-reveal-right">
+          <div class="bg-gradient-to-br from-green-500 to-green-600 rounded-3xl p-10 text-white text-center h-full flex flex-col items-center justify-center relative overflow-hidden">
+            <div class="absolute inset-0 opacity-10">
+              <img src="img/perros-socializando.jpg" alt="" class="w-full h-full object-cover">
+            </div>
+            <div class="relative z-10">
+              <div class="w-20 h-20 bg-white/20 backdrop-blur-sm rounded-full flex items-center justify-center mb-6 mx-auto">
+                <svg class="w-10 h-10 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.625.846 5.059 2.284 7.03L.789 23.654a.75.75 0 00.917.918l4.624-1.496A11.955 11.955 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-2.332 0-4.487-.777-6.215-2.09l-.436-.338-2.838.918.918-2.838-.338-.436A9.958 9.958 0 012 12C2 6.486 6.486 2 12 2s10 4.486 10 10-4.486 10-10 10z"/></svg>
+              </div>
+              <h3 class="font-display text-3xl font-900 mb-3">Cotiza y reserva</h3>
+              <p class="text-green-100 mb-8 leading-relaxed text-lg">Escríbenos con las fechas<br>y los datos de tu perro.</p>
+              <a href="https://wa.me/528135845939?text=Hola%2C%20quiero%20cotizar%20y%20reservar%20hospedaje%20en%20Dogsout%20Hotel%20%F0%9F%90%BE" target="_blank" rel="noopener"
+                 class="bg-white text-green-600 font-bold text-lg px-10 py-4 rounded-full hover:shadow-xl transition-all hover:-translate-y-1 inline-flex items-center gap-2">
+                Enviar mensaje
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ==================== ZONAS QUE SERVIMOS (SEO LOCAL) ==================== -->
+  <section aria-labelledby="zonas-titulo" class="py-12 bg-cream border-t border-gray-100">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+      <h2 id="zonas-titulo" class="font-display text-2xl sm:text-3xl font-900 text-gray-900 mb-4">Hotel para perros que sirve toda la zona metropolitana</h2>
+      <p class="text-gray-600 text-base leading-relaxed max-w-3xl mx-auto mb-6">
+        Somos el hotel para perros campestre de referencia en Santiago, Nuevo León. Recogemos y entregamos a tu mascota
+        en <strong>Monterrey</strong>, <strong>San Pedro Garza García</strong>, <strong>Apodaca</strong>,
+        <strong>Guadalupe</strong>, <strong>Santa Catarina</strong>, <strong>San Nicolás</strong>,
+        <strong>Escobedo</strong> y todo el área metropolitana.
+        Nuestra ubicación sobre la Carretera Nacional facilita las visitas rápidas y el transporte puerta a puerta.
+      </p>
+      <div class="flex flex-wrap justify-center gap-2 text-xs text-gray-500">
+        <span class="bg-white border border-gray-200 rounded-full px-3 py-1">Hotel para perros Santiago NL</span>
+        <span class="bg-white border border-gray-200 rounded-full px-3 py-1">Pensión canina Monterrey</span>
+        <span class="bg-white border border-gray-200 rounded-full px-3 py-1">Guardería de perros Carretera Nacional</span>
+        <span class="bg-white border border-gray-200 rounded-full px-3 py-1">Hospedaje canino San Pedro</span>
+        <span class="bg-white border border-gray-200 rounded-full px-3 py-1">Hotel mascotas Nuevo León</span>
+        <span class="bg-white border border-gray-200 rounded-full px-3 py-1">Taxi perruno Monterrey</span>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="bg-gray-900 text-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <div class="grid md:grid-cols-4 gap-10">
+        <div class="md:col-span-2">
+          <div class="flex items-center gap-3 mb-5">
+            <img src="img/logo.png" alt="Dogsout Hotel" class="h-11 w-11 bg-white rounded-full p-1">
+            <div>
+              <span class="font-display text-xl font-900 block leading-tight">Dogsout Hotel</span>
+              <span class="text-gray-400 text-xs">Hotel campestre de perros · Santiago, N.L.</span>
+            </div>
+          </div>
+          <p class="text-gray-400 text-sm leading-relaxed max-w-md">
+            Más de 1,000 m² enrejados y 10 hectáreas de naturaleza para que tu perro viva unas vacaciones reales. Vigilancia 24/7 con 4 personas siempre atendiendo.
+          </p>
+        </div>
+
+        <div>
+          <h4 class="font-bold text-sm uppercase tracking-wider text-gray-400 mb-5">Sitio</h4>
+          <div class="space-y-3">
+            <a href="#servicios" class="block text-gray-300 hover:text-white transition-colors text-sm">Servicios</a>
+            <a href="#instalaciones" class="block text-gray-300 hover:text-white transition-colors text-sm">Instalaciones</a>
+            <a href="#rutina" class="block text-gray-300 hover:text-white transition-colors text-sm">Rutina diaria</a>
+            <a href="#precios" class="block text-gray-300 hover:text-white transition-colors text-sm">Precios</a>
+            <a href="#requisitos" class="block text-gray-300 hover:text-white transition-colors text-sm">Requisitos</a>
+            <a href="#faq" class="block text-gray-300 hover:text-white transition-colors text-sm">FAQ</a>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="font-bold text-sm uppercase tracking-wider text-gray-400 mb-5">Contacto</h4>
+          <div class="space-y-3 text-sm">
+            <p class="text-gray-300">Santiago, Nuevo León</p>
+            <p class="text-gray-300">Atención 24/7 en hotel</p>
+            <a href="https://wa.me/528135845939" target="_blank" rel="noopener" class="text-green-400 hover:text-green-300 font-semibold block">+52 813 584 5939</a>
+          </div>
+          <div class="flex items-center gap-3 mt-6">
+            <a href="https://www.instagram.com/dogsout.hotel" target="_blank" rel="noopener" class="w-10 h-10 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center transition-colors" aria-label="Instagram">
+              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/></svg>
+            </a>
+            <a href="https://wa.me/528135845939" target="_blank" rel="noopener" class="w-10 h-10 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center transition-colors" aria-label="WhatsApp">
+              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.625.846 5.059 2.284 7.03L.789 23.654a.75.75 0 00.917.918l4.624-1.496A11.955 11.955 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-2.332 0-4.487-.777-6.215-2.09l-.436-.338-2.838.918.918-2.838-.338-.436A9.958 9.958 0 012 12C2 6.486 6.486 2 12 2s10 4.486 10 10-4.486 10-10 10z"/></svg>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="border-t border-gray-800">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row justify-between items-center gap-3">
+        <p class="text-gray-500 text-sm">&copy; 2026 Dogsout Hotel. Todos los derechos reservados.</p>
+        <p class="text-gray-600 text-xs">Hecho con cariño en Nuevo León</p>
+      </div>
+    </div>
+  </footer>
+
+
+  <!-- ==================== FLOATING WHATSAPP BUTTON ==================== -->
+  <a href="https://wa.me/528135845939?text=Hola%2C%20quiero%20informaci%C3%B3n%20sobre%20Dogsout%20Hotel%20%F0%9F%90%BE" target="_blank" rel="noopener"
+     class="fixed bottom-6 right-6 z-50 bg-green-500 hover:bg-green-600 w-16 h-16 rounded-full flex items-center justify-center shadow-2xl wa-pulse transition-colors group"
+     aria-label="Contactar por WhatsApp">
+    <svg class="w-8 h-8 text-white group-hover:scale-110 transition-transform" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.625.846 5.059 2.284 7.03L.789 23.654a.75.75 0 00.917.918l4.624-1.496A11.955 11.955 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-2.332 0-4.487-.777-6.215-2.09l-.436-.338-2.838.918.918-2.838-.338-.436A9.958 9.958 0 012 12C2 6.486 6.486 2 12 2s10 4.486 10 10-4.486 10-10 10z"/></svg>
+  </a>
+
+
+  <!-- ==================== JAVASCRIPT ==================== -->
+  <script>
+    /* ===== Navbar scroll ===== */
+    const navbar = document.getElementById('navbar');
+    const setNavState = () => navbar.classList.toggle('nav-scrolled', window.scrollY > 50);
+    window.addEventListener('scroll', setNavState);
+    setNavState();
+
+    /* ===== Mobile menu ===== */
+    const menuBtn = document.getElementById('menuBtn');
+    const closeMenuBtn = document.getElementById('closeMenu');
+    const mobileMenu = document.getElementById('mobileMenu');
+    const menuOverlay = document.getElementById('menuOverlay');
+    const mobileLinks = document.querySelectorAll('.mobile-link');
+
+    function openMenu()  { mobileMenu.classList.add('open');    menuOverlay.classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+    function closeMenu() { mobileMenu.classList.remove('open'); menuOverlay.classList.add('hidden');    document.body.style.overflow = ''; }
+    menuBtn.addEventListener('click', openMenu);
+    closeMenuBtn.addEventListener('click', closeMenu);
+    menuOverlay.addEventListener('click', closeMenu);
+    mobileLinks.forEach(link => link.addEventListener('click', closeMenu));
+
+    /* ===== Smooth scroll con offset ===== */
+    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+      anchor.addEventListener('click', function (e) {
+        const href = this.getAttribute('href');
+        if (href.length < 2) return;
+        const target = document.querySelector(href);
+        if (target) {
+          e.preventDefault();
+          const offset = 80;
+          const top = target.getBoundingClientRect().top + window.pageYOffset - offset;
+          window.scrollTo({ top, behavior: 'smooth' });
         }
       });
-      document.getElementById('ocupacion-leyenda').textContent = capacidadHotel > 0
-        ? `Capacidad configurada: ${capacidadHotel} perros al mismo tiempo · toca un día para ver quiénes están`
-        : 'Sin límite de capacidad configurado en Ajustes';
-      const primerDiaSemana = new Date(anio, mes - 1, 1).getDay(); // 0 = domingo
-      const hoy = hoyLocalIdx(anio, mes);
-      const celdas = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map(d =>
-        `<div class="text-slate-400 font-medium pb-1">${d}</div>`);
-      for (let i = 0; i < primerDiaSemana; i++) celdas.push('<div></div>');
-      for (let dia = 1; dia <= diasEnMes; dia++) {
-        const ocupados = ocupacionPorDia[dia];
-        let clase = 'bg-slate-50 text-slate-600';
-        if (capacidadHotel > 0) {
-          const pct = ocupados / capacidadHotel;
-          if (pct >= 1) clase = 'bg-rose-100 text-rose-700 font-semibold';
-          else if (pct >= 0.7) clase = 'bg-amber-100 text-amber-700 font-medium';
-          else if (ocupados > 0) clase = 'bg-emerald-50 text-emerald-700';
-        } else if (ocupados > 0) {
-          clase = 'bg-sky-50 text-sky-700';
-        }
-        // Hoy se resalta con un color propio (índigo) que no se usa para ningún nivel de
-        // ocupación, para que no se confunda con "lleno" o "casi lleno".
-        if (dia === hoy) clase = 'bg-indigo-500 text-white font-semibold ring-2 ring-indigo-300';
-        const fechaDia = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
-        celdas.push(`<button type="button" data-dia="${fechaDia}" class="dia-cal rounded-lg py-1.5 cursor-pointer hover:ring-2 hover:ring-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-400 ${clase}"><div>${dia}</div><div class="text-[11px]">${ocupados || ''}</div></button>`);
+    });
+
+    /* ===================================================
+       GSAP: animaciones de entrada y scroll
+       =================================================== */
+    gsap.registerPlugin(ScrollTrigger);
+
+    /* ----- Hero: timeline inicial ----- */
+    const heroTL = gsap.timeline({ defaults: { ease: "power3.out" } });
+    heroTL
+      .from('#heroBadge',    { y: 20, opacity: 0, duration: 0.6 })
+      .from('#heroTitle',    { y: 40, opacity: 0, duration: 0.9 }, '-=0.3')
+      .from('#heroSubtitle', { y: 30, opacity: 0, duration: 0.8 }, '-=0.5')
+      .from('#heroCTAs',     { y: 30, opacity: 0, duration: 0.7 }, '-=0.5')
+      .from('#heroStats > div', { y: 20, opacity: 0, duration: 0.6, stagger: 0.12 }, '-=0.4');
+
+    /* ----- Parallax ligero del video/placeholder del hero ----- */
+    gsap.to('.hero-media', {
+      yPercent: 18,
+      ease: 'none',
+      scrollTrigger: {
+        trigger: '#inicio',
+        start: 'top top',
+        end: 'bottom top',
+        scrub: true
       }
-      cont.innerHTML = celdas.join('');
-    }
-
-    // Mismo conteo que contarMascotas() en reservas.html: "Rex, Fido y Luna" = 3 perros.
-    function contarMascotas(texto) {
-      if (!texto || !texto.trim()) return 1;
-      const limpio = texto.replace(/[,()]+/g, ' ').replace(/\b(y|e)\b/gi, ' ');
-      return limpio.split(/\s+/).filter(Boolean).length || 1;
-    }
-
-    // Clic en un día del calendario: lista de reservas (y perros) que están ese día.
-    document.getElementById('calendario-ocupacion').addEventListener('click', (e) => {
-      const btn = e.target.closest('.dia-cal');
-      if (btn) abrirDetalleDia(btn.dataset.dia);
-    });
-    function cerrarDetalleDia() {
-      const m = document.getElementById('modal-dia');
-      m.classList.add('hidden'); m.classList.remove('flex');
-    }
-    document.getElementById('modal-dia-cerrar').addEventListener('click', cerrarDetalleDia);
-    document.getElementById('modal-dia').addEventListener('click', (e) => { if (e.target.id === 'modal-dia') cerrarDetalleDia(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarDetalleDia(); });
-
-    function abrirDetalleDia(fecha) {
-      const delDia = reservasCalendario.filter(r => r.fecha_entrada <= fecha && r.fecha_salida >= fecha)
-        .sort((a, b) => (a.cliente_nombre || '').localeCompare(b.cliente_nombre || ''));
-      const totalPerros = delDia.reduce((s, r) => s + contarMascotas(r.mascota_nombre), 0);
-      document.getElementById('modal-dia-titulo').textContent = fmtDate(fecha);
-      document.getElementById('modal-dia-resumen').textContent = delDia.length
-        ? `${totalPerros} perro(s) en ${delDia.length} reserva(s)` + (capacidadHotel > 0 ? ` · capacidad ${capacidadHotel}` : '')
-        : 'Sin perros este día';
-      const badgePago = { pagado: 'bg-emerald-100 text-emerald-700', parcial: 'bg-amber-100 text-amber-700', pendiente: 'bg-slate-100 text-slate-600' };
-      document.getElementById('modal-dia-lista').innerHTML = delDia.map(r => {
-        const llega = r.fecha_entrada === fecha, sale = r.fecha_salida === fecha;
-        const etiqueta = llega && sale ? 'Llega y sale hoy' : llega ? 'Llega hoy' : sale ? 'Sale hoy' : 'Hospedado';
-        const color = llega ? 'bg-sky-100 text-sky-700' : sale ? 'bg-violet-100 text-violet-700' : 'bg-emerald-100 text-emerald-700';
-        return `<a href="reservas.html?buscar=${encodeURIComponent(r.cliente_nombre || '')}" class="block border border-slate-200 rounded-lg p-3 hover:bg-slate-50">
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-medium text-slate-800">🐾 ${escapeHtml(r.mascota_nombre) || '—'}</span>
-            <span class="text-[11px] px-2 py-0.5 rounded-full ${color}">${etiqueta}</span>
-          </div>
-          <div class="flex items-center justify-between gap-2 text-xs text-slate-500 mt-1">
-            <span>${escapeHtml(r.cliente_nombre) || '—'} · ${fmtDate(r.fecha_entrada)} → ${fmtDate(r.fecha_salida)}</span>
-            <span class="px-2 py-0.5 rounded-full ${badgePago[r.estatus_pago] || badgePago.pendiente}">${escapeHtml(r.estatus_pago || 'pendiente')}</span>
-          </div>
-        </a>`;
-      }).join('') || '<p class="text-sm text-slate-400 text-center py-4">Nadie hospedado ese día.</p>';
-      const m = document.getElementById('modal-dia');
-      m.classList.remove('hidden'); m.classList.add('flex');
-    }
-
-    // Si el mes mostrado es el mes actual, regresa el día de hoy (para resaltarlo); si no, null.
-    function hoyLocalIdx(anio, mes) {
-      const hoy = new Date();
-      return (hoy.getFullYear() === anio && hoy.getMonth() + 1 === mes) ? hoy.getDate() : null;
-    }
-
-    function renderTablaPendientes(lista, { buscando }) {
-      const tbody = document.getElementById('tabla-pendientes');
-      const filas = buscando ? lista : lista.slice(0, 10);
-      tbody.innerHTML = filas.map(r => {
-        // Con Total sin definir (ahora permitido en Reservas), total/saldo vienen null de la
-        // vista — mostrarlos como "$0" se vería como ya saldado, así que se avisa en vez de eso.
-        const sinTotal = r.total === null || r.total === undefined;
-        return `
-        <tr class="border-b border-slate-100 odd:bg-slate-50/60 hover:bg-slate-100">
-          <td class="py-2 pr-4">${escapeHtml(r.cliente_nombre) || '—'}</td>
-          <td class="py-2 pr-4 text-slate-500">${escapeHtml(r.mascota_nombre) || '—'}</td>
-          <td class="py-2 pr-4 text-slate-500">${fmtDate(r.fecha_entrada)}</td>
-          <td class="py-2 pr-4 text-right ${sinTotal ? 'text-slate-400' : ''}">${sinTotal ? 'Sin definir' : money(r.total)}</td>
-          <td class="py-2 pr-4 text-right text-slate-500">${money(r.pagado)}</td>
-          <td class="py-2 pr-4 text-right font-medium ${sinTotal ? 'text-slate-400' : 'text-amber-600'}">${sinTotal ? '—' : money(r.saldo)}</td>
-        </tr>
-      `;
-      }).join('') || `<tr><td colspan="6" class="py-4 text-center text-slate-400">${buscando ? 'Sin resultados' : 'Sin pagos pendientes 🎉'}</td></tr>`;
-    }
-
-    document.getElementById('buscar-pendiente').addEventListener('input', (e) => {
-      const q = normalizarTexto(e.target.value);
-      const filtrados = q ? pendientesTodos.filter(r => normalizarTexto(r.cliente_nombre).includes(q)) : pendientesTodos;
-      renderTablaPendientes(filtrados, { buscando: !!q });
     });
 
-    document.getElementById('selector-mes').addEventListener('change', (e) => { if (e.target.value) cargarKPIsMes(e.target.value); });
-    document.getElementById('btn-mes-hoy').addEventListener('click', () => {
-      const hoy = new Date();
-      const mesHoy = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
-      document.getElementById('selector-mes').value = mesHoy;
-      cargarKPIsMes(mesHoy);
-    });
-
-    // El calendario de ocupación solo muestra el mes elegido (no se asoma al mes anterior ni al
-    // siguiente) — estas flechas son para moverse de mes en mes sin tener que abrir el selector.
-    function cambiarMes(delta) {
-      const selector = document.getElementById('selector-mes');
-      const [anio, mes] = selector.value.split('-').map(Number);
-      const fecha = new Date(anio, mes - 1 + delta, 1);
-      const nuevoMes = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
-      selector.value = nuevoMes;
-      cargarKPIsMes(nuevoMes);
-    }
-    document.getElementById('btn-mes-prev').addEventListener('click', () => cambiarMes(-1));
-    document.getElementById('btn-mes-next').addEventListener('click', () => cambiarMes(1));
-
-    async function loadDashboard() {
-      // Las consultas independientes salen todas a la vez (antes iban una tras otra).
-      const pPendientes = supabase.from('vista_pagos_pendientes').select('*');
-      const pCats = supabase.from('vista_gastos_por_categoria').select('*');
-      const pCapital = supabase.from('movimientos_capital').select('*').order('fecha', { ascending: false });
-      const pFinanzas = supabase.from('vista_finanzas_mensual').select('*').order('mes');
-      const { data: tarifaCapacidad, error: errCapacidad } = await supabase.from('tarifas').select('valor').eq('clave', 'capacidad_hotel_perros').maybeSingle();
-      if (errCapacidad) mostrarErrorDashboard(errCapacidad);
-      capacidadHotel = Number(tarifaCapacidad?.valor || 0);
-
-      const { data: finanzas, error: errFinanzas } = await pFinanzas;
-      if (errFinanzas) mostrarErrorDashboard(errFinanzas);
-      const rows = finanzas || [];
-      filasFinanzas = rows;
-      renderTrimestres();
-
-      const hoy = new Date();
-      const mesInicial = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
-      document.getElementById('selector-mes').value = mesInicial;
-      await cargarKPIsMes(mesInicial);
-
-      const { data: pendientes, error: errPendientes } = await pPendientes;
-      if (errPendientes) mostrarErrorDashboard(errPendientes);
-      pendientesTodos = pendientes || [];
-      const totalSaldo = pendientesTodos.reduce((s, r) => s + Number(r.saldo || 0), 0);
-      document.getElementById('kpi-pendientes').textContent = money(totalSaldo);
-      renderTablaPendientes(pendientesTodos, { buscando: false });
-
-      // Trend chart (last 18 months)
-      const trend = rows.slice(-18);
-      new Chart(document.getElementById('chart-tendencia'), {
-        type: 'bar',
-        data: {
-          labels: trend.map(r => fmtMes(r.mes)),
-          datasets: [
-            { label: 'Ingresos', data: trend.map(r => r.ingresos), backgroundColor: '#10b981' },
-            { label: 'Gastos', data: trend.map(r => r.gastos), backgroundColor: '#f43f5e' },
-          ]
-        },
-        options: {
-          responsive: true,
-          plugins: { legend: { position: 'bottom' } },
-          scales: { x: { ticks: { maxRotation: 0, autoSkipPadding: 8 } } },
+    /* ----- Counters animados ----- */
+    document.querySelectorAll('.counter').forEach(el => {
+      const target = parseInt(el.dataset.target, 10) || 0;
+      const obj = { val: 0 };
+      ScrollTrigger.create({
+        trigger: el,
+        start: 'top 85%',
+        once: true,
+        onEnter: () => {
+          gsap.to(obj, {
+            val: target,
+            duration: 1.6,
+            ease: 'power2.out',
+            onUpdate: () => { el.textContent = Math.round(obj.val).toLocaleString('es-MX'); }
+          });
         }
       });
+    });
 
-      // Expenses by category
-      const { data: cats, error: errCats } = await pCats;
-      if (errCats) mostrarErrorDashboard(errCats);
-      new Chart(document.getElementById('chart-categorias'), {
-        type: 'doughnut',
-        data: {
-          labels: (cats||[]).map(c => c.categoria),
-          datasets: [{ data: (cats||[]).map(c => c.total), backgroundColor: ['#6366f1','#f59e0b','#10b981','#ef4444','#8b5cf6','#06b6d4'] }]
-        },
-        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
-      });
+    /* ----- Reveals genéricos con ScrollTrigger ----- */
+    const revealDefaults = { duration: 0.9, ease: 'power3.out' };
 
-      // Balance general
-      // Activos y pasivos: cuando varios movimientos comparten la misma categoría (p. ej. varios
-      // depósitos de "Efectivo en caja" en fechas distintas), antes salían como renglones sueltos
-      // — una lista plana de 40+ líneas sin ningún total intermedio. Aquí se agrupan por
-      // categoría con un subtotal, y si una categoría tiene más de un movimiento se puede
-      // desplegar para ver cada uno con su fecha.
-      function agruparPorCategoriaHtml(items) {
-        const grupos = new Map();
-        items.forEach(c => {
-          const cat = c.categoria || 'Sin categoría';
-          if (!grupos.has(cat)) grupos.set(cat, []);
-          grupos.get(cat).push(c);
-        });
-        const ordenadas = [...grupos.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-        return ordenadas.map(([cat, movs]) => {
-          const subtotal = movs.reduce((s, c) => s + Number(c.monto), 0);
-          if (movs.length === 1) {
-            return `<li class="flex justify-between"><span class="text-slate-600">${escapeHtml(cat)}</span><span>${money(subtotal)}</span></li>`;
+    gsap.utils.toArray('.js-reveal').forEach(el => {
+      gsap.fromTo(el,
+        { y: 40, opacity: 0 },
+        { ...revealDefaults, y: 0, opacity: 1,
+          scrollTrigger: { trigger: el, start: 'top 85%' }
+        }
+      );
+    });
+
+    gsap.utils.toArray('.js-reveal-left').forEach(el => {
+      gsap.fromTo(el,
+        { x: -50, opacity: 0 },
+        { ...revealDefaults, x: 0, opacity: 1,
+          scrollTrigger: { trigger: el, start: 'top 85%' }
+        }
+      );
+    });
+
+    gsap.utils.toArray('.js-reveal-right').forEach(el => {
+      gsap.fromTo(el,
+        { x: 50, opacity: 0 },
+        { ...revealDefaults, x: 0, opacity: 1,
+          scrollTrigger: { trigger: el, start: 'top 85%' }
+        }
+      );
+    });
+
+    gsap.utils.toArray('.js-reveal-scale').forEach(el => {
+      gsap.fromTo(el,
+        { scale: 0.9, opacity: 0 },
+        { ...revealDefaults, scale: 1, opacity: 1,
+          scrollTrigger: { trigger: el, start: 'top 85%' }
+        }
+      );
+    });
+
+    /* ----- Stagger reveals (hijos de .js-stagger) ----- */
+    gsap.utils.toArray('.js-stagger').forEach(container => {
+      gsap.fromTo(container.children,
+        { y: 40, opacity: 0 },
+        {
+          y: 0, opacity: 1,
+          duration: 0.8,
+          ease: 'power3.out',
+          stagger: 0.12,
+          scrollTrigger: { trigger: container, start: 'top 80%' }
+        }
+      );
+    });
+
+    /* ----- Timeline rutina: línea vertical "pintándose" con el scroll ----- */
+    const timelineSection = document.querySelector('#rutina');
+    if (timelineSection) {
+      gsap.utils.toArray('.timeline-item').forEach((item) => {
+        gsap.fromTo(item.querySelector('.timeline-dot'),
+          { scale: 0, opacity: 0 },
+          {
+            scale: 1, opacity: 1, duration: 0.5, ease: 'back.out(2)',
+            scrollTrigger: { trigger: item, start: 'top 85%' }
           }
-          const detalle = movs.map(c => `<li class="flex justify-between pl-3 text-slate-500"><span>${c.fecha ? fmtDate(c.fecha) + ' — ' : ''}${escapeHtml(c.concepto || cat)}</span><span>${money(c.monto)}</span></li>`).join('');
-          return `<li><details class="group"><summary class="flex justify-between items-center cursor-pointer list-none text-slate-600 hover:text-slate-900"><span>${escapeHtml(cat)} <span class="text-slate-400">(${movs.length})</span> <span class="text-slate-400 group-open:hidden">▸</span><span class="hidden group-open:inline text-slate-400">▾</span></span><span>${money(subtotal)}</span></summary><ul class="space-y-1 mt-1">${detalle}</ul></details></li>`;
-        }).join('');
-      }
-
-      const { data: capital, error: errCapital } = await pCapital;
-      if (errCapital) mostrarErrorDashboard(errCapital);
-      const cap = capital || [];
-      if (cap.length) {
-        const activos = cap.filter(c => c.tipo === 'activo');
-        const pasivos = cap.filter(c => c.tipo === 'pasivo');
-        const aportes = cap.filter(c => c.tipo === 'aportacion_capital');
-        const retiros = cap.filter(c => c.tipo === 'retiro_capital');
-
-        const totalActivos = activos.reduce((s,c)=>s+Number(c.monto),0);
-        const totalPasivos = pasivos.reduce((s,c)=>s+Number(c.monto),0);
-        const totalAportes = aportes.reduce((s,c)=>s+Number(c.monto),0);
-        const totalRetiros = retiros.reduce((s,c)=>s+Number(c.monto),0);
-        const capitalSocialNeto = totalAportes - totalRetiros;
-
-        // Utilidad acumulada de TODO el historial de reservas y gastos (no solo desde el
-        // movimiento de capital más reciente: eso hacía que la cifra cambiara, y casi siempre
-        // bajara mucho, cada vez que se registraba un activo/aportación nuevo con fecha de hoy).
-        const utilidadAcumulada = rows.reduce((s,r)=> s + (Number(r.ingresos)-Number(r.gastos)), 0);
-        document.getElementById('balance-fecha').textContent = rows.length ? 'Historial desde: ' + fmtMes(rows[0].mes) : '';
-
-        document.getElementById('balance-activos').innerHTML =
-          agruparPorCategoriaHtml(activos) +
-          `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(totalActivos)}</span></li>`;
-
-        document.getElementById('balance-pasivos').innerHTML =
-          pasivos.map(c => `<li class="flex justify-between"><span class="text-slate-600">${escapeHtml(c.categoria)}</span><span>${money(c.monto)}</span></li>`).join('') +
-          `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(totalPasivos)}</span></li>`;
-
-        document.getElementById('balance-capital').innerHTML =
-          `<li class="flex justify-between"><span class="text-slate-600">Capital social neto (aportado − retirado)</span><span>${money(capitalSocialNeto)}</span></li>` +
-          `<li class="flex justify-between"><span class="text-slate-600">Utilidad acumulada (todo el historial)</span><span>${money(utilidadAcumulada)}</span></li>` +
-          `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(capitalSocialNeto + utilidadAcumulada)}</span></li>`;
-      } else {
-        // Antes, sin movimientos de capital (tabla vacía, o si la consulta de arriba fallaba), las
-        // tres listas se quedaban tal cual el HTML estático (vacías, sin ningún aviso) — a
-        // diferencia de otras secciones de este dashboard ("Sin datos todavía", "Sin pagos
-        // pendientes 🎉"), se veía como si la sección estuviera rota o cargando para siempre.
-        document.getElementById('balance-fecha').textContent = '';
-        const sinDatos = '<li class="text-slate-400">Sin movimientos de capital registrados</li>';
-        document.getElementById('balance-activos').innerHTML = sinDatos;
-        document.getElementById('balance-pasivos').innerHTML = sinDatos;
-        document.getElementById('balance-capital').innerHTML = sinDatos;
-      }
-    }
-
-    function calcularTrimestres(rows, modo) {
-      const grupos = {};
-      rows.forEach(r => {
-        const dt = new Date(r.mes + 'T00:00:00');
-        const anio = dt.getFullYear();
-        const mesIdx = dt.getMonth(); // 0=Ene ... 11=Dic
-        let clave, etiqueta, ordenAnio, ordenTrim;
-        if (modo === 'normal') {
-          const trimNum = Math.floor(mesIdx / 3) + 1;
-          const rangos = ['Ene-Mar', 'Abr-Jun', 'Jul-Sep', 'Oct-Dic'];
-          clave = `${anio}-N${trimNum}`;
-          etiqueta = `T${trimNum} ${anio} (${rangos[trimNum - 1]})`;
-          ordenAnio = anio; ordenTrim = trimNum;
-        } else {
-          const shifted = (mesIdx + 11) % 12; // Feb(1)->0 ... Ene(0)->11
-          const trimNum = Math.floor(shifted / 3) + 1;
-          const anioClave = mesIdx === 0 ? anio - 1 : anio; // enero cierra el ciclo del año anterior
-          const rangos = ['Feb-Abr', 'May-Jul', 'Ago-Oct', 'Nov-Ene'];
-          const etiquetaAnio = trimNum === 4 ? `${anioClave}/${String(anioClave + 1).slice(-2)}` : String(anioClave);
-          clave = `${anioClave}-C${trimNum}`;
-          etiqueta = `T${trimNum} ${etiquetaAnio} (${rangos[trimNum - 1]})`;
-          ordenAnio = anioClave; ordenTrim = trimNum;
-        }
-        if (!grupos[clave]) grupos[clave] = { clave, etiqueta, ingresos: 0, gastos: 0, ordenAnio, ordenTrim };
-        grupos[clave].ingresos += Number(r.ingresos || 0);
-        grupos[clave].gastos += Number(r.gastos || 0);
+        );
       });
-      return Object.values(grupos).sort((a, b) => a.ordenAnio - b.ordenAnio || a.ordenTrim - b.ordenTrim);
     }
 
-    function renderTrimestres() {
-      const filas = calcularTrimestres(filasFinanzas, modoTrimestre).slice(-8);
-      document.getElementById('tabla-trimestres').innerHTML = filas.map(f => {
-        const utilidad = f.ingresos - f.gastos;
-        return `
-          <tr class="border-b border-slate-100 odd:bg-slate-50/60 hover:bg-slate-100">
-            <td class="py-2 pr-4 font-medium text-slate-700">${f.etiqueta}</td>
-            <td class="py-2 pr-4 text-right text-emerald-600">${money(f.ingresos)}</td>
-            <td class="py-2 pr-4 text-right text-rose-600">${money(f.gastos)}</td>
-            <td class="py-2 pr-4 text-right font-medium ${utilidad >= 0 ? 'text-slate-900' : 'text-rose-600'}">${money(utilidad)}</td>
-          </tr>
-        `;
-      }).join('') || '<tr><td colspan="4" class="py-4 text-center text-slate-400">Sin datos todavía</td></tr>';
-
-      document.getElementById('btn-trim-normal').className = 'px-3 py-1.5 rounded-lg font-medium ' + (modoTrimestre === 'normal' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500');
-      document.getElementById('btn-trim-custom').className = 'px-3 py-1.5 rounded-lg font-medium ' + (modoTrimestre === 'custom' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500');
+    /* ===================================================
+       Respeta prefers-reduced-motion
+       =================================================== */
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      gsap.globalTimeline.timeScale(0.001);
+      document.querySelectorAll('.hero-media').forEach(el => el.style.animation = 'none');
     }
-
-    document.getElementById('btn-trim-normal').addEventListener('click', () => { modoTrimestre = 'normal'; renderTrimestres(); });
-    document.getElementById('btn-trim-custom').addEventListener('click', () => { modoTrimestre = 'custom'; renderTrimestres(); });
   </script>
+
 </body>
 </html>
