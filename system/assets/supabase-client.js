@@ -58,7 +58,7 @@ export function tienePagina(perfil, pagina) {
 
 // Mapa de cada pagina a su URL, usado para mandar al usuario a algo que sí pueda ver.
 const URL_PAGINA = {
-  dashboard: 'index.html', reservas: 'reservas.html', calendario: 'calendario.html', gastos: 'gastos.html',
+  dashboard: './', reservas: 'reservas.html', calendario: 'calendario.html', gastos: 'gastos.html',
   transporte: 'transporte.html', ajustes: 'ajustes.html', usuarios: 'usuarios.html',
 };
 
@@ -73,7 +73,7 @@ function primeraPaginaValida(paginasPermitidas) {
 // ver): admin siempre va al Dashboard; si no, a la primera página que sí tenga permitida.
 // Se exporta de aquí (no se duplica en login.html) para que nunca queden desincronizados.
 export function destinoPorPerfil(perfil) {
-  if (esAdmin(perfil)) return 'index.html';
+  if (esAdmin(perfil)) return './';
   const primera = primeraPaginaValida(perfil?.paginas_permitidas);
   return primera ? URL_PAGINA[primera] : 'sin-acceso.html';
 }
