@@ -54,6 +54,16 @@
     <div id="contenedor" class="space-y-4"></div>
   </main>
 
+  <div id="modal-detalle" class="hidden fixed inset-0 bg-slate-900/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <div class="sticky top-0 bg-white border-b border-slate-100 px-4 py-3 flex items-center justify-between">
+        <h2 class="font-display font-bold text-slate-900">Detalle de la reserva</h2>
+        <button id="btn-cerrar-detalle" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-500 text-lg">✕</button>
+      </div>
+      <div id="detalle-contenido" class="px-4 py-4 space-y-4 text-sm"></div>
+    </div>
+  </div>
+
   <script type="module">
     import { supabase, requireAccess, escapeHtml } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
@@ -73,6 +83,9 @@
     // respuesta vieja que llega tarde ya no debe pisar la pantalla con datos que no corresponden
     // a lo que se está viendo ahora.
     let cargaActualId = 0;
+    // Guarda la fila completa (con todos los campos de la vista) de cada reserva ya cargada, para
+    // que el modal de detalle pueda mostrarla sin pedirle los datos otra vez a Supabase.
+    const reservasPorId = new Map();
 
     const acceso = await requireAccess('transporte');
     if (acceso) {
@@ -89,6 +102,18 @@
     });
     document.getElementById('btn-prev').addEventListener('click', () => mover(-1));
     document.getElementById('btn-next').addEventListener('click', () => mover(1));
+
+    // Las filas se insertan con innerHTML (no con addEventListener por fila), así que se escucha
+    // una sola vez en el contenedor y se revisa hacia arriba cuál botón ".btn-ver-detalle" se tocó.
+    document.getElementById('contenedor').addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn-ver-detalle');
+      if (!btn) return;
+      abrirDetalle(btn.dataset.id);
+    });
+    document.getElementById('btn-cerrar-detalle').addEventListener('click', cerrarDetalle);
+    document.getElementById('modal-detalle').addEventListener('click', (e) => {
+      if (e.target.id === 'modal-detalle') cerrarDetalle();
+    });
 
     function mover(direccion) {
       const modo = document.getElementById('modo').value;
@@ -159,7 +184,10 @@
         document.getElementById('rango-label').textContent = fmtMesLargo(fecha);
       }
 
-      const camposReserva = 'id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, transporte_entrada, transporte_salida, direccion, link_maps, telefono_cliente, total, anticipo, liquidacion, estatus_pago';
+      // '*' en vez de una lista fija de columnas: así, cuando la vista agregue más datos del
+      // cliente/perro (como pasó con este mini resumen), no hay que acordarse de tocar esta lista
+      // también — camposReserva sigue existiendo solo porque select() lo necesita como string.
+      const camposReserva = '*';
       // Una reserva sin NINGUNA de las dos fechas (el tri-estado de Ajustes permite dejarlas en
       // blanco si no están en "obligatorio") nunca cae dentro de ningún rango de fecha_entrada ni
       // fecha_salida — antes eso la hacía desaparecer de Transporte sin ningún aviso, en cualquier
@@ -177,6 +205,13 @@
         console.error(err1 || err2 || err3);
         document.getElementById('contenedor').innerHTML = '<p class="text-center text-rose-500 py-10">No se pudo cargar el calendario. Intenta recargar la página.</p>';
         return;
+      }
+
+      // Mapa combinado id→reserva para que el modal de detalle pueda buscar los datos completos
+      // de una fila con la que ya se tiene (sin disparar otra consulta a Supabase al abrirlo).
+      reservasPorId.clear();
+      for (const r of [...(entradas || []), ...(salidas || []), ...(sinFecha || [])]) {
+        reservasPorId.set(r.id, r);
       }
 
       renderDias(desde, hasta, entradas || [], salidas || [], sinFecha || [], modo === 'dia');
@@ -221,7 +256,9 @@
       return `
         <div class="flex items-start justify-between gap-3 text-sm border-b border-slate-50 py-2 px-2 last:border-0 rounded-lg ${necesitaTransporte ? 'bg-sky-50/70 border-l-4 border-l-sky-500' : 'border-l-4 border-l-transparent'}">
           <div>
-            <p class="font-medium text-slate-800">${escapeHtml(r.cliente_nombre)}<span class="text-slate-400 font-normal"> — ${escapeHtml(r.mascota_nombre) || 'sin nombre'}</span></p>
+            <p class="font-medium text-slate-800">${escapeHtml(r.cliente_nombre)}<span class="text-slate-400 font-normal"> — ${escapeHtml(r.mascota_nombre) || 'sin nombre'}</span>
+              <button type="button" class="btn-ver-detalle align-middle ml-1 text-xs text-sky-600 underline" data-id="${r.id}">👁️ Ver detalle</button>
+            </p>
             ${fechaComplementaria ? `<p class="text-xs text-slate-400 mt-0.5">${fechaComplementaria}</p>` : ''}
             ${r.direccion
               ? `<p class="text-xs text-slate-600 mt-0.5">📍 ${escapeHtml(r.direccion)}</p>`
@@ -253,7 +290,9 @@
       return `
         <div class="flex items-start justify-between gap-3 text-sm border-b border-slate-50 py-2 px-2 last:border-0">
           <div>
-            <p class="font-medium text-slate-800">${escapeHtml(r.cliente_nombre)}<span class="text-slate-400 font-normal"> — ${escapeHtml(r.mascota_nombre) || 'sin nombre'}</span></p>
+            <p class="font-medium text-slate-800">${escapeHtml(r.cliente_nombre)}<span class="text-slate-400 font-normal"> — ${escapeHtml(r.mascota_nombre) || 'sin nombre'}</span>
+              <button type="button" class="btn-ver-detalle align-middle ml-1 text-xs text-sky-600 underline" data-id="${r.id}">👁️ Ver detalle</button>
+            </p>
             ${r.direccion ? `<p class="text-xs text-slate-600 mt-0.5">📍 ${escapeHtml(r.direccion)}</p>` : ''}
           </div>
           ${telLimpio ? `<a href="tel:${escapeHtml(telLimpio)}" class="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100 shrink-0">📞 <span class="underline">${escapeHtml(r.telefono_cliente)}</span></a>` : ''}
@@ -308,6 +347,126 @@
       const seccionSinFecha = renderSinFecha(sinFecha || []);
       document.getElementById('contenedor').innerHTML = seccionSinFecha + (bloques ||
         '<p class="text-center text-slate-400 py-10">Sin llegadas ni salidas en este rango</p>');
+    }
+
+    const ETIQUETAS_TEMPERAMENTO = {
+      amigable_perros: 'Amigable con perros',
+      amigable_personas: 'Amigable con personas',
+      ansioso: 'Ansioso/nervioso',
+      agresivo: 'Agresivo',
+      tranquilo: 'Tranquilo',
+    };
+
+    // Mismo cálculo que en reservas.html (ver comentario ahí): suma meses a una fecha recortando
+    // el día al tamaño del mes de destino, para no saltarse meses por el desbordamiento de Date.
+    function sumarMesesClamp(fecha, meses) {
+      const d = new Date(fecha);
+      const diaOriginal = d.getDate();
+      d.setDate(1);
+      d.setMonth(d.getMonth() + meses);
+      const ultimoDiaMesDestino = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      d.setDate(Math.min(diaOriginal, ultimoDiaMesDestino));
+      return d;
+    }
+
+    function estadoVacuna(perro) {
+      if (!perro.mascota_vacunas_fecha || !perro.mascota_vacunas_frecuencia_meses) return { vencimiento: null, estado: null };
+      const vencimiento = sumarMesesClamp(new Date(perro.mascota_vacunas_fecha + 'T00:00:00'), Number(perro.mascota_vacunas_frecuencia_meses));
+      const hoy = new Date(hoyLocal() + 'T00:00:00');
+      const diasRestantes = Math.round((vencimiento - hoy) / 86400000);
+      const estado = diasRestantes < 0 ? 'vencida' : diasRestantes <= 30 ? 'por_vencer' : null;
+      return { vencimiento: fechaISO(vencimiento), estado };
+    }
+
+    function edadAprox(fechaNacimiento) {
+      if (!fechaNacimiento) return null;
+      const nacimiento = new Date(fechaNacimiento + 'T00:00:00');
+      const hoy = new Date(hoyLocal() + 'T00:00:00');
+      let meses = (hoy.getFullYear() - nacimiento.getFullYear()) * 12 + (hoy.getMonth() - nacimiento.getMonth());
+      if (hoy.getDate() < nacimiento.getDate()) meses--;
+      if (meses < 0) return null;
+      if (meses < 12) return `${meses} ${meses === 1 ? 'mes' : 'meses'}`;
+      const anios = Math.floor(meses / 12);
+      const mesesRestantes = meses % 12;
+      return mesesRestantes === 0 ? `${anios} ${anios === 1 ? 'año' : 'años'}` : `${anios} ${anios === 1 ? 'año' : 'años'} ${mesesRestantes} ${mesesRestantes === 1 ? 'mes' : 'meses'}`;
+    }
+
+    function fila(etiqueta, valor) {
+      if (valor === null || valor === undefined || valor === '') return '';
+      return `<p class="text-xs text-slate-600"><span class="text-slate-400">${escapeHtml(etiqueta)}:</span> ${valor}</p>`;
+    }
+
+    function abrirDetalle(id) {
+      // El id de la fila llega como string (dataset de un atributo HTML); las claves del Map se
+      // guardaron tal cual vinieron de Supabase (uuid en string), así que coinciden directo.
+      const r = reservasPorId.get(id);
+      if (!r) return;
+      document.getElementById('detalle-contenido').innerHTML = renderDetalle(r);
+      document.getElementById('modal-detalle').classList.remove('hidden');
+    }
+
+    function cerrarDetalle() {
+      document.getElementById('modal-detalle').classList.add('hidden');
+    }
+
+    function renderDetalle(r) {
+      const pagado = Number(r.anticipo || 0) + Number(r.liquidacion || 0);
+      const sinTotal = r.total === null || r.total === undefined;
+      const saldo = sinTotal ? 0 : Number(r.total || 0) - pagado;
+      const estatusCalculado = pagado <= 0 ? 'pendiente' : (r.total > 0 && pagado >= r.total ? 'pagado' : 'parcial');
+      const badge = estatusBadge(estatusCalculado);
+
+      const temperamento = Array.isArray(r.mascota_temperamento) && r.mascota_temperamento.length
+        ? r.mascota_temperamento.map(t => ETIQUETAS_TEMPERAMENTO[t] || t).join(', ')
+        : null;
+
+      const { vencimiento, estado } = estadoVacuna(r);
+      const vacunaTexto = vencimiento
+        ? `Próxima el ${fmtCortoConAnio(vencimiento)}${estado === 'vencida' ? ' — <span class="text-rose-600 font-medium">vencida</span>' : estado === 'por_vencer' ? ' — <span class="text-amber-600 font-medium">por vencer</span>' : ''}`
+        : null;
+
+      const telefonos = Array.isArray(r.cliente_telefonos) ? r.cliente_telefonos.filter(Boolean) : (r.telefono_cliente ? [r.telefono_cliente] : []);
+      const telefonosHtml = telefonos.length
+        ? telefonos.map(t => `<a href="tel:${escapeHtml(t.replace(/\s+/g, ''))}" class="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100 mr-1.5 mb-1">📞 ${escapeHtml(t)}</a>`).join('')
+        : `<span class="text-xs text-slate-300 italic">Sin teléfono registrado</span>`;
+
+      const mapsHref = r.link_maps ? escapeHtml(r.link_maps) : (r.direccion ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.direccion)}` : null);
+
+      return `
+        <div>
+          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Reserva</p>
+          ${fila('Llega', r.fecha_entrada ? fmtCortoConAnio(r.fecha_entrada) + (r.transporte_entrada ? ' (con transporte)' : '') : 'Sin fecha')}
+          ${fila('Se va', r.fecha_salida ? fmtCortoConAnio(r.fecha_salida) + (r.transporte_salida ? ' (con transporte)' : '') : 'Sin fecha')}
+          <div class="flex items-center gap-1.5 mt-1.5">
+            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${badge.clase}">${badge.texto}</span>
+            ${sinTotal ? `<span class="text-[10px] text-slate-400 italic">Total sin definir</span>` : `<span class="text-[10px] text-slate-500">Total $${Number(r.total).toLocaleString('es-MX', { maximumFractionDigits: 0 })} · Pagado $${pagado.toLocaleString('es-MX', { maximumFractionDigits: 0 })}${saldo > 0 ? ` · Falta $${saldo.toLocaleString('es-MX', { maximumFractionDigits: 0 })}` : ''}</span>`}
+          </div>
+          ${r.notas ? `<p class="text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-2 mt-2">📝 ${escapeHtml(r.notas)}</p>` : ''}
+        </div>
+
+        <div class="border-t border-slate-100 pt-3">
+          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Cliente</p>
+          <p class="font-medium text-slate-800 text-sm">${escapeHtml(r.cliente_nombre)}</p>
+          <div class="mt-1.5">${telefonosHtml}</div>
+          ${r.direccion ? `<p class="text-xs text-slate-600 mt-1.5">📍 ${escapeHtml(r.direccion)}</p>` : ''}
+          ${mapsHref ? `<a href="${mapsHref}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100 mt-1.5">🗺️ <span class="underline">Ver en Google Maps</span></a>` : ''}
+          ${r.cliente_notas ? `<p class="text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-2 mt-2">📝 ${escapeHtml(r.cliente_notas)}</p>` : ''}
+        </div>
+
+        <div class="border-t border-slate-100 pt-3">
+          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Perro</p>
+          <p class="font-medium text-slate-800 text-sm">${escapeHtml(r.mascota_nombre) || 'Sin nombre'}</p>
+          ${fila('Raza', r.mascota_raza ? escapeHtml(r.mascota_raza) : null)}
+          ${fila('Sexo', r.mascota_sexo ? escapeHtml(r.mascota_sexo) : null)}
+          ${fila('Esterilizado', r.mascota_esterilizado === true ? 'Sí' : r.mascota_esterilizado === false ? 'No' : null)}
+          ${fila('Edad aprox.', edadAprox(r.mascota_fecha_nacimiento_aprox))}
+          ${fila('Peso aprox.', r.mascota_peso_aprox_kg ? `${r.mascota_peso_aprox_kg} kg` : null)}
+          ${fila('Temperamento', temperamento ? escapeHtml(temperamento) : null)}
+          ${fila('Alergias', r.mascota_alergias ? escapeHtml(r.mascota_alergias) : null)}
+          ${fila('Vacuna', vacunaTexto)}
+          ${r.mascota_notas ? `<p class="text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-2 mt-2">📝 ${escapeHtml(r.mascota_notas)}</p>` : ''}
+        </div>
+      `;
     }
   </script>
 </body>
