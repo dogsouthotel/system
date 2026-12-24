@@ -92,6 +92,21 @@
     </div>
   </div>
 
+  <!-- Cambiar contraseña: modal en vez de prompt()/alert() nativos, para verse consistente con el resto de la app. -->
+  <div id="modal-password" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-[60]">
+    <div class="bg-white rounded-2xl shadow-lg w-full max-w-sm p-6">
+      <p class="text-sm font-medium text-slate-800 mb-1">🔑 Cambiar contraseña</p>
+      <p id="password-modal-para" class="text-xs text-slate-500 mb-3"></p>
+      <input id="password-modal-input" type="password" placeholder="Nueva contraseña" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+      <p id="password-modal-error" class="hidden text-xs text-rose-600 mt-2"></p>
+      <p id="password-modal-exito" class="hidden text-xs text-emerald-600 mt-2">Contraseña actualizada ✓</p>
+      <div class="flex justify-end gap-2 mt-4">
+        <button type="button" id="password-modal-cancelar" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
+        <button type="button" id="password-modal-guardar" class="px-4 py-2 text-sm rounded-lg bg-slate-900 text-white hover:bg-slate-800">Guardar</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     import { supabase, requireAdmin, fmtDate, escapeHtml } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
@@ -118,6 +133,57 @@
     const acceso = await requireAdmin();
     if (acceso) {
       await Promise.all([renderNav('usuarios'), cargarUsuarios(), cargarBitacora(true)]);
+    }
+
+    // Modal para cambiar contraseña (antes usaba prompt()/alert() nativos del navegador, que
+    // desentonaban con el resto de la app). A diferencia de pedirConfirmacion(), esta función
+    // controla todo el flujo ella misma (incluida la llamada a la Edge Function) porque necesita
+    // mostrar el error de esa llamada sin cerrarse, en vez de solo resolver true/false.
+    function abrirModalPassword(userId, nombreODisplay) {
+      const modal = document.getElementById('modal-password');
+      if (!modal.classList.contains('hidden')) return; // ya hay uno abierto (otro clic mientras tanto)
+      const input = document.getElementById('password-modal-input');
+      const error = document.getElementById('password-modal-error');
+      const exito = document.getElementById('password-modal-exito');
+      const btnGuardar = document.getElementById('password-modal-guardar');
+      const btnCancelar = document.getElementById('password-modal-cancelar');
+      document.getElementById('password-modal-para').textContent = `Para ${nombreODisplay} (mínimo 6 caracteres).`;
+      input.value = '';
+      error.classList.add('hidden');
+      exito.classList.add('hidden');
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+      input.focus();
+
+      function cerrar() {
+        modal.classList.add('hidden'); modal.classList.remove('flex');
+        btnGuardar.removeEventListener('click', onGuardar);
+        btnCancelar.removeEventListener('click', onCancelar);
+        input.removeEventListener('keydown', onKeydown);
+      }
+      async function onGuardar() {
+        const valor = input.value;
+        error.classList.add('hidden');
+        if (valor.length < 6) {
+          error.textContent = 'La contraseña debe tener al menos 6 caracteres.';
+          error.classList.remove('hidden');
+          return;
+        }
+        btnGuardar.disabled = true; input.disabled = true;
+        const { error: errGuardar } = await llamarAdminUsuarios({ accion: 'cambiar_password', user_id: userId, password: valor });
+        btnGuardar.disabled = false; input.disabled = false;
+        if (errGuardar) {
+          error.textContent = errGuardar;
+          error.classList.remove('hidden');
+          return;
+        }
+        exito.classList.remove('hidden');
+        setTimeout(cerrar, 900); // da tiempo a leer "Contraseña actualizada ✓" antes de cerrarse solo
+      }
+      function onCancelar() { cerrar(); }
+      function onKeydown(e) { if (e.key === 'Enter') onGuardar(); }
+      btnGuardar.addEventListener('click', onGuardar);
+      btnCancelar.addEventListener('click', onCancelar);
+      input.addEventListener('keydown', onKeydown);
     }
 
     // Confirmación centrada y reutilizable (misma idea que en Reservas/Gastos/Ajustes).
@@ -238,17 +304,8 @@
           renderizarUsuarios();
         });
 
-        const btnPassword = document.getElementById(`password-${u.id}`);
-        btnPassword.addEventListener('click', async () => {
-          if (btnPassword.disabled) return;
-          const nueva = prompt(`Nueva contraseña para ${nombreODisplay} (mínimo 6 caracteres):`);
-          if (nueva === null) return; // canceló
-          if (nueva.length < 6) { alert('La contraseña debe tener al menos 6 caracteres.'); return; }
-          btnPassword.disabled = true;
-          const { error } = await llamarAdminUsuarios({ accion: 'cambiar_password', user_id: u.id, password: nueva });
-          btnPassword.disabled = false;
-          if (error) { alert(error); return; }
-          alert('Contraseña actualizada.');
+        document.getElementById(`password-${u.id}`).addEventListener('click', () => {
+          abrirModalPassword(u.id, nombreODisplay);
         });
 
         PAGINAS.forEach(p => {
