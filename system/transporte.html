@@ -54,7 +54,7 @@
     <div id="contenedor" class="space-y-4"></div>
   </main>
 
-  <div id="modal-detalle" class="hidden fixed inset-0 bg-slate-900/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div id="modal-detalle" class="hidden fixed inset-0 bg-black/50 z-50 items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full sm:max-w-lg max-h-[90vh] overflow-y-auto">
       <div class="sticky top-0 bg-white border-b border-slate-100 px-4 py-3 flex items-center justify-between">
         <h2 class="font-display font-bold text-slate-900">Detalle de la reserva</h2>
@@ -113,6 +113,9 @@
     document.getElementById('btn-cerrar-detalle').addEventListener('click', cerrarDetalle);
     document.getElementById('modal-detalle').addEventListener('click', (e) => {
       if (e.target.id === 'modal-detalle') cerrarDetalle();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') cerrarDetalle();
     });
 
     function mover(direccion) {
@@ -402,11 +405,15 @@
       const r = reservasPorId.get(id);
       if (!r) return;
       document.getElementById('detalle-contenido').innerHTML = renderDetalle(r);
-      document.getElementById('modal-detalle').classList.remove('hidden');
+      const modal = document.getElementById('modal-detalle');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
     }
 
     function cerrarDetalle() {
-      document.getElementById('modal-detalle').classList.add('hidden');
+      const modal = document.getElementById('modal-detalle');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
     }
 
     function renderDetalle(r) {
@@ -460,7 +467,7 @@
           ${fila('Sexo', r.mascota_sexo ? escapeHtml(r.mascota_sexo) : null)}
           ${fila('Esterilizado', r.mascota_esterilizado === true ? 'Sí' : r.mascota_esterilizado === false ? 'No' : null)}
           ${fila('Edad aprox.', edadAprox(r.mascota_fecha_nacimiento_aprox))}
-          ${fila('Peso aprox.', r.mascota_peso_aprox_kg ? `${r.mascota_peso_aprox_kg} kg` : null)}
+          ${fila('Peso aprox.', r.mascota_peso_aprox_kg ? `${Number(r.mascota_peso_aprox_kg)} kg` : null)}
           ${fila('Temperamento', temperamento ? escapeHtml(temperamento) : null)}
           ${fila('Alergias', r.mascota_alergias ? escapeHtml(r.mascota_alergias) : null)}
           ${fila('Vacuna', vacunaTexto)}

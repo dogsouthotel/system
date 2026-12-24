@@ -226,7 +226,7 @@
           </div>
           <div class="flex items-center gap-2">
             <input type="text" id="buscar-pendiente" placeholder="Buscar cliente..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-44">
-            <a href="reservas.html" class="text-xs text-slate-500 hover:text-slate-900 whitespace-nowrap">Ver todas las reservas →</a>
+            <a href="reservas.html" id="link-ver-reservas" class="hidden text-xs text-slate-500 hover:text-slate-900 whitespace-nowrap">Ver todas las reservas →</a>
           </div>
         </div>
         <div class="overflow-x-auto">
@@ -249,7 +249,7 @@
   </main>
 
   <script type="module">
-    import { supabase, requireAccess, money, fmtDate, fmtMes, escapeHtml } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, fmtMes, escapeHtml, tienePagina } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     let filasFinanzas = [];
@@ -258,6 +258,10 @@
     let reservasCalendario = [];
     let capacidadHotel = 0; // 0 = sin límite configurado en Ajustes
     let cargaMesId = 0;
+    // Dashboard y Reservas son permisos de página independientes — alguien puede ver el dashboard
+    // sin tener acceso a Reservas. Mismo patrón que calendario.html: sin este chequeo, los enlaces
+    // a reservas.html de abajo llevarían a esas personas directo a "sin acceso".
+    const puedeAbrirReservas = { valor: false };
 
     // Orden de las secciones del dashboard (se puede reacomodar con "Reordenar secciones"; se
     // guarda en este navegador con localStorage — es una preferencia personal de quién lo mira,
@@ -359,6 +363,8 @@
 
     const acceso = await requireAccess('dashboard');
     if (acceso) {
+      puedeAbrirReservas.valor = tienePagina(acceso.perfil, 'reservas');
+      document.getElementById('link-ver-reservas').classList.toggle('hidden', !puedeAbrirReservas.valor);
       await Promise.all([renderNav('dashboard'), loadDashboard()]);
     }
 
@@ -412,6 +418,7 @@
       const mesISO = `${anio}-${String(mes).padStart(2, '0')}-01`;
       const mesSiguienteISO = fechaISO(new Date(anio, mes, 1));
       const mesAnioPasadoISO = `${anio - 1}-${String(mes).padStart(2, '0')}-01`;
+      const finMesCal = fechaISO(new Date(anio, mes, 0)); // último día del mes, para el calendario de ocupación
 
       const mesRow = filasFinanzas.find(r => r.mes === mesISO);
       const mesAnteriorRow = filasFinanzas.find(r => r.mes === mesAnioPasadoISO);
@@ -433,8 +440,15 @@
 
       // "Ingresos del mes" es el valor total de las reservas que entran ese mes (estén pagadas o
       // no). Aquí se separa cuánto de eso ya se cobró (anticipo+liquidación) y cuánto falta.
-      const { data: reservasMes, error } = await supabase.from('reservas').select('total, anticipo, liquidacion')
-        .gte('fecha_entrada', mesISO).lt('fecha_entrada', mesSiguienteISO);
+      // Esta consulta y la del calendario de ocupación (más abajo) son independientes entre sí —
+      // se piden juntas con Promise.all en vez de una tras otra.
+      const [{ data: reservasMes, error }, { data: reservasCal, error: errorCal }] = await Promise.all([
+        supabase.from('reservas').select('total, anticipo, liquidacion')
+          .gte('fecha_entrada', mesISO).lt('fecha_entrada', mesSiguienteISO),
+        supabase.from('reservas').select('id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, estatus_pago')
+          .not('fecha_entrada', 'is', null).not('fecha_salida', 'is', null)
+          .lte('fecha_entrada', finMesCal).gte('fecha_salida', mesISO),
+      ]);
       if (miCargaId !== cargaMesId) return; // ya se eligió otro mes mientras esto cargaba
       if (error) { mostrarErrorDashboard(error); return; }
       const cobradoMes = (reservasMes || []).reduce((s, r) => s + Number(r.anticipo || 0) + Number(r.liquidacion || 0), 0);
@@ -463,24 +477,16 @@
       const elPorCobrar = document.getElementById('kpi-por-cobrar');
       elPorCobrar.textContent = money(porCobrarMes) + (sinTotalCount > 0 ? ' *' : '');
       elPorCobrar.title = sinTotalCount > 0 ? `${sinTotalCount} reserva(s) de este mes no tienen Total definido y no se incluyen en esta suma.` : '';
-      if (miCargaId !== cargaMesId) return; // ya se eligió otro mes mientras esto cargaba
-      await cargarCalendarioOcupacion(anio, mes, miCargaId);
+      if (errorCal) { mostrarErrorDashboard(errorCal); return; }
+      renderCalendarioOcupacion(anio, mes, reservasCal || []);
     }
 
     // Pinta un calendario del mes con cuántas reservas (estancias, no perros individuales) hay
-    // activas cada día, para ver de un vistazo cuándo el hotel está lleno o casi lleno.
-    async function cargarCalendarioOcupacion(anio, mes, miCargaId) {
+    // activas cada día, para ver de un vistazo cuándo el hotel está lleno o casi lleno. Recibe los
+    // datos ya cargados (ver cargarKPIsMes) en vez de pedirlos aquí, para poder pedirlos en
+    // paralelo con la otra consulta del mes.
+    function renderCalendarioOcupacion(anio, mes, data) {
       const cont = document.getElementById('calendario-ocupacion');
-      const inicioMes = `${anio}-${String(mes).padStart(2, '0')}-01`;
-      const finMes = fechaISO(new Date(anio, mes, 0)); // último día del mes
-      const { data, error } = await supabase.from('reservas').select('id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, estatus_pago')
-        .not('fecha_entrada', 'is', null).not('fecha_salida', 'is', null)
-        .lte('fecha_entrada', finMes).gte('fecha_salida', inicioMes);
-      // Igual que en cargarKPIsMes: si mientras esta consulta estaba en vuelo se eligió otro mes,
-      // no se pinta — sin este guardia, un clic rápido en las flechas de navegación podía dejar
-      // el calendario mostrando un mes viejo encima del mes correcto que ya había llegado antes.
-      if (miCargaId !== undefined && miCargaId !== cargaMesId) return;
-      if (error) { mostrarErrorDashboard(error); return; }
       const diasEnMes = new Date(anio, mes, 0).getDate();
       // Se cuentan PERROS (no reservas), igual que la capacidad en Reservas y en la base de datos.
       const ocupacionPorDia = new Array(diasEnMes + 1).fill(0);
@@ -553,7 +559,9 @@
         const llega = r.fecha_entrada === fecha, sale = r.fecha_salida === fecha;
         const etiqueta = llega && sale ? 'Llega y sale hoy' : llega ? 'Llega hoy' : sale ? 'Sale hoy' : 'Hospedado';
         const color = llega ? 'bg-sky-100 text-sky-700' : sale ? 'bg-violet-100 text-violet-700' : 'bg-emerald-100 text-emerald-700';
-        return `<a href="reservas.html?buscar=${encodeURIComponent(r.cliente_nombre || '')}" class="block border border-slate-200 rounded-lg p-3 hover:bg-slate-50">
+        const abre = puedeAbrirReservas.valor ? `a href="reservas.html?buscar=${encodeURIComponent(r.cliente_nombre || '')}"` : 'div';
+        const cierra = puedeAbrirReservas.valor ? 'a' : 'div';
+        return `<${abre} class="block border border-slate-200 rounded-lg p-3 ${puedeAbrirReservas.valor ? 'hover:bg-slate-50' : ''}">
           <div class="flex items-center justify-between gap-2">
             <span class="font-medium text-slate-800">🐾 ${escapeHtml(r.mascota_nombre) || '—'}</span>
             <span class="text-[11px] px-2 py-0.5 rounded-full ${color}">${etiqueta}</span>
@@ -562,7 +570,7 @@
             <span>${escapeHtml(r.cliente_nombre) || '—'} · ${fmtDate(r.fecha_entrada)} → ${fmtDate(r.fecha_salida)}</span>
             <span class="px-2 py-0.5 rounded-full ${badgePago[r.estatus_pago] || badgePago.pendiente}">${escapeHtml(r.estatus_pago || 'pendiente')}</span>
           </div>
-        </a>`;
+        </${cierra}>`;
       }).join('') || '<p class="text-sm text-slate-400 text-center py-4">Nadie hospedado ese día.</p>';
       const m = document.getElementById('modal-dia');
       m.classList.remove('hidden'); m.classList.add('flex');
@@ -622,16 +630,27 @@
     document.getElementById('btn-mes-next').addEventListener('click', () => cambiarMes(1));
 
     async function loadDashboard() {
-      // Las consultas independientes salen todas a la vez (antes iban una tras otra).
-      const pPendientes = supabase.from('vista_pagos_pendientes').select('*');
-      const pCats = supabase.from('vista_gastos_por_categoria').select('*');
-      const pCapital = supabase.from('movimientos_capital').select('*').order('fecha', { ascending: false });
-      const pFinanzas = supabase.from('vista_finanzas_mensual').select('*').order('mes');
-      const { data: tarifaCapacidad, error: errCapacidad } = await supabase.from('tarifas').select('valor').eq('clave', 'capacidad_hotel_perros').maybeSingle();
+      // Estas 5 consultas no dependen una de otra, así que se piden juntas con Promise.all. Antes
+      // se guardaban en variables sueltas para "salir todas a la vez", pero el builder de
+      // supabase-js es perezoso (no dispara la petición hasta que se le hace await/then), así que
+      // en realidad salían una tras otra, cada una hasta llegar a su propio await más abajo —
+      // hasta 5 viajes de ida y vuelta en serie en vez de uno solo en paralelo.
+      const [
+        { data: tarifaCapacidad, error: errCapacidad },
+        { data: finanzas, error: errFinanzas },
+        { data: pendientes, error: errPendientes },
+        { data: cats, error: errCats },
+        { data: capital, error: errCapital },
+      ] = await Promise.all([
+        supabase.from('tarifas').select('valor').eq('clave', 'capacidad_hotel_perros').maybeSingle(),
+        supabase.from('vista_finanzas_mensual').select('*').order('mes'),
+        supabase.from('vista_pagos_pendientes').select('*'),
+        supabase.from('vista_gastos_por_categoria').select('*'),
+        supabase.from('movimientos_capital').select('*').order('fecha', { ascending: false }),
+      ]);
       if (errCapacidad) mostrarErrorDashboard(errCapacidad);
       capacidadHotel = Number(tarifaCapacidad?.valor || 0);
 
-      const { data: finanzas, error: errFinanzas } = await pFinanzas;
       if (errFinanzas) mostrarErrorDashboard(errFinanzas);
       const rows = finanzas || [];
       filasFinanzas = rows;
@@ -642,7 +661,6 @@
       document.getElementById('selector-mes').value = mesInicial;
       await cargarKPIsMes(mesInicial);
 
-      const { data: pendientes, error: errPendientes } = await pPendientes;
       if (errPendientes) mostrarErrorDashboard(errPendientes);
       pendientesTodos = pendientes || [];
       const totalSaldo = pendientesTodos.reduce((s, r) => s + Number(r.saldo || 0), 0);
@@ -668,7 +686,6 @@
       });
 
       // Expenses by category
-      const { data: cats, error: errCats } = await pCats;
       if (errCats) mostrarErrorDashboard(errCats);
       new Chart(document.getElementById('chart-categorias'), {
         type: 'doughnut',
@@ -703,7 +720,6 @@
         }).join('');
       }
 
-      const { data: capital, error: errCapital } = await pCapital;
       if (errCapital) mostrarErrorDashboard(errCapital);
       const cap = capital || [];
       if (cap.length) {
@@ -729,7 +745,7 @@
           `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(totalActivos)}</span></li>`;
 
         document.getElementById('balance-pasivos').innerHTML =
-          pasivos.map(c => `<li class="flex justify-between"><span class="text-slate-600">${escapeHtml(c.categoria)}</span><span>${money(c.monto)}</span></li>`).join('') +
+          agruparPorCategoriaHtml(pasivos) +
           `<li class="flex justify-between font-semibold border-t border-slate-200 pt-1 mt-1"><span>Total</span><span>${money(totalPasivos)}</span></li>`;
 
         document.getElementById('balance-capital').innerHTML =

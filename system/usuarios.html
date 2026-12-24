@@ -141,10 +141,14 @@
       });
     }
 
+    let miIdActual = null;
+
     async function cargarUsuarios() {
       document.getElementById('lista-usuarios').innerHTML = '<p class="text-center text-slate-400 text-sm py-6">Cargando...</p>';
+      // auth.getUser() se pide una sola vez aquí (y no en cada toggle/edición) porque esos otros
+      // casos ya tienen el id de quien llama guardado en miIdActual, y no cambia entre esas acciones.
       const { data: { user } } = await supabase.auth.getUser();
-      const miId = user?.id;
+      miIdActual = user?.id;
       const { data: usuarios, error: errUsuarios } = await supabase.from('perfiles').select('*').order('created_at');
 
       const cont = document.getElementById('lista-usuarios');
@@ -159,9 +163,19 @@
       }
 
       usuariosActuales = usuarios;
-      cont.innerHTML = usuarios.map(u => tarjetaUsuario(u, miId)).join('');
+      renderizarUsuarios();
+    }
 
-      usuarios.forEach(u => {
+    // Vuelve a pintar la lista a partir de usuariosActuales ya en memoria, sin pedirle otra vez
+    // los perfiles a Supabase: cada acción (toggle de admin, de página, cambio de nombre/usuario)
+    // ya actualiza el objeto local antes de llamar aquí, así que un viaje de red más solo repetiría
+    // el mismo resultado que ya tenemos.
+    function renderizarUsuarios() {
+      const miId = miIdActual;
+      const cont = document.getElementById('lista-usuarios');
+      cont.innerHTML = usuariosActuales.map(u => tarjetaUsuario(u, miId)).join('');
+
+      usuariosActuales.forEach(u => {
         const esMiPropiaCuenta = u.id === miId;
         const nombreODisplay = u.nombre || (u.username ? `@${u.username}` : (u.email || 'esta persona'));
 
@@ -200,7 +214,7 @@
           }
           u.nombre = nombre || null;
           u.username = username;
-          await cargarUsuarios();
+          renderizarUsuarios();
         });
 
         const toggleAdmin = document.getElementById(`admin-${u.id}`);
@@ -221,7 +235,7 @@
           const { error } = await supabase.from('perfiles').update({ rol: nuevoRol }).eq('id', u.id);
           if (error) { alert(error.message); toggleAdmin.disabled = false; return; }
           u.rol = nuevoRol;
-          await cargarUsuarios();
+          renderizarUsuarios();
         });
 
         const btnPassword = document.getElementById(`password-${u.id}`);
@@ -249,7 +263,7 @@
             const { error } = await supabase.from('perfiles').update({ paginas_permitidas: nuevas }).eq('id', u.id);
             if (error) { alert(error.message); pill.disabled = false; return; }
             u.paginas_permitidas = nuevas;
-            await cargarUsuarios();
+            renderizarUsuarios();
           });
         });
       });

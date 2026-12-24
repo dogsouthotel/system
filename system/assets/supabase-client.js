@@ -180,6 +180,7 @@ export function fmtDate(d) {
 
 const MES_NOMBRES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 export function fmtMes(d) {
+  if (!d) return '—';
   const dt = new Date(d + 'T00:00:00');
   return MES_NOMBRES[dt.getMonth()] + ' ' + dt.getFullYear();
 }

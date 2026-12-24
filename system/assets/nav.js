@@ -81,6 +81,9 @@ function activarBuscadorGlobal(idInput, idResultados) {
   const cont = document.getElementById(idResultados);
   if (!input || !cont) return;
   let timeoutBusqueda;
+  // Si el usuario sigue escribiendo, una respuesta vieja que llega tarde (la red no garantiza el
+  // orden) no debe pisar en pantalla los resultados de una búsqueda más nueva que ya se disparó.
+  let busquedaActualId = 0;
 
   function ir(nombre) {
     window.location.href = `reservas.html?buscar=${encodeURIComponent(nombre)}`;
@@ -88,9 +91,11 @@ function activarBuscadorGlobal(idInput, idResultados) {
 
   async function buscar(texto) {
     if (!texto || texto.trim().length < 2) { cont.classList.add('hidden'); cont.innerHTML = ''; return; }
+    const miBusquedaId = ++busquedaActualId;
     // buscar_nombres() (RPC) ya normaliza acentos y, si no hay coincidencia exacta, tolera una
     // letra equivocada (similitud de trigramas) — así "Migel" también encuentra a "Miguel".
     const { data } = await supabase.rpc('buscar_nombres', { q: texto.trim(), p_limite: 8 });
+    if (miBusquedaId !== busquedaActualId) return; // ya hay una búsqueda más reciente en curso
     const resultados = (data || []).map(r => ({ texto: r.texto, sub: r.detalle }));
     if (resultados.length === 0) {
       cont.innerHTML = '<p class="px-3 py-2 text-sm text-slate-400">Sin resultados</p>';

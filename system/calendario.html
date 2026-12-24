@@ -55,7 +55,7 @@
   </div>
 
   <script type="module">
-    import { supabase, requireAccess, fmtDate, escapeHtml } from './assets/supabase-client.js';
+    import { supabase, requireAccess, fmtDate, escapeHtml, tienePagina } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     let reservasCalendario = [];
@@ -66,7 +66,7 @@
     const acceso = await requireAccess('calendario');
     if (acceso) {
       // Solo quien tiene la página Reservas puede abrir una reserva desde el detalle del día.
-      puedeAbrirReservas.valor = acceso.perfil?.rol === 'admin' || (acceso.perfil?.paginas_permitidas || []).includes('reservas');
+      puedeAbrirReservas.valor = tienePagina(acceso.perfil, 'reservas');
       const hoy = new Date();
       document.getElementById('selector-mes').value = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
       await Promise.all([renderNav('calendario'), cargarCapacidad()]);

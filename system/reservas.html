@@ -905,11 +905,13 @@
     function activarBotonesAccionesFila(celda) {
       const id = celda.dataset.celdaAcciones;
       celda.querySelector('.btn-editar').addEventListener('click', async () => {
-        const { data: r } = await supabase.from('reservas').select('*').eq('id', id).single();
+        const { data: r, error } = await supabase.from('reservas').select('*').eq('id', id).single();
+        if (error) { alert('No se pudo abrir esta reserva: ' + error.message); return; }
         if (r) abrirModal(r);
       });
       celda.querySelector('.btn-recibo').addEventListener('click', async () => {
-        const { data: r } = await supabase.from('reservas').select('*').eq('id', id).single();
+        const { data: r, error } = await supabase.from('reservas').select('*').eq('id', id).single();
+        if (error) { alert('No se pudo abrir el recibo: ' + error.message); return; }
         if (r) abrirReciboImprimible(r);
       });
     }
@@ -997,7 +999,13 @@
       return q;
     }
 
+    // Si se cambia de filtro/página varias veces seguidas antes de que la anterior responda, una
+    // respuesta vieja que llega tarde ya no debe pisar la pantalla con datos que no corresponden a
+    // lo que se está viendo ahora (mismo patrón que cargaActualId en transporte.html).
+    let cargaReservasTokenActual = 0;
+
     async function cargarReservas() {
+      const miToken = ++cargaReservasTokenActual;
       document.getElementById('tabla-reservas').innerHTML = '<tr><td colspan="11" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
       const hoy = hoyLocal();
       let q = supabase.from('reservas').select('*', { count: 'exact' });
@@ -1006,6 +1014,7 @@
       const desdeIdx = paginaReservas * PAGE_SIZE;
       q = q.range(desdeIdx, desdeIdx + PAGE_SIZE - 1);
       const { data, error, count } = await q;
+      if (miToken !== cargaReservasTokenActual) return; // ya hay una carga más reciente en curso
       if (error) {
         console.error(error);
         document.getElementById('tabla-reservas').innerHTML = '<tr><td colspan="11" class="py-6 text-center text-rose-500">No se pudieron cargar las reservas. Intenta recargar la página.</td></tr>';
@@ -1017,6 +1026,7 @@
       const mascotasPorCliente = {};
       if (clienteIdsPagina.length) {
         const { data: mascotasPagina } = await supabase.from('mascotas').select('cliente_id, nombre, alergias, raza, sexo, esterilizado, temperamento').in('cliente_id', clienteIdsPagina);
+        if (miToken !== cargaReservasTokenActual) return; // ya hay una carga más reciente en curso
         (mascotasPagina || []).forEach(m => {
           if (!mascotasPorCliente[m.cliente_id]) mascotasPorCliente[m.cliente_id] = [];
           mascotasPorCliente[m.cliente_id].push(m);
@@ -1196,10 +1206,13 @@
       const input = document.getElementById('f-cliente');
       const cont = document.getElementById('f-cliente-resultados');
       let timeoutSugerencias;
+      let tokenSugerencias = 0;
 
       async function sugerir(texto) {
+        const miToken = ++tokenSugerencias;
         if (!texto || texto.trim().length < 2) { cont.classList.add('hidden'); cont.innerHTML = ''; return; }
         const { data } = await supabase.rpc('buscar_nombres', { q: texto.trim(), p_limite: 8 });
+        if (miToken !== tokenSugerencias) return; // ya hay una búsqueda más reciente en curso
         if (!data || data.length === 0) { cont.classList.add('hidden'); cont.innerHTML = ''; return; }
         cont.innerHTML = data.map(r => `
           <button type="button" data-nombre="${escapeHtml(r.texto)}" class="w-full text-left px-3 py-2 hover:bg-slate-50 border-b border-slate-50 last:border-0">
@@ -1295,14 +1308,21 @@
       cajaSugerencias.innerHTML = '';
     }
 
+    // El campo se consulta en "focus" (de inmediato) y de nuevo, debounced, en "input" — si el
+    // usuario escribe rápido justo después de enfocar, la respuesta del focus puede llegar
+    // después de la de la búsqueda más reciente y pisar la lista ya filtrada con la lista vieja.
+    let tokenListaClientes = 0;
+
     // Muestra la lista de clientes tipo "buscador de WhatsApp": con el campo vacío aparecen
     // todos los clientes, y al escribir se filtra por nombre de cliente o nombre de perro.
     async function mostrarListaClientes(texto) {
+      const miToken = ++tokenListaClientes;
       const [{ data: clientes }, { data: perros }, { data: telefonos }] = await Promise.all([
         supabase.from('clientes').select('id, nombre, direccion, link_maps, notas').order('nombre'),
         supabase.from('mascotas').select('cliente_id, nombre'),
         supabase.from('telefonos').select('cliente_id, telefono'),
       ]);
+      if (miToken !== tokenListaClientes) return; // ya hay una búsqueda más reciente en curso
       const textoNorm = normalizarNombre(texto);
       let resultados;
       if (!textoNorm) {
@@ -2024,12 +2044,18 @@
       }
       document.getElementById('notas-cliente').value = '';
       actualizarBadgeEstatus();
-      await Promise.all([cargarPerrosDeCliente(clienteIdSeleccionado), cargarTelefonosDeCliente(clienteIdSeleccionado)]);
       // Las notas internas son del cliente, no de la reserva, así que siempre se traen de la
       // tabla de clientes (igual que teléfono/dirección cuando la reserva no tenía su propio dato).
-      if (reserva && clienteIdSeleccionado) {
+      // El fetch del cliente no depende de perros/teléfonos, así que va en el mismo Promise.all
+      // en vez de esperar a que esos terminen primero (un viaje de red menos al abrir el modal).
+      const necesitaCliente = !!(reserva && clienteIdSeleccionado);
+      const [, , { data: clienteActual } = { data: null }] = await Promise.all([
+        cargarPerrosDeCliente(clienteIdSeleccionado),
+        cargarTelefonosDeCliente(clienteIdSeleccionado),
+        necesitaCliente ? supabase.from('clientes').select('direccion, link_maps, notas').eq('id', clienteIdSeleccionado).single() : Promise.resolve({ data: null }),
+      ]);
+      if (necesitaCliente) {
         if (!reserva.telefono_cliente && telefonosClienteActual.length > 0) aplicarTelefono(telefonosClienteActual[0].telefono);
-        const { data: clienteActual } = await supabase.from('clientes').select('direccion, link_maps, notas').eq('id', clienteIdSeleccionado).single();
         if (!reserva.direccion && clienteActual?.direccion) aplicarDireccion(clienteActual.direccion);
         if (!reserva.link_maps && clienteActual?.link_maps) aplicarLinkMaps(clienteActual.link_maps);
         document.getElementById('notas-cliente').value = clienteActual?.notas || '';

@@ -722,8 +722,12 @@
     }
     document.getElementById('select-empleado').addEventListener('change', async (e) => {
       if (e.target.value !== '__nueva__') return;
-      const nombre = (prompt('Nombre de la persona:') || '').trim().replace(/\s+/g, ' ');
-      if (!nombre) { e.target.value = ''; return; }
+      const nombreCrudo = (prompt('Nombre de la persona:') || '').trim().replace(/\s+/g, ' ');
+      if (!nombreCrudo) { e.target.value = ''; return; }
+      // Mismo formato "Nombre Propio" que se le da a cliente_nombre en Reservas y a socio en este
+      // mismo archivo (formatearNombre) — sin esto, una persona nueva quedaba guardada tal cual se
+      // escribió (ej. "juan perez"), distinto a como se ven los demás nombres en toda la app.
+      const nombre = formatearNombre(nombreCrudo);
       const { data: existentes } = await supabase.from('empleados').select('id, nombre');
       const igual = (existentes || []).find(x => normalizarNombre(x.nombre) === normalizarNombre(nombre));
       let id = igual?.id;
