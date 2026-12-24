@@ -108,7 +108,7 @@
   </div>
 
   <script type="module">
-    import { supabase, requireAdmin, fmtDate, escapeHtml } from './assets/supabase-client.js';
+    import { supabase, requireAdmin, fmtDate, escapeHtml, mostrarErrorCritico } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     const PAGINAS = [
@@ -132,7 +132,12 @@
 
     const acceso = await requireAdmin();
     if (acceso) {
-      await Promise.all([renderNav('usuarios'), cargarUsuarios(), cargarBitacora(true)]);
+      try {
+        await Promise.all([renderNav('usuarios'), cargarUsuarios(), cargarBitacora(true)]);
+      } catch (err) {
+        console.error(err);
+        mostrarErrorCritico('No se pudo cargar la página de usuarios.');
+      }
     }
 
     // Modal para cambiar contraseña (antes usaba prompt()/alert() nativos del navegador, que

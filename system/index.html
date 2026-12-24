@@ -363,9 +363,17 @@
 
     const acceso = await requireAccess('dashboard');
     if (acceso) {
-      puedeAbrirReservas.valor = tienePagina(acceso.perfil, 'reservas');
-      document.getElementById('link-ver-reservas').classList.toggle('hidden', !puedeAbrirReservas.valor);
-      await Promise.all([renderNav('dashboard'), loadDashboard()]);
+      // Si algo de esto falla (ej. un problema pasajero de red), antes se quedaba truncado en
+      // silencio: la página se veía normal pero ningún botón de abajo tenía su addEventListener
+      // atado, porque nunca se llegaba a esas líneas del script.
+      try {
+        puedeAbrirReservas.valor = tienePagina(acceso.perfil, 'reservas');
+        document.getElementById('link-ver-reservas').classList.toggle('hidden', !puedeAbrirReservas.valor);
+        await Promise.all([renderNav('dashboard'), loadDashboard()]);
+      } catch (err) {
+        console.error(err);
+        mostrarErrorDashboard(err);
+      }
     }
 
     function normalizarTexto(t) {

@@ -184,3 +184,21 @@ export function fmtMes(d) {
   const dt = new Date(d + 'T00:00:00');
   return MES_NOMBRES[dt.getMonth()] + ' ' + dt.getFullYear();
 }
+
+// Si algo falla durante la carga inicial de una página (ej. una consulta de red cae por un
+// problema pasajero de conexión), antes la página se quedaba viéndose normal pero con botones
+// que no hacían nada — porque el error truncaba en silencio el resto del script y nunca se
+// llegaba a los addEventListener de más abajo. Esto muestra un aviso visible y fijo arriba de
+// la pantalla en vez de fallar callado, con un botón para recargar.
+export function mostrarErrorCritico(mensaje) {
+  if (document.getElementById('banner-error-critico')) return;
+  const banner = document.createElement('div');
+  banner.id = 'banner-error-critico';
+  banner.className = 'fixed top-0 inset-x-0 z-[100] bg-rose-600 text-white text-sm px-4 py-3 flex items-center justify-between gap-3 shadow-lg';
+  banner.innerHTML = `
+    <span>⚠️ ${escapeHtml(mensaje || 'Algo no cargó bien.')} Intenta recargar la página.</span>
+    <button type="button" class="bg-white text-rose-600 font-medium rounded-lg px-3 py-1 shrink-0 hover:bg-rose-50">Recargar</button>
+  `;
+  banner.querySelector('button').addEventListener('click', () => location.reload());
+  document.body.prepend(banner);
+}

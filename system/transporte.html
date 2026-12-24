@@ -65,7 +65,7 @@
   </div>
 
   <script type="module">
-    import { supabase, requireAccess, escapeHtml } from './assets/supabase-client.js';
+    import { supabase, requireAccess, escapeHtml, mostrarErrorCritico } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     function hoyLocal() {
@@ -89,8 +89,13 @@
 
     const acceso = await requireAccess('transporte');
     if (acceso) {
-      document.getElementById('f-fecha').value = hoyLocal();
-      await Promise.all([renderNav('transporte'), cargar()]);
+      try {
+        document.getElementById('f-fecha').value = hoyLocal();
+        await Promise.all([renderNav('transporte'), cargar()]);
+      } catch (err) {
+        console.error(err);
+        mostrarErrorCritico('No se pudo cargar la página de transporte.');
+      }
     }
 
     document.getElementById('modo').addEventListener('change', cargar);
