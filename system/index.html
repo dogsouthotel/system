@@ -249,7 +249,7 @@
   </main>
 
   <script type="module">
-    import { supabase, requireAccess, money, fmtDate, fmtMes, escapeHtml, tienePagina } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, fmtMes, escapeHtml, tienePagina, conReintento } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     let filasFinanzas = [];
@@ -365,11 +365,15 @@
     if (acceso) {
       // Si algo de esto falla (ej. un problema pasajero de red), antes se quedaba truncado en
       // silencio: la página se veía normal pero ningún botón de abajo tenía su addEventListener
-      // atado, porque nunca se llegaba a esas líneas del script.
+      // atado, porque nunca se llegaba a esas líneas del script. conReintento() le da hasta 3
+      // intentos antes de rendirse, para que un bache pasajero de conexión (común en datos
+      // móviles) se resuelva solo sin que el usuario vea nada raro.
       try {
-        puedeAbrirReservas.valor = tienePagina(acceso.perfil, 'reservas');
-        document.getElementById('link-ver-reservas').classList.toggle('hidden', !puedeAbrirReservas.valor);
-        await Promise.all([renderNav('dashboard'), loadDashboard()]);
+        await conReintento(async () => {
+          puedeAbrirReservas.valor = tienePagina(acceso.perfil, 'reservas');
+          document.getElementById('link-ver-reservas').classList.toggle('hidden', !puedeAbrirReservas.valor);
+          await Promise.all([renderNav('dashboard'), loadDashboard()]);
+        });
       } catch (err) {
         console.error(err);
         mostrarErrorDashboard(err);

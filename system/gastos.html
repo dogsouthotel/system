@@ -408,7 +408,7 @@
   </div>
 
   <script type="module">
-    import { supabase, requireAccess, money, fmtDate, escapeHtml, descargarCSV, normalizarNombre, mostrarErrorCritico } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, escapeHtml, descargarCSV, normalizarNombre, mostrarErrorCritico, conReintento } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     const PAGE_SIZE = 50;
@@ -447,11 +447,13 @@
     const acceso = await requireAccess('gastos');
     if (acceso) {
       try {
-        await Promise.all([renderNav('gastos'), cargarCategorias(), cargarGastos(), cargarRecurrentes(), cargarEmpleados()]);
-        configurarTabs();
+        await conReintento(async () => {
+          await Promise.all([renderNav('gastos'), cargarCategorias(), cargarGastos(), cargarRecurrentes(), cargarEmpleados()]);
+          configurarTabs();
+        });
       } catch (err) {
         console.error(err);
-        mostrarErrorCritico('No se pudo cargar la página de gastos.');
+        mostrarErrorCritico('No se pudo cargar la página de gastos.', err?.message);
       }
     }
 

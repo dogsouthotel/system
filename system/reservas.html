@@ -393,7 +393,7 @@
   </div>
 
   <script type="module">
-    import { supabase, requireAccess, money, fmtDate, escapeHtml, descargarCSV, normalizarNombre, mostrarErrorCritico } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, escapeHtml, descargarCSV, normalizarNombre, mostrarErrorCritico, conReintento } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     const acceso = await requireAccess('reservas');
@@ -509,17 +509,21 @@
       // Si algo de esto falla (ej. un problema pasajero de red), antes se quedaba truncado en
       // silencio: la página se veía normal pero ningún botón de abajo (como "+ Nueva reserva")
       // tenía su addEventListener atado, porque nunca se llegaba a esas líneas del script.
+      // conReintento() le da hasta 3 intentos antes de rendirse, para que un bache pasajero de
+      // conexión (común en datos móviles) se resuelva solo sin que el usuario vea nada raro.
       try {
-        if (acceso.perfil?.rol === 'admin') document.getElementById('btn-combinar-clientes').classList.remove('hidden');
-        await Promise.all([renderNav('reservas'), cargarTarifas(), cargarDiasFestivos(), cargarNivelesCampos()]);
-        actualizarAsteriscos();
-        // Si se llegó aquí desde el buscador global del menú, precarga ese texto en el filtro.
-        const busquedaUrl = new URLSearchParams(window.location.search).get('buscar');
-        if (busquedaUrl) document.getElementById('f-cliente').value = busquedaUrl;
-        await cargarReservas();
+        await conReintento(async () => {
+          if (acceso.perfil?.rol === 'admin') document.getElementById('btn-combinar-clientes').classList.remove('hidden');
+          await Promise.all([renderNav('reservas'), cargarTarifas(), cargarDiasFestivos(), cargarNivelesCampos()]);
+          actualizarAsteriscos();
+          // Si se llegó aquí desde el buscador global del menú, precarga ese texto en el filtro.
+          const busquedaUrl = new URLSearchParams(window.location.search).get('buscar');
+          if (busquedaUrl) document.getElementById('f-cliente').value = busquedaUrl;
+          await cargarReservas();
+        });
       } catch (err) {
         console.error(err);
-        mostrarErrorCritico('No se pudo cargar la página de reservas.');
+        mostrarErrorCritico('No se pudo cargar la página de reservas.', err?.message);
       }
     }
 

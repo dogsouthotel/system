@@ -55,7 +55,7 @@
   </div>
 
   <script type="module">
-    import { supabase, requireAccess, fmtDate, escapeHtml, tienePagina, mostrarErrorCritico } from './assets/supabase-client.js';
+    import { supabase, requireAccess, fmtDate, escapeHtml, tienePagina, mostrarErrorCritico, conReintento } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     let reservasCalendario = [];
@@ -66,15 +66,17 @@
     const acceso = await requireAccess('calendario');
     if (acceso) {
       try {
-        // Solo quien tiene la página Reservas puede abrir una reserva desde el detalle del día.
-        puedeAbrirReservas.valor = tienePagina(acceso.perfil, 'reservas');
-        const hoy = new Date();
-        document.getElementById('selector-mes').value = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
-        await Promise.all([renderNav('calendario'), cargarCapacidad()]);
-        await cargarMes(document.getElementById('selector-mes').value);
+        await conReintento(async () => {
+          // Solo quien tiene la página Reservas puede abrir una reserva desde el detalle del día.
+          puedeAbrirReservas.valor = tienePagina(acceso.perfil, 'reservas');
+          const hoy = new Date();
+          document.getElementById('selector-mes').value = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
+          await Promise.all([renderNav('calendario'), cargarCapacidad()]);
+          await cargarMes(document.getElementById('selector-mes').value);
+        });
       } catch (err) {
         console.error(err);
-        mostrarErrorCritico('No se pudo cargar el calendario.');
+        mostrarErrorCritico('No se pudo cargar el calendario.', err?.message);
       }
     }
 

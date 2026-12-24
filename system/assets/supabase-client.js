@@ -185,18 +185,37 @@ export function fmtMes(d) {
   return MES_NOMBRES[dt.getMonth()] + ' ' + dt.getFullYear();
 }
 
+// Reintenta una función async hasta `intentos` veces si truena, con una pequeña espera entre
+// cada intento. Pensado para el arranque de cada página: en una red de datos móviles inestable
+// (señal débil, cambio entre WiFi y datos, etc.) una consulta puede fallar una vez y funcionar
+// perfecto medio segundo después — así la mayoría de esos casos se resuelven solos, sin que el
+// usuario vea ningún aviso ni tenga que recargar la página a mano.
+export async function conReintento(fn, intentos = 3, delayMs = 1000) {
+  let ultimoError;
+  for (let i = 0; i < intentos; i++) {
+    try { return await fn(); }
+    catch (err) {
+      ultimoError = err;
+      if (i < intentos - 1) await new Promise(r => setTimeout(r, delayMs));
+    }
+  }
+  throw ultimoError;
+}
+
 // Si algo falla durante la carga inicial de una página (ej. una consulta de red cae por un
-// problema pasajero de conexión), antes la página se quedaba viéndose normal pero con botones
-// que no hacían nada — porque el error truncaba en silencio el resto del script y nunca se
-// llegaba a los addEventListener de más abajo. Esto muestra un aviso visible y fijo arriba de
-// la pantalla en vez de fallar callado, con un botón para recargar.
-export function mostrarErrorCritico(mensaje) {
+// problema pasajero de conexión y los reintentos de conReintento() tampoco lo resuelven), antes
+// la página se quedaba viéndose normal pero con botones que no hacían nada — porque el error
+// truncaba en silencio el resto del script y nunca se llegaba a los addEventListener de más
+// abajo. Esto muestra un aviso visible y fijo arriba de la pantalla en vez de fallar callado,
+// con un botón para recargar. `detalle` (el mensaje técnico del error) se muestra chiquito abajo
+// para poder diagnosticar un caso real con solo una captura de pantalla.
+export function mostrarErrorCritico(mensaje, detalle) {
   if (document.getElementById('banner-error-critico')) return;
   const banner = document.createElement('div');
   banner.id = 'banner-error-critico';
   banner.className = 'fixed top-0 inset-x-0 z-[100] bg-rose-600 text-white text-sm px-4 py-3 flex items-center justify-between gap-3 shadow-lg';
   banner.innerHTML = `
-    <span>⚠️ ${escapeHtml(mensaje || 'Algo no cargó bien.')} Intenta recargar la página.</span>
+    <span>⚠️ ${escapeHtml(mensaje || 'Algo no cargó bien.')} Intenta recargar la página.${detalle ? `<br><span class="text-rose-200 text-xs">${escapeHtml(String(detalle)).slice(0, 200)}</span>` : ''}</span>
     <button type="button" class="bg-white text-rose-600 font-medium rounded-lg px-3 py-1 shrink-0 hover:bg-rose-50">Recargar</button>
   `;
   banner.querySelector('button').addEventListener('click', () => location.reload());

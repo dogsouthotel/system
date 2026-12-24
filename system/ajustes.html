@@ -141,7 +141,7 @@
   </div>
 
   <script type="module">
-    import { supabase, requireAccess, escapeHtml, fmtDate, mostrarErrorCritico } from './assets/supabase-client.js';
+    import { supabase, requireAccess, escapeHtml, fmtDate, mostrarErrorCritico, conReintento } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     const MESES_FESTIVO = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
@@ -168,10 +168,12 @@
     const acceso = await requireAccess('ajustes');
     if (acceso) {
       try {
-        await Promise.all([renderNav('ajustes'), cargarTarifas(), cargarFestivos(), cargarCamposReserva()]);
+        await conReintento(async () => {
+          await Promise.all([renderNav('ajustes'), cargarTarifas(), cargarFestivos(), cargarCamposReserva()]);
+        });
       } catch (err) {
         console.error(err);
-        mostrarErrorCritico('No se pudo cargar la página de ajustes.');
+        mostrarErrorCritico('No se pudo cargar la página de ajustes.', err?.message);
       }
     }
 
