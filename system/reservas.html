@@ -505,6 +505,13 @@
 
     const ETIQUETAS_ESTATUS = { pendiente: 'Pendiente', parcial: 'Parcial', pagado: 'Pagado' };
 
+    // Declarada aquí (antes del bloque de arranque) y no junto a cargarReservas() más abajo,
+    // porque el arranque llama a cargarReservas() antes de que el script llegue a esa parte del
+    // archivo — una declaración `let` ahí abajo se quedaba en TDZ y tronaba con "Cannot access
+    // 'cargaReservasTokenActual' before initialization" (mismo patrón ya visto varias veces en
+    // esta app, ver memoria "bug-tdz-variables-top-level").
+    let cargaReservasTokenActual = 0;
+
     if (acceso) {
       // Si algo de esto falla (ej. un problema pasajero de red), antes se quedaba truncado en
       // silencio: la página se veía normal pero ningún botón de abajo (como "+ Nueva reserva")
@@ -1013,9 +1020,8 @@
 
     // Si se cambia de filtro/página varias veces seguidas antes de que la anterior responda, una
     // respuesta vieja que llega tarde ya no debe pisar la pantalla con datos que no corresponden a
-    // lo que se está viendo ahora (mismo patrón que cargaActualId en transporte.html).
-    let cargaReservasTokenActual = 0;
-
+    // lo que se está viendo ahora (mismo patrón que cargaActualId en transporte.html). La variable
+    // cargaReservasTokenActual está declarada más arriba, antes del bloque de arranque.
     async function cargarReservas() {
       const miToken = ++cargaReservasTokenActual;
       document.getElementById('tabla-reservas').innerHTML = '<tr><td colspan="11" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
