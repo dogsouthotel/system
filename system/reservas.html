@@ -1010,9 +1010,17 @@
         q = q.gt('fecha_entrada', hoy);
       }
       // "Próximas primero" significa de hoy en adelante, no cualquier fecha ordenada de menor
-      // a mayor (si no, salen primero las más viejas, como reservas de 2024).
-      if (orden === 'entrada_asc') q = q.gte('fecha_entrada', hoy).order('fecha_entrada', { ascending: true, nullsFirst: false });
-      else if (orden === 'salida_asc') q = q.gte('fecha_salida', hoy).order('fecha_salida', { ascending: true, nullsFirst: false });
+      // a mayor (si no, salen primero las más viejas, como reservas de 2024). Ese ">= hoy" no se
+      // agrega en la vista "Activas ahora": ahí ya se filtra fecha_entrada <= hoy, y sumarle
+      // también ">= hoy" dejaba la búsqueda en "fecha_entrada = hoy exactamente", ocultando casi
+      // todas las reservas activas (que casi siempre entraron antes de hoy, no justo hoy).
+      if (orden === 'entrada_asc') {
+        if (vistaActiva !== 'activas') q = q.gte('fecha_entrada', hoy);
+        q = q.order('fecha_entrada', { ascending: true, nullsFirst: false });
+      } else if (orden === 'salida_asc') {
+        if (vistaActiva !== 'activas') q = q.gte('fecha_salida', hoy);
+        q = q.order('fecha_salida', { ascending: true, nullsFirst: false });
+      }
       else if (orden === 'creado_desc') q = q.order('created_at', { ascending: false });
       else q = q.order('fecha_entrada', { ascending: false, nullsFirst: false });
       return q;
