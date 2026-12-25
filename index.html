@@ -73,8 +73,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
 
   <!-- GSAP -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
 
   <!-- Schema.org LocalBusiness — Hotel para perros en Santiago, NL -->
   <script type="application/ld+json">
@@ -259,7 +259,14 @@
   </script>
 
   <style>
-    html { scroll-behavior: smooth; }
+    /* El menú móvil se oculta con transform: translateX(100%) (ver .mobile-menu más abajo), y esa
+       posición "fuera de pantalla" sigue contando para el ancho scrolleable de la página en iOS
+       Safari si solo <body> tiene overflow-x: hidden (ese atributo no recorta a los hijos con
+       position: fixed, que se posicionan respecto al viewport/html, no a su padre en el DOM).
+       Por eso el scroll vertical se sentía "jalado" hacia el lado derecho: el teléfono dejaba
+       arrastrar la página hacia ese espacio invisible. Hace falta overflow-x: hidden también en
+       html, no solo en body, para bloquearlo de verdad. */
+    html { scroll-behavior: smooth; overflow-x: hidden; }
     body { font-family: 'Inter', system-ui, sans-serif; }
 
     /* Opacidades iniciales para que GSAP se encargue del reveal */
