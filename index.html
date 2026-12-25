@@ -404,7 +404,7 @@
         </div>
 
         <!-- Mobile hamburger -->
-        <button id="menuBtn" class="md:hidden p-2 rounded-lg text-white hover:bg-white/10 transition-colors" aria-label="Abrir menú">
+        <button id="menuBtn" class="md:hidden p-2.5 rounded-lg text-white hover:bg-white/10 transition-colors" aria-label="Abrir menú">
           <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
           </svg>
@@ -415,20 +415,20 @@
     <!-- Mobile menu -->
     <div id="mobileMenu" class="mobile-menu fixed top-0 right-0 h-full w-72 bg-white shadow-2xl md:hidden z-50">
       <div class="p-6">
-        <button id="closeMenu" class="absolute top-5 right-5 p-2 text-gray-500 hover:text-gray-800" aria-label="Cerrar menú">
+        <button id="closeMenu" class="absolute top-5 right-5 p-2.5 text-gray-500 hover:text-gray-800" aria-label="Cerrar menú">
           <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
           </svg>
         </button>
         <img src="img/logo.png" alt="Dogsout Hotel" class="h-12 w-12 mt-4 mb-8">
-        <div class="flex flex-col gap-5">
-          <a href="#servicios" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link">Servicios</a>
-          <a href="#instalaciones" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link">Instalaciones</a>
-          <a href="#rutina" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link">Rutina</a>
-          <a href="#precios" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link">Precios</a>
-          <a href="#requisitos" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link">Requisitos</a>
-          <a href="#faq" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link">FAQ</a>
-          <a href="#contacto" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link">Contacto</a>
+        <div class="flex flex-col gap-1">
+          <a href="#servicios" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link py-2.5">Servicios</a>
+          <a href="#instalaciones" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link py-2.5">Instalaciones</a>
+          <a href="#rutina" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link py-2.5">Rutina</a>
+          <a href="#precios" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link py-2.5">Precios</a>
+          <a href="#requisitos" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link py-2.5">Requisitos</a>
+          <a href="#faq" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link py-2.5">FAQ</a>
+          <a href="#contacto" class="text-lg font-semibold text-gray-700 hover:text-primary transition-colors mobile-link py-2.5">Contacto</a>
           <hr class="border-gray-200 my-2">
           <a href="https://wa.me/528135845939?text=Hola%2C%20quiero%20cotizar%20hospedaje%20en%20Dogsout%20Hotel" target="_blank" rel="noopener"
              class="bg-green-500 text-white text-center font-bold px-5 py-3 rounded-full flex items-center justify-center gap-2">
@@ -1607,7 +1607,20 @@
     /* ===================================================
        GSAP: animaciones de entrada y scroll
        =================================================== */
+    // Si el CDN de GSAP no carga (bloqueador de anuncios, conexión lenta, CDN caído), las
+    // secciones con .js-reveal/.js-reveal-left/.js-reveal-right/.js-reveal-scale/.js-stagger
+    // se quedarían con opacity:0 para siempre (ese es su estado inicial en el <style>, y GSAP
+    // es lo único que las revierte a opacity:1). El bloque else de abajo es el respaldo para
+    // que, si eso pasa, el contenido simplemente se vea sin animación en vez de desaparecer.
+    if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined') {
+      document.querySelectorAll('.js-reveal, .js-reveal-left, .js-reveal-right, .js-reveal-scale, .js-stagger > *, .hero-media, #heroBadge, #heroTitle, #heroSubtitle, #heroCTAs, #heroStats > div')
+        .forEach(el => { el.style.opacity = '1'; el.style.transform = 'none'; el.style.animation = 'none'; });
+    } else {
     gsap.registerPlugin(ScrollTrigger);
+    // En iOS/Android, mostrar u ocultar la barra de direcciones al hacer scroll cambia
+    // window.innerHeight — sin esto, ScrollTrigger puede recalcular sus triggers de más y
+    // hacer que algunas animaciones nunca disparen bien en el teléfono.
+    ScrollTrigger.config({ ignoreMobileResize: true });
 
     /* ----- Hero: timeline inicial ----- */
     const heroTL = gsap.timeline({ defaults: { ease: "power3.out" } });
@@ -1724,6 +1737,7 @@
       gsap.globalTimeline.timeScale(0.001);
       document.querySelectorAll('.hero-media').forEach(el => el.style.animation = 'none');
     }
+    } // cierra el if (typeof gsap !== 'undefined' ...) de arriba
   </script>
 
 </body>

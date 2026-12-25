@@ -53,7 +53,7 @@
             <p class="text-sm font-medium text-slate-800">Capacidad de transporte por día</p>
             <p class="text-xs text-slate-500 mt-0.5">Máximo de perros en transporte (entrada o salida) el mismo día.</p>
           </div>
-          <input id="input-capacidad" type="number" step="1" min="0" class="w-24 border border-slate-300 rounded-lg px-3 py-2 text-sm text-right">
+          <input id="input-capacidad" type="number" step="1" min="0" class="w-24 border border-slate-300 rounded-lg px-3 py-2 text-base text-right">
         </div>
         <button type="button" id="toggle-capacidad-aviso" data-on="false" class="w-full bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4 text-left">
           <div>
@@ -73,7 +73,7 @@
             <p class="text-sm font-medium text-slate-800">Capacidad del hotel</p>
             <p class="text-xs text-slate-500 mt-0.5">Máximo de perros que pueden estar hospedados al mismo tiempo.</p>
           </div>
-          <input id="input-capacidad-hotel" type="number" step="1" min="0" class="w-24 border border-slate-300 rounded-lg px-3 py-2 text-sm text-right">
+          <input id="input-capacidad-hotel" type="number" step="1" min="0" class="w-24 border border-slate-300 rounded-lg px-3 py-2 text-base text-right">
         </div>
         <button type="button" id="toggle-capacidad-hotel-aviso" data-on="false" class="w-full bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-4 text-left">
           <div>
@@ -107,7 +107,7 @@
           </div>
           <div class="flex-1 min-w-[10rem]">
             <label class="block text-xs text-slate-500 mb-1">Nombre</label>
-            <input id="festivo-nombre" type="text" placeholder="Ej. Puente / cierre especial" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <input id="festivo-nombre" type="text" placeholder="Ej. Puente / cierre especial" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-base">
           </div>
           <button type="button" id="btn-agregar-festivo" class="text-sm bg-slate-900 text-white rounded-lg px-4 py-2 hover:bg-slate-800 whitespace-nowrap">+ Agregar</button>
         </div>
@@ -351,7 +351,7 @@
           <div class="flex items-center gap-2 shrink-0">
             <span class="text-slate-400 text-sm">$</span>
             <input data-id="${t.id}" data-clave="${t.clave}" type="number" step="0.01" min="0" value="${t.valor}"
-              class="w-28 border border-slate-300 rounded-lg px-3 py-2 text-sm text-right input-tarifa">
+              class="w-28 border border-slate-300 rounded-lg px-3 py-2 text-base text-right input-tarifa">
           </div>
         </div>
       `).join('');
@@ -407,7 +407,7 @@
           <p class="text-sm font-medium text-slate-800">${escapeHtml(c.etiqueta)}</p>
           <div class="flex gap-1 bg-slate-100 rounded-lg p-1 text-xs" data-clave="${escapeHtml(c.clave)}">
             ${NIVELES_CAMPO.map(n => `
-              <button type="button" data-nivel="${n.clave}" class="btn-nivel-campo px-3 py-1.5 rounded-lg font-medium transition-colors ${c.nivel === n.clave ? claseNivel(n.clave) : 'text-slate-400 hover:text-slate-700'}">${n.etiqueta}</button>
+              <button type="button" data-nivel="${n.clave}" class="btn-nivel-campo px-3 py-2.5 rounded-lg font-medium transition-colors ${c.nivel === n.clave ? claseNivel(n.clave) : 'text-slate-400 hover:text-slate-700'}">${n.etiqueta}</button>
             `).join('')}
           </div>
         </div>
