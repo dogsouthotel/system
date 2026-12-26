@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DogsOut Admin — Fotos</title>
+<link rel="icon" type="image/png" href="assets/img/logo.png">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DogsOut">
+<meta name="theme-color" content="#3B5998">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style> html { overflow-x: hidden; } body { font-family: 'Inter', sans-serif; } .font-display { font-family: 'Nunito', sans-serif; } </style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+  <div id="nav"></div>
+  <main class="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-4">
+    <div class="flex items-center justify-between flex-wrap gap-3">
+      <h1 class="text-lg font-display font-bold text-slate-900">Fotos de los perros</h1>
+      <input type="date" id="fecha" aria-label="Día" class="border border-slate-300 rounded-lg px-3 py-2 text-base">
+    </div>
+    <div class="grid grid-cols-3 gap-2" id="tabs">
+      <button type="button" data-tab="llegada" class="tab min-h-[44px] rounded-lg border text-sm font-semibold">Llegada</button>
+      <button type="button" data-tab="clasificar" class="tab min-h-[44px] rounded-lg border text-sm font-semibold">Clasificar</button>
+      <button type="button" data-tab="enviar" class="tab min-h-[44px] rounded-lg border text-sm font-semibold">Enviar</button>
+    </div>
+    <p id="estado" role="status" class="text-sm text-slate-600"></p>
+    <div id="contenido" class="space-y-3"></div>
+    <input type="file" id="archivo" accept="image/*" class="hidden">
+  </main>
+  <div id="barra" class="hidden sticky bottom-0 bg-white border-t border-slate-200 p-3 space-y-2"></div>
+  <div id="visor" class="hidden fixed inset-0 z-50 bg-black/90 overflow-y-auto p-4"></div>
+
+  <script type="module">
+    import { supabase, requireAccess, fmtDate, escapeHtml, mostrarErrorCritico, conReintento } from './assets/supabase-client.js';
+    import { renderNav } from './assets/nav.js';
+
+    const BUCKET = 'fotos-perros';
+    const BOTON = 'min-h-[44px] rounded-lg px-4 text-sm font-semibold';
+    const $ = (id) => document.getElementById(id);
+    let tab = 'llegada';
+    let perros = [];
+    let fotos = [];          // fotos del día elegido
+    let urls = {};           // ruta -> URL firmada
+    let seleccion = new Set();
+    let subida = null;       // { mascotaId, tipo } de la siguiente selección de archivos
+    let preparado = {};      // mascotaId -> File[] listos para compartir
+    let carga = 0;
+    let ocupado = false;
+
+    const hoyISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+    const revisar = ({ data, error }) => { if (error) throw error; return data; };
+    const avisar = (t) => { $('estado').textContent = t || ''; };
+    const fallo = (e) => { console.error(e); avisar('Algo falló: ' + (e.message || e)); };
+
+    async function firmar(rutas) {
+      const faltan = rutas.filter(r => !urls[r]);
+      if (!faltan.length) return;
+      for (const f of revisar(await supabase.storage.from(BUCKET).createSignedUrls(faltan, 3600))) urls[f.path] = f.signedUrl;
+    }
+
+    async function cargar() {
+      const mia = ++carga;
+      const dia = $('fecha').value;
+      const [p, f] = await Promise.all([
+        supabase.rpc('perros_del_dia', { dia }),
+        supabase.from('fotos').select('id, ruta, tipo, fecha, foto_mascotas(mascota_id)').eq('fecha', dia).order('created_at'),
+      ]);
+      const nuevasFotos = revisar(f);
+      const nuevosPerros = revisar(p);
+      await firmar(nuevasFotos.map(x => x.ruta));
+      if (mia !== carga) return;
+      perros = nuevosPerros; fotos = nuevasFotos; preparado = {};
+      seleccion = new Set();
+      dibujar();
+    }
+
+    const fotosDe = (id) => fotos.filter(f => f.foto_mascotas.some(m => m.mascota_id === id));
+    const miniatura = (f, clase) => `<img src="${escapeHtml(urls[f.ruta] || '')}" alt="Foto del ${fmtDate(f.fecha)}" loading="lazy" class="${clase} object-cover rounded-lg bg-slate-200">`;
+
+    function tarjetaPerro(p) {
+      const mias = fotosDe(p.mascota_id);
+      const id = escapeHtml(p.mascota_id);
+      const cabeza = `<div class="min-w-0 flex-1"><div class="font-semibold text-slate-900">${escapeHtml(p.nombre)}</div>
+        <div class="text-xs text-slate-500">${escapeHtml(p.cliente_nombre)} · ${mias.length} foto(s) este día</div></div>
+        <button type="button" data-historial="${id}" class="${BOTON} border border-slate-300 text-slate-600">Ver todas</button>`;
+      let cuerpo;
+      if (tab === 'llegada') {
+        const llegada = mias.filter(f => f.tipo === 'llegada');
+        cuerpo = `${llegada.length ? `<div class="flex gap-2 flex-wrap">${llegada.map(f => miniatura(f, 'h-20 w-20')).join('')}</div>` : '<p class="text-sm text-amber-700">Falta foto de llegada</p>'}
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" data-subir="llegada" data-perro="${id}" class="${BOTON} bg-slate-900 text-white">Foto de llegada</button>
+            <button type="button" data-subir="estancia" data-perro="${id}" class="${BOTON} border border-slate-300 text-slate-700">Agregar sus fotos</button>
+          </div>`;
+      } else {
+        cuerpo = !mias.length ? '' : `<div class="flex gap-2 flex-wrap">${mias.map(f => miniatura(f, 'h-16 w-16')).join('')}</div>
+          <button type="button" data-enviar="${id}" class="${BOTON} w-full bg-emerald-700 text-white">${preparado[p.mascota_id] ? 'Enviar ahora' : 'Preparar para enviar'}</button>`;
+      }
+      return `<div class="bg-white rounded-xl border border-slate-200 p-3 space-y-3"><div class="flex items-center gap-2">${cabeza}</div>${cuerpo}</div>`;
+    }
+
+    function dibujar() {
+      document.querySelectorAll('.tab').forEach(b => {
+        b.className = `tab min-h-[44px] rounded-lg border text-sm font-semibold ${b.dataset.tab === tab ? 'bg-[#F5E06B] border-[#F5E06B]' : 'bg-white border-slate-300'}`;
+      });
+      const barra = $('barra');
+      barra.classList.add('hidden');
+      const sinPerros = '<p class="text-sm text-slate-500">No hay perros con reserva este día. Solo aparecen los que tienen perfil con el mismo nombre que en la reserva.</p>';
+      if (tab !== 'clasificar') {
+        $('contenido').innerHTML = perros.length ? perros.map(tarjetaPerro).join('') : sinPerros;
+        return;
+      }
+      const sin = fotos.filter(f => !f.foto_mascotas.length);
+      const con = fotos.filter(f => f.foto_mascotas.length);
+      const rejilla = (lista) => `<div class="grid grid-cols-3 sm:grid-cols-4 gap-2">${lista.map(f => `
+        <button type="button" data-foto="${f.id}" aria-pressed="${seleccion.has(f.id)}" class="relative rounded-lg ${seleccion.has(f.id) ? 'ring-4 ring-[#3B5998]' : ''}">
+          ${miniatura(f, 'w-full aspect-square')}
+          <span class="absolute bottom-0 inset-x-0 text-xs text-white bg-black/60 rounded-b-lg truncate px-1">${escapeHtml(f.foto_mascotas.map(m => perros.find(p => p.mascota_id === m.mascota_id)?.nombre || 'Otro').join(', '))}</span>
+        </button>`).join('')}</div>`;
+      $('contenido').innerHTML = `
+        <button type="button" data-subir="estancia" class="${BOTON} w-full bg-slate-900 text-white">Subir fotos del día</button>
+        <h2 class="text-sm font-semibold text-slate-700">Sin clasificar (${sin.length})</h2>${rejilla(sin)}
+        ${con.length ? `<h2 class="text-sm font-semibold text-slate-700">Clasificadas (${con.length})</h2>${rejilla(con)}` : ''}`;
+      if (!seleccion.size) return;
+      const elegidas = fotos.filter(f => seleccion.has(f.id));
+      barra.classList.remove('hidden');
+      barra.innerHTML = `<div class="text-sm font-semibold">Elegidas: ${seleccion.size}. ¿Quién sale?</div>
+        <div class="flex flex-wrap gap-2 max-h-40 overflow-y-auto">${perros.map(p => {
+          const todas = elegidas.every(f => f.foto_mascotas.some(m => m.mascota_id === p.mascota_id));
+          return `<button type="button" data-asignar="${escapeHtml(p.mascota_id)}" aria-pressed="${todas}" class="${BOTON} border border-slate-900 ${todas ? 'bg-slate-900 text-white' : 'bg-white'}">${escapeHtml(p.nombre)}</button>`;
+        }).join('')}</div>
+        <div class="flex justify-between gap-2">
+          <button type="button" data-borrar class="${BOTON} text-rose-600">Borrar fotos</button>
+          <button type="button" data-listo class="${BOTON} bg-[#3B5998] text-white">Listo</button>
+        </div>`;
+    }
+
+    // Reduce cada foto a máximo 1600 px (~300 KB) para que el almacenamiento rinda.
+    async function comprimir(archivo) {
+      const url = URL.createObjectURL(archivo);
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const escala = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const lienzo = document.createElement('canvas');
+        lienzo.width = Math.round(img.naturalWidth * escala);
+        lienzo.height = Math.round(img.naturalHeight * escala);
+        lienzo.getContext('2d').drawImage(img, 0, 0, lienzo.width, lienzo.height);
+        const blob = await new Promise(r => lienzo.toBlob(r, 'image/jpeg', 0.82));
+        if (!blob) throw new Error('no se pudo procesar la imagen');
+        return blob;
+      } finally { URL.revokeObjectURL(url); }
+    }
+
+    async function subirUna(archivo, dia, { tipo, mascotaId }) {
+      const blob = await comprimir(archivo);
+      const ruta = `${dia}/${crypto.randomUUID()}.jpg`;
+      revisar(await supabase.storage.from(BUCKET).upload(ruta, blob, { contentType: 'image/jpeg' }));
+      let fotoId;
+      try {
+        fotoId = revisar(await supabase.from('fotos').insert({ ruta, fecha: dia, tipo }).select('id').single()).id;
+        if (mascotaId) revisar(await supabase.from('foto_mascotas').insert({ foto_id: fotoId, mascota_id: mascotaId }));
+      } catch (e) {
+        // No dejar archivos ni registros a medias.
+        if (fotoId) await supabase.from('fotos').delete().eq('id', fotoId);
+        await supabase.storage.from(BUCKET).remove([ruta]);
+        throw e;
+      }
+    }
+
+    $('archivo').addEventListener('change', async (e) => {
+      const archivos = [...e.target.files];
+      e.target.value = '';
+      if (!archivos.length || !subida || ocupado) return;
+      ocupado = true;
+      const dia = $('fecha').value;
+      const destino = subida;
+      let malas = 0, ultimoError;
+      for (let i = 0; i < archivos.length; i++) {
+        avisar(`Subiendo ${i + 1} de ${archivos.length}… no cierres la página.`);
+        try { await subirUna(archivos[i], dia, destino); }
+        catch (err) { console.error(err); malas++; ultimoError = err; }
+      }
+      ocupado = false;
+      try { await cargar(); } catch (err) { fallo(err); return; }
+      avisar(malas ? `No se pudieron subir ${malas} de ${archivos.length}: ${ultimoError.message}` : `Listo: ${archivos.length} foto(s) guardadas.`);
+    });
+
+    async function asignar(mascotaId) {
+      const elegidas = fotos.filter(f => seleccion.has(f.id));
+      const tiene = (f) => f.foto_mascotas.some(m => m.mascota_id === mascotaId);
+      if (elegidas.every(tiene)) {
+        revisar(await supabase.from('foto_mascotas').delete().eq('mascota_id', mascotaId).in('foto_id', elegidas.map(f => f.id)));
+        elegidas.forEach(f => { f.foto_mascotas = f.foto_mascotas.filter(m => m.mascota_id !== mascotaId); });
+      } else {
+        const nuevas = elegidas.filter(f => !tiene(f));
+        revisar(await supabase.from('foto_mascotas').upsert(nuevas.map(f => ({ foto_id: f.id, mascota_id: mascotaId })), { onConflict: 'foto_id,mascota_id', ignoreDuplicates: true }));
+        nuevas.forEach(f => f.foto_mascotas.push({ mascota_id: mascotaId }));
+      }
+      preparado = {};
+      dibujar();
+    }
+
+    async function borrar() {
+      const elegidas = fotos.filter(f => seleccion.has(f.id));
+      if (!confirm(`¿Borrar ${elegidas.length} foto(s) para siempre? Se quitan del perfil de los perros.`)) return;
+      revisar(await supabase.storage.from(BUCKET).remove(elegidas.map(f => f.ruta)));
+      revisar(await supabase.from('fotos').delete().in('id', elegidas.map(f => f.id)));
+      await cargar();
+    }
+
+    // En dos toques: iPhone solo deja abrir "Compartir" justo después de un toque, así que
+    // primero se descargan las fotos y el segundo toque las comparte.
+    async function enviar(mascotaId) {
+      const perro = perros.find(p => p.mascota_id === mascotaId);
+      const listos = preparado[mascotaId];
+      if (listos) {
+        if (!navigator.canShare?.({ files: listos })) { avisar('Este navegador no permite compartir fotos. Ábrelo en el celular.'); return; }
+        try { await navigator.share({ files: listos }); }
+        catch (e) { if (e.name !== 'AbortError') throw e; }
+        return;
+      }
+      avisar(`Preparando las fotos de ${perro.nombre}…`);
+      const archivos = [];
+      for (const [i, f] of fotosDe(mascotaId).entries()) {
+        const blob = revisar(await supabase.storage.from(BUCKET).download(f.ruta));
+        archivos.push(new File([blob], `foto-${i + 1}.jpg`, { type: 'image/jpeg' }));
+      }
+      preparado[mascotaId] = archivos;
+      avisar('Listas. Toca "Enviar ahora" y elige al dueño en WhatsApp.');
+      dibujar();
+    }
+
+    async function historial(mascotaId) {
+      const perro = perros.find(p => p.mascota_id === mascotaId);
+      const lista = revisar(await supabase.from('fotos').select('ruta, fecha, tipo, foto_mascotas!inner(mascota_id)')
+        .eq('foto_mascotas.mascota_id', mascotaId).order('fecha', { ascending: false }).limit(300));
+      await firmar(lista.map(f => f.ruta));
+      $('visor').innerHTML = `<div class="max-w-3xl mx-auto space-y-3">
+        <div class="flex items-center justify-between text-white gap-2"><h2 class="font-display font-bold">${escapeHtml(perro.nombre)}: ${lista.length} foto(s)</h2>
+          <button type="button" data-cerrar class="${BOTON} bg-white text-slate-900">Cerrar</button></div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${lista.map(f => `<figure>${miniatura(f, 'w-full aspect-square')}
+          <figcaption class="text-xs text-white mt-1">${fmtDate(f.fecha)}${f.tipo === 'llegada' ? ' · Llegada' : ''}</figcaption></figure>`).join('')}</div></div>`;
+      $('visor').classList.remove('hidden');
+    }
+
+    document.addEventListener('click', async (e) => {
+      const b = e.target.closest('button');
+      if (!b || ocupado) return;
+      const d = b.dataset;
+      try {
+        if (d.tab) { tab = d.tab; seleccion = new Set(); avisar(''); dibujar(); }
+        else if (d.subir) {
+          subida = { tipo: d.subir, mascotaId: d.perro || null };
+          const input = $('archivo');
+          // La foto de llegada abre la cámara; lo demás deja elegir varias de la galería.
+          if (d.subir === 'llegada') { input.setAttribute('capture', 'environment'); input.multiple = false; }
+          else { input.removeAttribute('capture'); input.multiple = true; }
+          input.click();
+        }
+        else if (d.foto) { seleccion.has(d.foto) ? seleccion.delete(d.foto) : seleccion.add(d.foto); dibujar(); }
+        else if (d.asignar) await asignar(d.asignar);
+        else if ('listo' in d) { seleccion = new Set(); dibujar(); }
+        else if ('borrar' in d) await borrar();
+        else if (d.enviar) await enviar(d.enviar);
+        else if (d.historial) await historial(d.historial);
+        else if ('cerrar' in d) $('visor').classList.add('hidden');
+      } catch (err) { fallo(err); }
+    });
+
+    $('fecha').addEventListener('change', () => { if ($('fecha').value) { avisar(''); cargar().catch(fallo); } });
+
+    const acceso = await requireAccess('fotos');
+    if (acceso) {
+      try {
+        $('fecha').value = hoyISO();
+        await conReintento(() => Promise.all([renderNav('fotos'), cargar()]));
+      } catch (e) {
+        mostrarErrorCritico('No se pudo cargar Fotos.', e.message);
+      }
+    }
+  </script>
+</body>
+</html>

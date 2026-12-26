@@ -12,6 +12,7 @@ export async function renderNav(active) {
     { href: './', label: 'Dashboard', key: 'dashboard' },
     { href: 'reservas.html', label: 'Reservas', key: 'reservas' },
     { href: 'calendario.html', label: 'Calendario', key: 'calendario' },
+    { href: 'fotos.html', label: 'Fotos', key: 'fotos' },
     { href: 'gastos.html', label: 'Gastos', key: 'gastos' },
     { href: 'transporte.html', label: 'Transporte', key: 'transporte' },
     { href: 'ajustes.html', label: 'Ajustes', key: 'ajustes' },

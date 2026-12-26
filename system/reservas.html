@@ -850,6 +850,8 @@
         const equivalente = (perrosMantener || []).find(p => normalizarNombre(p.nombre) === normalizarNombre(perro.nombre));
         if (equivalente) {
           await supabase.from('reservas').update({ mascota_id: equivalente.id }).eq('mascota_id', perro.id);
+          const { error: errFotos } = await supabase.rpc('mover_fotos_mascota', { de: perro.id, a: equivalente.id });
+          if (errFotos) { alert('No se pudieron mover las fotos: ' + errFotos.message); return; }
           await supabase.from('mascotas').delete().eq('id', perro.id);
         } else {
           await supabase.from('mascotas').update({ cliente_id: idMantener }).eq('id', perro.id);
