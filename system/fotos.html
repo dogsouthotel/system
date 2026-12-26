@@ -39,7 +39,7 @@
   <div id="visor" class="hidden fixed inset-0 z-50 bg-black/90 overflow-y-auto p-4"></div>
 
   <script type="module">
-    import { supabase, requireAccess, fmtDate, escapeHtml, mostrarErrorCritico, conReintento } from './assets/supabase-client.js';
+    import { supabase, requireAccess, esAdmin, fmtDate, escapeHtml, mostrarErrorCritico, conReintento } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     const BUCKET = 'fotos-perros';
@@ -165,7 +165,7 @@
           return `<button type="button" data-asignar="${escapeHtml(p.mascota_id)}" aria-pressed="${todas}" class="${BOTON} border border-slate-900 ${todas ? 'bg-slate-900 text-white' : 'bg-white'}">${escapeHtml(etiqueta(p))}</button>`;
         }).join('')}</div>
         <div class="flex justify-between gap-2">
-          <button type="button" data-borrar class="${BOTON} text-rose-600">Borrar fotos</button>
+          ${esAdmin(acceso.perfil) ? `<button type="button" data-borrar class="${BOTON} text-rose-600">Borrar fotos</button>` : ''}
           ${seleccion.size === 1 ? `<button type="button" data-grande class="${BOTON} border border-slate-300">Ver grande</button>` : ''}
           <button type="button" data-listo class="${BOTON} bg-[#3B5998] text-white">Listo</button>
         </div>`;
