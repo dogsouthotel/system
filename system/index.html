@@ -87,6 +87,29 @@
       </div>
     </div>
 
+    <!-- Clientes nuevos -->
+    <div data-seccion="clientes-nuevos" data-tab="resumen">
+      <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
+        <span>⠿ Clientes nuevos</span>
+        <div class="flex gap-1">
+          <button type="button" class="btn-subir-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▲ Subir</button>
+          <button type="button" class="btn-bajar-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▼ Bajar</button>
+        </div>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+          <div class="shrink-0 sm:w-48">
+            <p class="text-xs text-slate-500">Clientes nuevos este mes <span title="Un cliente cuenta como nuevo en el mes de su primera reserva (no importa cuándo se haya registrado en el sistema)." class="cursor-help text-slate-400">ⓘ</span></p>
+            <p id="kpi-clientes-nuevos" class="text-2xl font-semibold text-indigo-600 mt-1">—</p>
+            <p id="kpi-clientes-nuevos-comp" class="text-xs mt-1 text-slate-400"></p>
+          </div>
+          <div class="flex-1 min-w-0 h-20">
+            <canvas id="chart-clientes-nuevos"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Calendario de ocupación del hotel -->
     <div data-seccion="calendario" data-tab="resumen">
       <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
@@ -261,6 +284,7 @@
     import { renderNav } from './assets/nav.js';
 
     let filasFinanzas = [];
+    let filasClientesNuevos = [];
     let pendientesTodos = [];
     let modoTrimestre = 'normal';
     let reservasCalendario = [];
@@ -276,7 +300,7 @@
     // no algo que haya que compartir entre dispositivos). El orden se guarda por pestaña: cada
     // pestaña (Resumen/Finanzas/Balance) tiene su propia lista independiente.
     const SECCIONES_POR_TAB = {
-      resumen: ['kpis', 'calendario', 'pendientes'],
+      resumen: ['kpis', 'clientes-nuevos', 'calendario', 'pendientes'],
       finanzas: ['charts', 'trimestres'],
       balance: ['balance'],
     };
@@ -407,7 +431,7 @@
 
     // Flecha de comparación contra el mismo mes del año pasado (no el mes inmediato anterior, para
     // no comparar temporada alta contra temporada baja en un negocio con estacionalidad).
-    function renderComparacion(elId, actual, anterior, subirEsBueno) {
+    function renderComparacion(elId, actual, anterior, subirEsBueno, etiquetaCero = '$0') {
       const el = document.getElementById(elId);
       if (anterior === undefined) {
         el.textContent = 'Sin datos del año pasado para comparar';
@@ -415,7 +439,7 @@
         return;
       }
       if (anterior === 0) {
-        el.textContent = actual === 0 ? 'Igual que el año pasado' : `${actual > 0 ? '▲' : '▼'} vs $0 el año pasado`;
+        el.textContent = actual === 0 ? 'Igual que el año pasado' : `${actual > 0 ? '▲' : '▼'} vs ${etiquetaCero} el año pasado`;
         el.className = 'text-xs mt-1 ' + (actual === 0 ? 'text-slate-400' : ((actual > 0) === subirEsBueno ? 'text-emerald-600' : 'text-rose-600'));
         return;
       }
@@ -457,6 +481,12 @@
       renderComparacion('kpi-ingresos-comp', ingresos, ingresosAnterior, true);
       renderComparacion('kpi-gastos-comp', gastos, gastosAnterior, false);
       renderComparacion('kpi-utilidad-comp', utilidad, utilidadAnterior, true);
+
+      const cnRow = filasClientesNuevos.find(r => r.mes === mesISO);
+      const cnAnteriorRow = filasClientesNuevos.find(r => r.mes === mesAnioPasadoISO);
+      const clientesNuevosMes = Number(cnRow?.cantidad || 0);
+      document.getElementById('kpi-clientes-nuevos').textContent = clientesNuevosMes;
+      renderComparacion('kpi-clientes-nuevos-comp', clientesNuevosMes, cnAnteriorRow ? Number(cnAnteriorRow.cantidad || 0) : undefined, true, '0 clientes');
 
       // "Ingresos del mes" es el valor total de las reservas que entran ese mes (estén pagadas o
       // no). Aquí se separa cuánto de eso ya se cobró (anticipo+liquidación) y cuánto falta.
@@ -661,12 +691,14 @@
         { data: pendientes, error: errPendientes },
         { data: cats, error: errCats },
         { data: capital, error: errCapital },
+        { data: clientesNuevos, error: errClientesNuevos },
       ] = await Promise.all([
         supabase.from('tarifas').select('valor').eq('clave', 'capacidad_hotel_perros').maybeSingle(),
         supabase.from('vista_finanzas_mensual').select('*').order('mes'),
         supabase.from('vista_pagos_pendientes').select('*'),
         supabase.from('vista_gastos_por_categoria').select('*'),
         supabase.from('movimientos_capital').select('*').order('fecha', { ascending: false }),
+        supabase.from('vista_clientes_nuevos_mensual').select('*').order('mes'),
       ]);
       if (errCapacidad) mostrarErrorDashboard(errCapacidad);
       capacidadHotel = Number(tarifaCapacidad?.valor || 0);
@@ -675,6 +707,9 @@
       const rows = finanzas || [];
       filasFinanzas = rows;
       renderTrimestres();
+
+      if (errClientesNuevos) mostrarErrorDashboard(errClientesNuevos);
+      filasClientesNuevos = clientesNuevos || [];
 
       const hoy = new Date();
       const mesInicial = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
@@ -703,6 +738,27 @@
           plugins: { legend: { position: 'bottom' } },
           scales: { x: { ticks: { maxRotation: 0, autoSkipPadding: 8 } } },
         }
+      });
+
+      // Clientes nuevos por mes (últimos 12 meses) — solo la gráfica, independiente del mes
+      // elegido en el selector; el número grande y su comparación sí dependen del mes elegido
+      // y se actualizan dentro de cargarKPIsMes().
+      const trendClientes = filasClientesNuevos.slice(-12);
+      new Chart(document.getElementById('chart-clientes-nuevos'), {
+        type: 'bar',
+        data: {
+          labels: trendClientes.map(r => fmtMes(r.mes)),
+          datasets: [{ data: trendClientes.map(r => r.cantidad), backgroundColor: '#6366f1', borderRadius: 3 }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => `${ctx.parsed.y} cliente(s) nuevo(s)` } } },
+          scales: {
+            x: { ticks: { maxRotation: 0, autoSkipPadding: 8, font: { size: 10 } }, grid: { display: false } },
+            y: { display: false, beginAtZero: true },
+          },
+        },
       });
 
       // Expenses by category
