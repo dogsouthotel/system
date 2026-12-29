@@ -27,7 +27,10 @@
 
     <form id="form-signin" class="space-y-3">
       <input id="usuario" type="text" required placeholder="Usuario" autocomplete="username" autocapitalize="off" autocorrect="off" class="w-full border border-slate-300 rounded-lg px-3 py-3 text-base focus:outline-none focus:ring-2 focus:ring-[#3B5998]">
-      <input id="password" type="password" required placeholder="Contraseña" autocomplete="current-password" class="w-full border border-slate-300 rounded-lg px-3 py-3 text-base focus:outline-none focus:ring-2 focus:ring-[#3B5998]">
+      <div class="relative">
+        <input id="password" type="password" required placeholder="Contraseña" autocomplete="current-password" class="w-full border border-slate-300 rounded-lg px-3 py-3 pr-10 text-base focus:outline-none focus:ring-2 focus:ring-[#3B5998]">
+        <button type="button" id="btn-mostrar-password" aria-label="Mostrar contraseña" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600">👁️</button>
+      </div>
       <button type="submit" class="w-full bg-[#3B5998] text-white rounded-lg py-3 text-base font-medium hover:bg-[#2D4373]">Entrar</button>
     </form>
 
@@ -53,6 +56,16 @@
     });
 
     const btnEntrar = document.querySelector('#form-signin button[type="submit"]');
+
+    // Botón de "ojito" para ver la contraseña mientras se escribe, en vez de dejarla siempre oculta.
+    const inputPassword = document.getElementById('password');
+    const btnMostrarPassword = document.getElementById('btn-mostrar-password');
+    btnMostrarPassword.addEventListener('click', () => {
+      const mostrando = inputPassword.type === 'text';
+      inputPassword.type = mostrando ? 'password' : 'text';
+      btnMostrarPassword.textContent = mostrando ? '👁️' : '🙈';
+      btnMostrarPassword.setAttribute('aria-label', mostrando ? 'Mostrar contraseña' : 'Ocultar contraseña');
+    });
 
     document.getElementById('form-signin').addEventListener('submit', async (e) => {
       e.preventDefault();

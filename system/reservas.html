@@ -131,7 +131,7 @@
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Perros de este cliente <span id="ast-perros" class="text-rose-500">*</span> <span class="text-slate-400 font-normal">(marca al menos uno)</span></label>
-          <div id="perros-cliente" class="flex flex-wrap gap-2 mb-1.5"></div>
+          <div id="perros-cliente" class="flex flex-wrap gap-3 mb-1.5"></div>
           <p id="perros-nota" class="text-xs text-slate-400 mb-2"></p>
           <p class="text-xs text-slate-400 mb-2 -mt-1">Toca ✎ en un perro para ver o completar su perfil (raza, edad, peso, temperamento...).</p>
           <div class="flex gap-2">
@@ -191,7 +191,7 @@
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Teléfono del cliente <span id="ast-telefono-cliente" class="text-rose-500">*</span></label>
-          <div id="telefonos-cliente" class="flex flex-wrap gap-1.5"></div>
+          <div id="telefonos-cliente" class="flex flex-wrap gap-3"></div>
           <p id="telefonos-nota" class="text-xs text-slate-400 mt-1 mb-1.5"></p>
           <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wide mb-1">Número para esta reserva</p>
           <div class="flex gap-2">
@@ -220,7 +220,10 @@
 
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Anticipo (50%)</label>
-          <input name="anticipo" type="number" step="500" min="0" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <div class="flex gap-2">
+            <input name="anticipo" type="number" step="500" min="0" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+            <button type="button" id="btn-usar-mitad-anticipo" title="Pone la mitad del Total como anticipo" class="shrink-0 text-xs bg-slate-100 text-slate-700 rounded-lg px-3 py-2 hover:bg-slate-200 whitespace-nowrap">Usar 50%</button>
+          </div>
           <p class="text-xs text-slate-400 mt-1">La liquidación se cobra y se registra al final, directamente en la lista de reservas.</p>
         </div>
         <input type="hidden" name="liquidacion" value="">
@@ -255,15 +258,16 @@
       <h2 class="text-base font-semibold mb-1">Combinar clientes duplicados</h2>
       <p class="text-xs text-slate-500 mb-4">Para cuando el mismo cliente quedó registrado dos veces (ej. una vez con apodo y otra con su nombre completo). Se juntan todas sus reservas, perros y teléfonos en uno solo, y se borra el duplicado.</p>
       <div class="space-y-3 text-sm">
-        <div>
+        <div class="relative">
           <label class="block text-xs text-slate-500 mb-1">Cliente que se queda (su nombre se usará en todo)</label>
-          <input id="combinar-mantener" type="text" list="lista-clientes-combinar" autocomplete="off" placeholder="Ej. Alexander Monter" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <input id="combinar-mantener" type="text" autocomplete="off" placeholder="Busca por nombre o perro..." class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <div id="combinar-mantener-resultados" class="hidden absolute z-10 left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-lg mt-1 max-h-48 overflow-y-auto"></div>
         </div>
-        <div>
+        <div class="relative">
           <label class="block text-xs text-slate-500 mb-1">Cliente duplicado (se elimina después de mover todo)</label>
-          <input id="combinar-eliminar" type="text" list="lista-clientes-combinar" autocomplete="off" placeholder="Ej. Alexander" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <input id="combinar-eliminar" type="text" autocomplete="off" placeholder="Busca por nombre o perro..." class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <div id="combinar-eliminar-resultados" class="hidden absolute z-10 left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-lg mt-1 max-h-48 overflow-y-auto"></div>
         </div>
-        <datalist id="lista-clientes-combinar"></datalist>
         <div id="combinar-preview" class="hidden text-xs bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1"></div>
         <p id="combinar-error" class="hidden text-xs text-rose-600"></p>
       </div>
@@ -483,9 +487,21 @@
         mascota_nombre: form.mascota_nombre.value,
       };
       const faltan = datosFaltantes(r, perrosClienteActual, { ignorarFecha: true });
-      if (faltan.length === 0) { aviso.classList.add('hidden'); aviso.textContent = ''; return; }
+      if (faltan.length === 0) { aviso.className = 'hidden text-xs bg-amber-50 border border-amber-200 text-amber-700 rounded-lg px-3 py-2 mb-3'; aviso.textContent = ''; return; }
       aviso.textContent = `⚠️ Faltan estos datos (no impiden guardar, pero conviene completarlos): ${faltan.join(', ')}.`;
-      aviso.classList.remove('hidden');
+      aviso.className = 'text-xs bg-amber-50 border border-amber-200 text-amber-700 rounded-lg px-3 py-2 mb-3';
+    }
+
+    // Mismo recuadro que el aviso de "faltan datos" de arriba, pero en rojo porque esto SÍ
+    // impide guardar — se usa para las validaciones al intentar guardar (datos obligatorios,
+    // fechas al revés), que son de los casos más frecuentes al guardar una reserva, en vez de
+    // interrumpir con un alert() cada vez. El siguiente cambio en el formulario
+    // (actualizarAvisoDatosFaltantes) lo repinta en ámbar o lo oculta, según corresponda.
+    function mostrarAvisoBloqueante(texto) {
+      const aviso = document.getElementById('aviso-datos-faltantes');
+      aviso.textContent = `❌ ${texto}`;
+      aviso.className = 'text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-lg px-3 py-2 mb-3';
+      aviso.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
     // Muestra u oculta el asterisco de cada campo según si Ajustes lo tiene como "obligatorio".
@@ -535,6 +551,18 @@
           const busquedaUrl = new URLSearchParams(window.location.search).get('buscar');
           if (busquedaUrl) document.getElementById('f-cliente').value = busquedaUrl;
           await cargarReservas();
+          // Si se llegó aquí con el id de una reserva específica (ej. un enlace directo desde
+          // Calendario, Dashboard o Transporte), se abre directo su modal de edición, sin que el
+          // usuario tenga que buscar nada — a diferencia de "buscar" arriba, que solo precarga un
+          // filtro de texto. maybeSingle() (no single()) para que un id que ya no existe no
+          // cuente como error de conReintento: si no se encuentra, o si falla la consulta, la
+          // página sigue funcionando normal y simplemente no se abre ningún modal.
+          const reservaIdUrl = new URLSearchParams(window.location.search).get('reserva');
+          if (reservaIdUrl) {
+            const { data: reservaUrl, error: errorReservaUrl } = await supabase.from('reservas').select('*').eq('id', reservaIdUrl).maybeSingle();
+            if (errorReservaUrl || !reservaUrl) console.error('No se encontró la reserva de la URL:', reservaIdUrl, errorReservaUrl);
+            else abrirModal(reservaUrl);
+          }
         });
       } catch (err) {
         console.error(err);
@@ -805,29 +833,76 @@
     // reserva con solo su apodo y otras con su nombre completo), y renombrar en una sola reserva
     // no corrige las demás si el nombre nuevo ya coincide con ese otro cliente existente.
     let clientesParaCombinar = [];
+    // Id del cliente ya elegido en cada campo (null mientras se escribe/busca sin haber tocado
+    // una opción de la lista). Se usan para la exclusión mutua: el cliente ya elegido en un
+    // campo no debe aparecer como opción en el otro.
+    let combinarMantenerId = null;
+    let combinarEliminarId = null;
+    let tokenBusquedaCombinar = 0;
 
     async function cargarListaClientesCombinar() {
       const { data } = await supabase.from('clientes').select('id, nombre').order('nombre');
       clientesParaCombinar = data || [];
-      document.getElementById('lista-clientes-combinar').innerHTML = clientesParaCombinar.map(c => `<option value="${escapeHtml(c.nombre)}">`).join('');
     }
 
-    function buscarClienteCombinarPorNombre(texto) {
-      const norm = normalizarNombre(texto);
-      if (!norm) return null;
-      return clientesParaCombinar.find(c => normalizarNombre(c.nombre) === norm) || null;
+    // Mismo patrón "buscador tipo WhatsApp" que mostrarListaClientes() del formulario principal:
+    // lista desplegable filtrable, con teléfono/perro como pista, que se elige con un toque — en
+    // vez del texto libre + datalist de antes (que no mostraba ninguna pista y permitía escribir
+    // cualquier texto sin elegir nada real).
+    async function mostrarListaClientesCombinar(campo, texto) {
+      const miToken = ++tokenBusquedaCombinar;
+      const cont = document.getElementById(`combinar-${campo}-resultados`);
+      const idOtroCampo = campo === 'mantener' ? combinarEliminarId : combinarMantenerId;
+      const [{ data: clientes }, { data: perros }, { data: telefonos }] = await Promise.all([
+        supabase.from('clientes').select('id, nombre').order('nombre'),
+        supabase.from('mascotas').select('cliente_id, nombre'),
+        supabase.from('telefonos').select('cliente_id, telefono'),
+      ]);
+      if (miToken !== tokenBusquedaCombinar) return; // ya hay una búsqueda más reciente en curso
+      clientesParaCombinar = clientes || [];
+      const textoNorm = normalizarNombre(texto);
+      let resultados = clientesParaCombinar.filter(c => c.id !== idOtroCampo); // exclusión mutua
+      if (textoNorm) {
+        resultados = resultados.filter(c => {
+          if (normalizarNombre(c.nombre).includes(textoNorm)) return true;
+          return (perros || []).some(p => p.cliente_id === c.id && normalizarNombre(p.nombre).includes(textoNorm));
+        });
+      }
+      resultados = resultados.slice(0, 40);
+      if (resultados.length === 0) { cont.classList.add('hidden'); cont.innerHTML = ''; return; }
+      cont.innerHTML = resultados.map(c => {
+        const telCliente = (telefonos || []).find(t => t.cliente_id === c.id);
+        const perroCliente = (perros || []).find(p => p.cliente_id === c.id);
+        const pista = telCliente ? telCliente.telefono : (perroCliente ? `perro: ${perroCliente.nombre}` : '');
+        return `
+          <button type="button" data-id="${c.id}" data-nombre="${escapeHtml(c.nombre)}" class="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 border-b border-slate-50 last:border-0">
+            <span class="font-medium text-slate-800">${escapeHtml(c.nombre)}</span>
+            ${pista ? `<span class="text-slate-400"> — ${escapeHtml(pista)}</span>` : ''}
+          </button>
+        `;
+      }).join('');
+      cont.classList.remove('hidden');
+      cont.querySelectorAll('button[data-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.getElementById(`combinar-${campo}`).value = btn.dataset.nombre;
+          if (campo === 'mantener') combinarMantenerId = btn.dataset.id; else combinarEliminarId = btn.dataset.id;
+          cont.classList.add('hidden'); cont.innerHTML = '';
+          actualizarPreviewCombinar();
+        });
+      });
     }
 
     async function actualizarPreviewCombinar() {
       const preview = document.getElementById('combinar-preview');
       const error = document.getElementById('combinar-error');
       error.classList.add('hidden');
-      const cMantener = buscarClienteCombinarPorNombre(document.getElementById('combinar-mantener').value);
-      const cEliminar = buscarClienteCombinarPorNombre(document.getElementById('combinar-eliminar').value);
+      if (!combinarMantenerId || !combinarEliminarId) { preview.classList.add('hidden'); return; }
+      const cMantener = clientesParaCombinar.find(c => c.id === combinarMantenerId);
+      const cEliminar = clientesParaCombinar.find(c => c.id === combinarEliminarId);
       if (!cMantener || !cEliminar) { preview.classList.add('hidden'); return; }
       if (cMantener.id === cEliminar.id) {
         preview.classList.add('hidden');
-        error.textContent = 'Escribe (o elige de la lista) dos clientes existentes y distintos.';
+        error.textContent = 'Elige dos clientes existentes y distintos de la lista.';
         error.classList.remove('hidden');
         return;
       }
@@ -899,22 +974,39 @@
       await cargarListaClientesCombinar();
       document.getElementById('combinar-mantener').value = '';
       document.getElementById('combinar-eliminar').value = '';
+      combinarMantenerId = null;
+      combinarEliminarId = null;
+      document.getElementById('combinar-mantener-resultados').classList.add('hidden');
+      document.getElementById('combinar-eliminar-resultados').classList.add('hidden');
       document.getElementById('combinar-preview').classList.add('hidden');
       document.getElementById('combinar-error').classList.add('hidden');
       const modalCombinar = document.getElementById('modal-combinar');
       modalCombinar.classList.remove('hidden'); modalCombinar.classList.add('flex');
     });
     document.getElementById('btn-cancelar-combinar').addEventListener('click', cerrarModalCombinar);
-    ['combinar-mantener', 'combinar-eliminar'].forEach(id => {
-      document.getElementById(id).addEventListener('change', actualizarPreviewCombinar);
-      document.getElementById(id).addEventListener('blur', actualizarPreviewCombinar);
+    // Buscador con clic (igual patrón que el campo "Cliente" del formulario principal): se
+    // consulta en foco (de inmediato) y de nuevo, con debounce, en cada tecleo. Escribir sin
+    // elegir una opción de la lista deja el campo sin id (combinarMantenerId/EliminarId en null),
+    // así que el preview/confirmar no avanzan hasta elegir un cliente real de la lista.
+    ['mantener', 'eliminar'].forEach(campo => {
+      const input = document.getElementById(`combinar-${campo}`);
+      const cont = document.getElementById(`combinar-${campo}-resultados`);
+      let timeoutBusquedaCombinar;
+      input.addEventListener('focus', () => mostrarListaClientesCombinar(campo, input.value.trim()));
+      input.addEventListener('input', () => {
+        if (campo === 'mantener') combinarMantenerId = null; else combinarEliminarId = null;
+        document.getElementById('combinar-preview').classList.add('hidden');
+        clearTimeout(timeoutBusquedaCombinar);
+        timeoutBusquedaCombinar = setTimeout(() => mostrarListaClientesCombinar(campo, input.value.trim()), 200);
+      });
+      input.addEventListener('blur', () => setTimeout(() => cont.classList.add('hidden'), 150));
     });
     document.getElementById('btn-confirmar-combinar').addEventListener('click', async () => {
       const error = document.getElementById('combinar-error');
-      const cMantener = buscarClienteCombinarPorNombre(document.getElementById('combinar-mantener').value);
-      const cEliminar = buscarClienteCombinarPorNombre(document.getElementById('combinar-eliminar').value);
+      const cMantener = clientesParaCombinar.find(c => c.id === combinarMantenerId);
+      const cEliminar = clientesParaCombinar.find(c => c.id === combinarEliminarId);
       if (!cMantener || !cEliminar || cMantener.id === cEliminar.id) {
-        error.textContent = 'Escribe (o elige de la lista) dos clientes existentes y distintos.';
+        error.textContent = 'Elige dos clientes existentes y distintos de la lista.';
         error.classList.remove('hidden');
         return;
       }
@@ -1345,11 +1437,16 @@
     // Sirve para que, si el admin solo corrige el nombre a mano sin elegir otro cliente de la
     // lista, se actualice ese mismo cliente en vez de crear uno duplicado.
     let clienteIdReservaOriginal = null;
+    // Id del cliente CREADO (no solo elegido) por resolverClienteId() durante la sesión actual
+    // del modal — ej. al escribir un nombre nuevo y dar "+ Agregar perro"/"+ Agregar" teléfono
+    // antes de guardar la reserva. Si el usuario cancela el modal completo sin guardar, se usa
+    // para borrar ese cliente si quedó huérfano (ver limpiarClienteHuerfanoSiAplica()).
+    let clienteCreadoEnEstaSesion = null;
 
-    function mostrarNotaCliente(texto) {
+    function mostrarNotaCliente(texto, tipo = 'ok') {
       if (!texto) { notaCliente.classList.add('hidden'); return; }
       notaCliente.textContent = texto;
-      notaCliente.classList.remove('hidden');
+      notaCliente.className = 'text-xs mt-1 ' + (tipo === 'aviso' ? 'text-amber-600 font-medium' : 'text-emerald-600');
     }
 
     function ocultarSugerencias() {
@@ -1664,7 +1761,38 @@
       }
       const { data: nuevo, error } = await supabase.from('clientes').insert({ nombre: nombreLimpio, direccion: direccion || null }).select('id').single();
       if (error) { console.error(error); return null; }
+      clienteCreadoEnEstaSesion = nuevo.id; // para poder limpiarlo si se cancela el modal sin guardar (ver limpiarClienteHuerfanoSiAplica)
       return nuevo.id;
+    }
+
+    // Si durante esta sesión del modal se creó un cliente nuevo (ver clienteCreadoEnEstaSesion) y
+    // el usuario cancela el modal completo sin haber guardado la reserva, ese cliente quedaría
+    // huérfano en la base de datos. Se borra, pero SOLO si de verdad no tiene nada asociado
+    // todavía (ninguna reserva, perro o teléfono ya guardado) — el caso típico es que la creación
+    // del cliente haya sido seguida de inmediato por un perro/teléfono (eso ya cuenta como "algo
+    // asociado" y no se borra), pero si ese alta posterior falló, o si se agregó y luego se borró
+    // dentro de la misma sesión, el cliente puede quedar realmente vacío. Ante la duda (si falla
+    // alguna de estas consultas) se prefiere NO borrar, para nunca arriesgarse a borrar algo real.
+    async function limpiarClienteHuerfanoSiAplica() {
+      const idCandidato = clienteCreadoEnEstaSesion;
+      clienteCreadoEnEstaSesion = null;
+      if (!idCandidato) return;
+      try {
+        const [resReservas, resPerros, resTelefonos] = await Promise.all([
+          supabase.from('reservas').select('id', { count: 'exact', head: true }).eq('cliente_id', idCandidato),
+          supabase.from('mascotas').select('id', { count: 'exact', head: true }).eq('cliente_id', idCandidato),
+          supabase.from('telefonos').select('id', { count: 'exact', head: true }).eq('cliente_id', idCandidato),
+        ]);
+        if (resReservas.error || resPerros.error || resTelefonos.error) {
+          console.error('No se pudo revisar si el cliente nuevo quedó huérfano:', resReservas.error || resPerros.error || resTelefonos.error);
+          return;
+        }
+        if ((resReservas.count || 0) > 0 || (resPerros.count || 0) > 0 || (resTelefonos.count || 0) > 0) return; // tiene algo real asociado, no se toca
+        const { error: errorBorrar } = await supabase.from('clientes').delete().eq('id', idCandidato);
+        if (errorBorrar) console.error('No se pudo borrar el cliente huérfano:', errorBorrar);
+      } catch (err) {
+        console.error('No se pudo limpiar el cliente huérfano:', err);
+      }
     }
 
     // --- Teléfonos registrados del cliente (puede tener más de uno: el suyo, el de su pareja, etc.) ---
@@ -1702,7 +1830,7 @@
           <span class="relative inline-flex" data-telefono-wrap="${t.id}">
             <button type="button" data-telefono="${escapado}" class="${claseTelefonoPill(false)}">${escapado}</button>
             <button type="button" data-id="${t.id}" data-telefono="${escapado}" title="Eliminar este teléfono"
-              class="btn-borrar-telefono absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] leading-4 flex items-center justify-center hover:bg-rose-600">×</button>
+              class="btn-borrar-telefono absolute -top-3 -right-3 w-7 h-7 rounded-full bg-rose-500 text-white text-xs leading-7 flex items-center justify-center hover:bg-rose-600 shadow-sm">×</button>
           </span>
         `;
       }).join('');
@@ -1750,7 +1878,11 @@
         form.telefono_numero.focus();
         return;
       }
-      if (!form.cliente_nombre.value.trim()) { alert('Primero escribe el nombre del cliente.'); return; }
+      if (!form.cliente_nombre.value.trim()) {
+        mostrarNotaCliente('Escribe primero el nombre del cliente para poder agregar un teléfono.', 'aviso');
+        form.cliente_nombre.focus();
+        return;
+      }
       const btn = e.currentTarget;
       btn.disabled = true; // evita que un doble clic alcance a mandar dos altas antes de que telefonosClienteActual se actualice
       try {
@@ -1824,6 +1956,7 @@
     function renderizarPerros(perros) {
       const cont = document.getElementById('perros-cliente');
       const nota = document.getElementById('perros-nota');
+      nota.className = 'text-xs text-slate-400 mb-2'; // por si quedó en ámbar de un aviso de "perro duplicado" anterior
       if (!perros || perros.length === 0) {
         cont.innerHTML = '';
         nota.textContent = clienteIdSeleccionado ? 'Este cliente todavía no tiene perros registrados. Agrega uno abajo.' : 'Escribe o elige un cliente para ver sus perros.';
@@ -1848,7 +1981,7 @@
           <span class="relative inline-flex" data-perro-wrap="${p.id}">
             <button type="button" data-nombre="${nombreEscapado}" data-activo="${marcado ? '1' : ''}">${nombreEscapado}</button>
             <button type="button" data-id="${p.id}" title="Ver/editar perfil"
-              class="btn-editar-perro absolute -top-1.5 -left-1.5 w-4 h-4 rounded-full bg-slate-500 text-white text-[10px] leading-4 flex items-center justify-center hover:bg-slate-600">✎</button>
+              class="btn-editar-perro absolute -top-3 -left-3 w-7 h-7 rounded-full bg-slate-500 text-white text-xs leading-7 flex items-center justify-center hover:bg-slate-600 shadow-sm">✎</button>
             ${avisoVacuna}
           </span>
         `;
@@ -2038,11 +2171,18 @@
       const inputPerro = document.getElementById('nuevo-perro-nombre');
       const nombre = inputPerro.value.trim();
       if (!nombre) return;
-      if (!form.cliente_nombre.value.trim()) { alert('Primero escribe el nombre del cliente.'); return; }
+      if (!form.cliente_nombre.value.trim()) {
+        mostrarNotaCliente('Escribe primero el nombre del cliente para poder agregar un perro.', 'aviso');
+        form.cliente_nombre.focus();
+        return;
+      }
       // Evita crear un perro duplicado si el cliente ya tiene uno con ese nombre (ej. el staff
       // escribe el nombre en vez de usar el chip ya existente, o hace doble clic rápido).
       if (perrosClienteActual.some(p => normalizarNombre(p.nombre) === normalizarNombre(nombre))) {
-        alert(`${nombre} ya está en la lista de perros de este cliente — usa el botón de arriba en vez de agregarlo otra vez.`);
+        const nota = document.getElementById('perros-nota');
+        nota.textContent = `${nombre} ya está en la lista de perros de este cliente — tócalo arriba en vez de agregarlo otra vez.`;
+        nota.className = 'text-xs text-amber-600 font-medium mb-2';
+        inputPerro.focus();
         return;
       }
       const btn = e.currentTarget;
@@ -2076,6 +2216,7 @@
       document.getElementById('aviso-pago-previo').classList.add('hidden');
       clienteIdSeleccionado = reserva?.cliente_id || null;
       clienteIdReservaOriginal = reserva?.cliente_id || null;
+      clienteCreadoEnEstaSesion = null; // nueva sesión de modal: todavía no se ha creado ningún cliente
       actualizarBotonEditarCliente();
       document.getElementById('modal-titulo').textContent = reserva ? 'Editar reserva' : 'Nueva reserva';
       form.id.value = reserva?.id || '';
@@ -2145,7 +2286,12 @@
     }
 
     document.getElementById('btn-nueva').addEventListener('click', () => abrirModal(null));
-    document.getElementById('btn-cancelar').addEventListener('click', cerrarModal);
+    document.getElementById('btn-cancelar').addEventListener('click', () => {
+      // Se cierra el modal de inmediato (no se espera a la limpieza, que es solo higiene de
+      // datos en segundo plano y no debe sentirse como que "tarda" en cancelar).
+      cerrarModal();
+      limpiarClienteHuerfanoSiAplica();
+    });
 
     // ---- Editar nombre del cliente (acción explícita, separada de escribir en "Cliente") ----
     function cerrarModalEditarCliente() {
@@ -2242,6 +2388,16 @@
       // de verdad se cobre, para no marcar una reserva como pagada sin haber cobrado nada.
       const total = Number(document.getElementById('btn-usar-sugerido').dataset.valor || 0);
       form.total.value = total;
+      sugerirEstatusPago();
+    });
+
+    document.getElementById('btn-usar-mitad-anticipo').addEventListener('click', () => {
+      // Toma el Total YA escrito en el campo (no el sugerido) y pone la mitad, redondeada al
+      // peso — el usuario puede corregirlo a mano después si el anticipo real fue distinto. Sin
+      // Total que repartir no hace nada (ni siquiera un aviso: no hay nada dañino que evitar).
+      const total = Number(form.total.value) || 0;
+      if (total <= 0) return;
+      form.anticipo.value = Math.round(total / 2);
       sugerirEstatusPago();
     });
 
@@ -2343,11 +2499,11 @@
         const fd = new FormData(form);
         const faltanObligatorios = validarObligatorios(fd);
         if (faltanObligatorios.length) {
-          alert(`Faltan datos obligatorios para guardar esta reserva: ${faltanObligatorios.join(', ')}.`);
+          mostrarAvisoBloqueante(`Faltan datos obligatorios para guardar esta reserva: ${faltanObligatorios.join(', ')}.`);
           return;
         }
         if (form.fecha_entrada.value && form.fecha_salida.value && form.fecha_salida.value < form.fecha_entrada.value) {
-          alert('La fecha de salida no puede ser antes de la fecha de entrada.');
+          mostrarAvisoBloqueante('La fecha de salida no puede ser antes de la fecha de entrada.');
           return;
         }
         if (!(await validarTransporte())) return;
@@ -2397,6 +2553,7 @@
           : await supabase.from('reservas').insert(payload);
         if (error) { alert(error.message); return; }
         if (avisos.length) alert('La reserva se guardó, pero:\n' + avisos.join('\n'));
+        clienteCreadoEnEstaSesion = null; // se guardó la reserva: ya no es huérfano, no hay que limpiarlo
         cerrarModal();
         cargarReservas();
       } finally {

@@ -70,7 +70,8 @@
           // Solo quien tiene la página Reservas puede abrir una reserva desde el detalle del día.
           puedeAbrirReservas.valor = tienePagina(acceso.perfil, 'reservas');
           const hoy = new Date();
-          document.getElementById('selector-mes').value = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
+          const mesURL = mesDesdeURL();
+          document.getElementById('selector-mes').value = mesURL || `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
           await Promise.all([renderNav('calendario'), cargarCapacidad()]);
           await cargarMes(document.getElementById('selector-mes').value);
         });
@@ -92,6 +93,17 @@
 
     function fechaISO(d) {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // Permite llegar directo a un mes específico desde otra página (ej. Transporte, o el botón
+    // "Ver calendario completo" del Dashboard) con ?mes=YYYY-MM. Sin el parámetro, o si viene
+    // mal formado, se usa el mes actual (comportamiento de siempre).
+    function mesDesdeURL() {
+      const mes = new URLSearchParams(location.search).get('mes');
+      if (!mes || !/^\d{4}-\d{2}$/.test(mes)) return null;
+      const [, m] = mes.split('-').map(Number);
+      if (m < 1 || m > 12) return null;
+      return mes;
     }
 
     // Mismo conteo que contarMascotas() en reservas.html: "Rex, Fido y Luna" = 3 perros.
@@ -193,7 +205,7 @@
         const llega = r.fecha_entrada === fecha, sale = r.fecha_salida === fecha;
         const etiqueta = llega && sale ? 'Llega y sale hoy' : llega ? 'Llega hoy' : sale ? 'Sale hoy' : 'Hospedado';
         const color = llega ? 'bg-sky-100 text-sky-700' : sale ? 'bg-violet-100 text-violet-700' : 'bg-emerald-100 text-emerald-700';
-        const abre = puedeAbrirReservas.valor ? `a href="reservas.html?buscar=${encodeURIComponent(r.cliente_nombre || '')}"` : 'div';
+        const abre = puedeAbrirReservas.valor ? `a href="reservas.html?reserva=${r.id}"` : 'div';
         const cierra = puedeAbrirReservas.valor ? 'a' : 'div';
         return `<${abre} class="block border border-slate-200 rounded-lg p-3 ${puedeAbrirReservas.valor ? 'hover:bg-slate-50' : ''}">
           <div class="flex items-center justify-between gap-2">

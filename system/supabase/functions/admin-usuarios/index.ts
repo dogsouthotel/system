@@ -84,6 +84,18 @@ async function manejarPeticion(req, jsonResponse) {
       return jsonResponse({ error: 'La contraseña debe tener al menos 6 caracteres.' }, 400);
     }
 
+    // paginas_permitidas es opcional (algunos llamadores no lo mandan, ej. si alguien más integra
+    // esta función); solo se valida/guarda cuando sí viene en el body, para no pisar ese campo con
+    // un valor que nadie pidió. No se confía ciegamente en lo que mande el frontend: si viene, debe
+    // ser un arreglo y cada elemento debe ser texto, o se rechaza la petición entera.
+    let paginasPermitidas;
+    if (body.paginas_permitidas !== undefined) {
+      if (!Array.isArray(body.paginas_permitidas) || !body.paginas_permitidas.every((p) => typeof p === 'string')) {
+        return jsonResponse({ error: 'paginas_permitidas debe ser un arreglo de texto.' }, 400);
+      }
+      paginasPermitidas = body.paginas_permitidas;
+    }
+
     // eq (no ilike): username ya viene en minúsculas arriba, e ilike trataría un "_" literal
     // del nombre de usuario como wildcard de SQL ("coincide con cualquier caracter"), dando
     // falsos "ya existe" para usuarios con guión bajo que en realidad están libres.
@@ -94,7 +106,9 @@ async function manejarPeticion(req, jsonResponse) {
     const { data: nuevo, error: errCrear } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
     if (errCrear) return jsonResponse({ error: errCrear.message }, 400);
 
-    const { error: errActualizar } = await admin.from('perfiles').update({ username, nombre }).eq('id', nuevo.user.id);
+    const datosPerfil: { username: string; nombre: string | null; paginas_permitidas?: string[] } = { username, nombre };
+    if (paginasPermitidas !== undefined) datosPerfil.paginas_permitidas = paginasPermitidas;
+    const { error: errActualizar } = await admin.from('perfiles').update(datosPerfil).eq('id', nuevo.user.id);
     if (errActualizar) {
       // Si esto falla (ej. carrera rara con el mismo username), no dejamos un usuario de auth
       // huérfano sin username: se deshace la creación para que la persona pueda reintentar limpio.

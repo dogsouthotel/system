@@ -145,7 +145,14 @@
       </div>
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
         <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
-          <p class="text-sm font-medium text-slate-700">Ocupación del hotel este mes</p>
+          <div class="flex items-center gap-2">
+            <p class="text-sm font-medium text-slate-700">Ocupación del hotel</p>
+            <!-- Mes propio de esta sección, independiente del selector financiero de arriba: mover
+                 uno no debe mover el otro (ver cargarCalendarioOcupacion() más abajo). -->
+            <button type="button" id="btn-cal-prev" title="Mes anterior" class="px-1.5 py-0.5 rounded border border-slate-300 hover:bg-slate-50 text-slate-500 text-xs leading-none">‹</button>
+            <span id="cal-mes-actual" class="text-xs text-slate-500 capitalize whitespace-nowrap"></span>
+            <button type="button" id="btn-cal-next" title="Mes siguiente" class="px-1.5 py-0.5 rounded border border-slate-300 hover:bg-slate-50 text-slate-500 text-xs leading-none">›</button>
+          </div>
           <div class="flex items-center gap-3">
             <a href="calendario.html" id="link-ver-calendario" class="hidden text-xs text-slate-500 hover:text-slate-900 whitespace-nowrap">📅 Ver calendario completo →</a>
             <p id="ocupacion-leyenda" class="text-xs text-slate-400"></p>
@@ -335,6 +342,8 @@
     let reservasCalendario = [];
     let capacidadHotel = 0; // 0 = sin límite configurado en Ajustes
     let cargaMesId = 0;
+    let cargaCalId = 0;
+    let mesCalendario = ''; // mes que muestra la sección "Ocupación del hotel" (independiente del selector financiero)
     // Dashboard y Reservas son permisos de página independientes — alguien puede ver el dashboard
     // sin tener acceso a Reservas. Mismo patrón que calendario.html: sin este chequeo, los enlaces
     // a reservas.html de abajo llevarían a esas personas directo a "sin acceso".
@@ -511,7 +520,6 @@
       const mesISO = `${anio}-${String(mes).padStart(2, '0')}-01`;
       const mesSiguienteISO = fechaISO(new Date(anio, mes, 1));
       const mesAnioPasadoISO = `${anio - 1}-${String(mes).padStart(2, '0')}-01`;
-      const finMesCal = fechaISO(new Date(anio, mes, 0)); // último día del mes, para el calendario de ocupación
 
       const mesRow = filasFinanzas.find(r => r.mes === mesISO);
       const mesAnteriorRow = filasFinanzas.find(r => r.mes === mesAnioPasadoISO);
@@ -539,15 +547,8 @@
 
       // "Ingresos del mes" es el valor total de las reservas que entran ese mes (estén pagadas o
       // no). Aquí se separa cuánto de eso ya se cobró (anticipo+liquidación) y cuánto falta.
-      // Esta consulta y la del calendario de ocupación (más abajo) son independientes entre sí —
-      // se piden juntas con Promise.all en vez de una tras otra.
-      const [{ data: reservasMes, error }, { data: reservasCal, error: errorCal }] = await Promise.all([
-        supabase.from('reservas').select('total, anticipo, liquidacion')
-          .gte('fecha_entrada', mesISO).lt('fecha_entrada', mesSiguienteISO),
-        supabase.from('reservas').select('id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, estatus_pago')
-          .not('fecha_entrada', 'is', null).not('fecha_salida', 'is', null)
-          .lte('fecha_entrada', finMesCal).gte('fecha_salida', mesISO),
-      ]);
+      const { data: reservasMes, error } = await supabase.from('reservas').select('total, anticipo, liquidacion')
+        .gte('fecha_entrada', mesISO).lt('fecha_entrada', mesSiguienteISO);
       if (miCargaId !== cargaMesId) return; // ya se eligió otro mes mientras esto cargaba
       if (error) { mostrarErrorDashboard(error); return; }
       const cobradoMes = (reservasMes || []).reduce((s, r) => s + Number(r.anticipo || 0) + Number(r.liquidacion || 0), 0);
@@ -576,14 +577,41 @@
       const elPorCobrar = document.getElementById('kpi-por-cobrar');
       elPorCobrar.textContent = money(porCobrarMes) + (sinTotalCount > 0 ? ' *' : '');
       elPorCobrar.title = sinTotalCount > 0 ? `${sinTotalCount} reserva(s) de este mes no tienen Total definido y no se incluyen en esta suma.` : '';
+    }
+
+    // Carga la sección "Ocupación del hotel" para su propio mes, sin tocar las cifras financieras
+    // de arriba — tiene su propio control de mes (flechas ‹ › junto al título de la sección) para
+    // que moverlo no cambie Ingresos/Gastos/Utilidad/clientes nuevos, y viceversa.
+    async function cargarCalendarioOcupacion(mesValor) {
+      mesCalendario = mesValor;
+      const miCargaId = ++cargaCalId;
+      const [anio, mes] = mesValor.split('-').map(Number);
+      document.getElementById('cal-mes-actual').textContent = new Date(anio, mes - 1, 1).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
+      // El botón "Ver calendario completo" lleva al mes que se está viendo aquí mismo, no al mes
+      // del selector financiero de arriba (independiente desde que esta sección tiene su propio mes).
+      document.getElementById('link-ver-calendario').href = `calendario.html?mes=${mesValor}`;
+      const inicioMes = `${anio}-${String(mes).padStart(2, '0')}-01`;
+      const finMes = fechaISO(new Date(anio, mes, 0));
+      const { data: reservasCal, error: errorCal } = await supabase.from('reservas').select('id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, estatus_pago')
+        .not('fecha_entrada', 'is', null).not('fecha_salida', 'is', null)
+        .lte('fecha_entrada', finMes).gte('fecha_salida', inicioMes);
+      if (miCargaId !== cargaCalId) return; // ya se eligió otro mes mientras esto cargaba
       if (errorCal) { mostrarErrorDashboard(errorCal); return; }
       renderCalendarioOcupacion(anio, mes, reservasCal || []);
     }
 
+    function cambiarMesCalendario(delta) {
+      const [anio, mes] = mesCalendario.split('-').map(Number);
+      const fecha = new Date(anio, mes - 1 + delta, 1);
+      const nuevoMes = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
+      cargarCalendarioOcupacion(nuevoMes);
+    }
+    document.getElementById('btn-cal-prev').addEventListener('click', () => cambiarMesCalendario(-1));
+    document.getElementById('btn-cal-next').addEventListener('click', () => cambiarMesCalendario(1));
+
     // Pinta un calendario del mes con cuántas reservas (estancias, no perros individuales) hay
     // activas cada día, para ver de un vistazo cuándo el hotel está lleno o casi lleno. Recibe los
-    // datos ya cargados (ver cargarKPIsMes) en vez de pedirlos aquí, para poder pedirlos en
-    // paralelo con la otra consulta del mes.
+    // datos ya cargados (ver cargarCalendarioOcupacion) en vez de pedirlos aquí.
     function renderCalendarioOcupacion(anio, mes, data) {
       const cont = document.getElementById('calendario-ocupacion');
       const diasEnMes = new Date(anio, mes, 0).getDate();
@@ -694,7 +722,7 @@
         const llega = r.fecha_entrada === fecha, sale = r.fecha_salida === fecha;
         const etiqueta = llega && sale ? 'Llega y sale hoy' : llega ? 'Llega hoy' : sale ? 'Sale hoy' : 'Hospedado';
         const color = llega ? 'bg-sky-100 text-sky-700' : sale ? 'bg-violet-100 text-violet-700' : 'bg-emerald-100 text-emerald-700';
-        const abre = puedeAbrirReservas.valor ? `a href="reservas.html?buscar=${encodeURIComponent(r.cliente_nombre || '')}"` : 'div';
+        const abre = puedeAbrirReservas.valor ? `a href="reservas.html?reserva=${r.id}"` : 'div';
         const cierra = puedeAbrirReservas.valor ? 'a' : 'div';
         return `<${abre} class="block border border-slate-200 rounded-lg p-3 ${puedeAbrirReservas.valor ? 'hover:bg-slate-50' : ''}">
           <div class="flex items-center justify-between gap-2">
@@ -808,7 +836,9 @@
       const hoy = new Date();
       const mesInicial = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
       document.getElementById('selector-mes').value = mesInicial;
-      await cargarKPIsMes(mesInicial);
+      // Ambos arrancan en el mes actual, pero son dos cargas independientes (ver punto de arriba):
+      // una no depende de la otra, así que se piden en paralelo.
+      await Promise.all([cargarKPIsMes(mesInicial), cargarCalendarioOcupacion(mesInicial)]);
 
       if (errPendientes) mostrarErrorDashboard(errPendientes);
       pendientesTodos = pendientes || [];

@@ -98,6 +98,11 @@
     // o no en Reservas: aquí no se bloquea nada, solo se avisa, así que el número es lo único que
     // hace falta.
     let capacidadTransporteDia = 0;
+
+    // Para que "Solo los que necesitan transporte" no se tenga que volver a marcar cada vez que
+    // se abre la página — se guarda en cuanto cambia y se restaura antes de la primera carga.
+    const CLAVE_SOLO_TRANSPORTE = 'dogsout_transporte_solo_necesitan';
+
     async function cargarCapacidadTransporte() {
       const { data, error } = await supabase.from('tarifas').select('valor')
         .eq('clave', 'capacidad_transporte_dia').maybeSingle();
@@ -115,6 +120,12 @@
       try {
         await conReintento(async () => {
           document.getElementById('f-fecha').value = hoyLocal();
+          // Si no hay nada guardado todavía, se deja el checkbox en su valor por default (sin
+          // forzar nada) — solo se restaura cuando sí existe una preferencia guardada.
+          const soloTransporteGuardado = localStorage.getItem(CLAVE_SOLO_TRANSPORTE);
+          if (soloTransporteGuardado !== null) {
+            document.getElementById('f-solo-transporte').checked = soloTransporteGuardado === '1';
+          }
           await cargarCapacidadTransporte();
           await Promise.all([renderNav('transporte'), cargar()]);
         });
@@ -126,7 +137,10 @@
 
     document.getElementById('modo').addEventListener('change', cargar);
     document.getElementById('f-fecha').addEventListener('change', cargar);
-    document.getElementById('f-solo-transporte').addEventListener('change', cargar);
+    document.getElementById('f-solo-transporte').addEventListener('change', (e) => {
+      localStorage.setItem(CLAVE_SOLO_TRANSPORTE, e.target.checked ? '1' : '0');
+      cargar();
+    });
     document.getElementById('btn-hoy').addEventListener('click', () => {
       document.getElementById('f-fecha').value = hoyLocal();
       cargar();
@@ -201,11 +215,19 @@
       return texto.charAt(0).toUpperCase() + texto.slice(1);
     }
 
+    // El botón "Ver calendario de ocupación" debe aterrizar en el mes que se está viendo aquí (no
+    // siempre en el mes actual), así que su href se recalcula cada vez que cambia la fecha/filtro.
+    function actualizarLinkCalendario(fecha) {
+      if (!fecha) return;
+      document.getElementById('link-ver-calendario').href = `calendario.html?mes=${fecha.slice(0, 7)}`;
+    }
+
     async function cargar() {
       const miCargaId = ++cargaActualId;
       document.getElementById('contenedor').innerHTML = '<p class="text-center text-slate-400 py-10">Cargando...</p>';
       const modo = document.getElementById('modo').value;
       const fecha = document.getElementById('f-fecha').value;
+      actualizarLinkCalendario(fecha);
       let desde, hasta;
       if (modo === 'dia') {
         desde = fecha; hasta = fecha;
@@ -299,14 +321,13 @@
       return `
         <div class="flex items-start justify-between gap-3 text-sm border-b border-slate-50 py-2 px-2 last:border-0 rounded-lg ${necesitaTransporte ? 'bg-sky-50/70 border-l-4 border-l-sky-500' : 'border-l-4 border-l-transparent'}">
           <div>
-            <p class="font-medium text-slate-800">${escapeHtml(r.cliente_nombre)}<span class="text-slate-400 font-normal"> — ${escapeHtml(r.mascota_nombre) || 'sin nombre'}</span>
-              <button type="button" class="btn-ver-detalle align-middle ml-1 text-xs text-sky-600 underline" data-id="${r.id}">👁️ Ver detalle</button>
-            </p>
+            <p class="font-medium text-slate-800">${escapeHtml(r.cliente_nombre)}<span class="text-slate-400 font-normal"> — ${escapeHtml(r.mascota_nombre) || 'sin nombre'}</span></p>
             ${fechaComplementaria ? `<p class="text-xs text-slate-400 mt-0.5">${fechaComplementaria}</p>` : ''}
             ${r.direccion
               ? `<p class="text-xs text-slate-600 mt-0.5">📍 ${escapeHtml(r.direccion)}</p>`
               : !r.link_maps ? `<p class="text-xs text-slate-300 italic mt-0.5">📍 Sin dirección registrada</p>` : ''}
             <div class="flex flex-wrap gap-1.5 mt-1.5">
+              <button type="button" class="btn-ver-detalle inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-slate-50 text-slate-600 active:bg-slate-100" data-id="${r.id}">👁️ <span class="underline">Ver detalle</span></button>
               ${(r.direccion || r.link_maps)
                 ? `<a href="${r.link_maps ? escapeHtml(r.link_maps) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.direccion)}`}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100">🗺️ <span class="underline">Ver en Google Maps</span></a>`
                 : ''}
@@ -333,10 +354,11 @@
       return `
         <div class="flex items-start justify-between gap-3 text-sm border-b border-slate-50 py-2 px-2 last:border-0">
           <div>
-            <p class="font-medium text-slate-800">${escapeHtml(r.cliente_nombre)}<span class="text-slate-400 font-normal"> — ${escapeHtml(r.mascota_nombre) || 'sin nombre'}</span>
-              <button type="button" class="btn-ver-detalle align-middle ml-1 text-xs text-sky-600 underline" data-id="${r.id}">👁️ Ver detalle</button>
-            </p>
+            <p class="font-medium text-slate-800">${escapeHtml(r.cliente_nombre)}<span class="text-slate-400 font-normal"> — ${escapeHtml(r.mascota_nombre) || 'sin nombre'}</span></p>
             ${r.direccion ? `<p class="text-xs text-slate-600 mt-0.5">📍 ${escapeHtml(r.direccion)}</p>` : ''}
+            <div class="flex flex-wrap gap-1.5 mt-1.5">
+              <button type="button" class="btn-ver-detalle inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-slate-50 text-slate-600 active:bg-slate-100" data-id="${r.id}">👁️ <span class="underline">Ver detalle</span></button>
+            </div>
           </div>
           ${telLimpio ? `<a href="tel:${escapeHtml(telLimpio)}" class="inline-flex items-center gap-1 text-sm px-3 py-2 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100 shrink-0">📞 <span class="underline">${escapeHtml(r.telefono_cliente)}</span></a>` : ''}
         </div>
@@ -513,6 +535,7 @@
             ${sinTotal ? `<span class="text-[10px] text-slate-400 italic">Total sin definir</span>` : `<span class="text-[10px] text-slate-500">Total $${Number(r.total).toLocaleString('es-MX', { maximumFractionDigits: 0 })} · Pagado $${pagado.toLocaleString('es-MX', { maximumFractionDigits: 0 })}${saldo > 0 ? ` · Falta $${saldo.toLocaleString('es-MX', { maximumFractionDigits: 0 })}` : ''}</span>`}
           </div>
           ${r.notas ? `<p class="text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-2 mt-2">📝 ${escapeHtml(r.notas)}</p>` : ''}
+          ${tienePagina(acceso.perfil, 'reservas') ? `<a href="reservas.html?reserva=${encodeURIComponent(r.id)}" class="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-slate-50 text-slate-600 hover:bg-slate-100 mt-2">✏️ Editar en Reservas</a>` : ''}
         </div>
 
         <div class="border-t border-slate-100 pt-3">

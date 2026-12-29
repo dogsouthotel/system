@@ -135,10 +135,24 @@
           datos a la persona para que entre; después marca aquí abajo qué puede usar.
         </p>
         <p id="crear-usuario-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></p>
+        <div id="crear-usuario-exito" class="hidden items-center justify-between gap-2 flex-wrap text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+          <span id="crear-usuario-exito-texto"></span>
+          <span class="flex items-center gap-3 shrink-0">
+            <button type="button" id="btn-copiar-credenciales" class="underline hover:text-emerald-900">Copiar</button>
+            <button type="button" id="btn-cerrar-exito-crear" aria-label="Cerrar" class="hover:text-emerald-900">✕</button>
+          </span>
+        </div>
         <div class="grid sm:grid-cols-3 gap-2">
           <input id="crear-usuario-nombre" type="text" placeholder="Nombre (opcional)" class="border border-slate-300 rounded-lg px-3 py-2 text-base">
           <input id="crear-usuario-usuario" type="text" placeholder="Usuario (ej. maria)" autocapitalize="off" autocorrect="off" class="border border-slate-300 rounded-lg px-3 py-2 text-base">
-          <input id="crear-usuario-password" type="password" placeholder="Contraseña (mín. 6)" class="border border-slate-300 rounded-lg px-3 py-2 text-base">
+          <div class="relative">
+            <input id="crear-usuario-password" type="password" placeholder="Contraseña (mín. 6)" class="w-full border border-slate-300 rounded-lg px-3 py-2 pr-9 text-base">
+            <button type="button" id="btn-mostrar-crear-usuario-password" aria-label="Mostrar contraseña" class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 text-sm">👁️</button>
+          </div>
+        </div>
+        <div>
+          <p class="text-xs text-slate-500 mb-1.5">Puede entrar a (elige ahora, o después desde su tarjeta de abajo):</p>
+          <div id="crear-usuario-paginas" class="flex flex-wrap gap-1.5"></div>
         </div>
         <button type="button" id="btn-crear-usuario" class="text-sm bg-slate-900 text-white rounded-lg px-4 py-2 hover:bg-slate-800 whitespace-nowrap">+ Crear usuario</button>
       </div>
@@ -169,7 +183,9 @@
             <option value="update">Editado</option>
             <option value="delete">Eliminado</option>
           </select>
-          <input id="bitacora-usuario" type="text" placeholder="Filtrar por usuario..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-base">
+          <select id="bitacora-usuario" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
+            <option value="">Todos los usuarios</option>
+          </select>
           <button id="btn-bitacora-filtrar" class="text-sm text-slate-600 border border-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-50">Filtrar</button>
         </div>
         <div id="lista-bitacora" class="space-y-1.5 text-sm"></div>
@@ -197,7 +213,10 @@
     <div class="bg-white rounded-2xl shadow-lg w-full max-w-sm p-6">
       <p class="text-sm font-medium text-slate-800 mb-1">🔑 Cambiar contraseña</p>
       <p id="password-modal-para" class="text-xs text-slate-500 mb-3"></p>
-      <input id="password-modal-input" type="password" placeholder="Nueva contraseña" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-base">
+      <div class="relative">
+        <input id="password-modal-input" type="password" placeholder="Nueva contraseña" class="w-full border border-slate-300 rounded-lg px-3 py-2 pr-9 text-base">
+        <button type="button" id="btn-mostrar-password-modal" aria-label="Mostrar contraseña" class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 text-sm">👁️</button>
+      </div>
       <p id="password-modal-error" class="hidden text-xs text-rose-600 mt-2"></p>
       <p id="password-modal-exito" class="hidden text-xs text-emerald-600 mt-2">Contraseña actualizada ✓</p>
       <div class="flex justify-end gap-2 mt-4">
@@ -284,6 +303,36 @@
       window.__msgTimeout = setTimeout(() => msg.classList.add('hidden'), 1500);
     }
 
+    // Mensaje de error en línea, pegado justo debajo de la tarjeta (o botón/fila) donde pasó el
+    // error, en vez de un alert() nativo que bloquea toda la pantalla. ".bg-white" es la clase que
+    // ya usan casi todas las tarjetas/filas/switches de esta página, así que sirve como ancla común
+    // sin tener que agregar un elemento de error distinto para cada caso.
+    function mostrarErrorInline(el, texto) {
+      limpiarErrorInline(el);
+      const tarjeta = el.closest('.bg-white') || el.parentElement;
+      const p = document.createElement('p');
+      p.className = 'error-inline text-xs text-rose-600 px-1';
+      p.textContent = texto;
+      tarjeta.insertAdjacentElement('afterend', p);
+    }
+    function limpiarErrorInline(el) {
+      const tarjeta = el.closest('.bg-white') || el.parentElement;
+      const siguiente = tarjeta?.nextElementSibling;
+      if (siguiente?.classList?.contains('error-inline')) siguiente.remove();
+    }
+
+    // Botón de "ojito" para mostrar/ocultar una contraseña mientras se escribe, en vez de dejarla
+    // siempre oculta sin forma de revisarla antes de guardar.
+    function activarMostrarPassword(input, btn) {
+      btn.addEventListener('click', () => {
+        const mostrando = input.type === 'text';
+        input.type = mostrando ? 'password' : 'text';
+        btn.textContent = mostrando ? '👁️' : '🙈';
+        btn.setAttribute('aria-label', mostrando ? 'Mostrar contraseña' : 'Ocultar contraseña');
+      });
+    }
+    activarMostrarPassword(document.getElementById('password-modal-input'), document.getElementById('btn-mostrar-password-modal'));
+
     // --- Pestañas ---
     // El nombre de la pestaña activa se guarda en el hash de la URL (ej. #festivos) para que, al
     // recargar la página o volver con el botón de regresar del navegador, se quede en la misma
@@ -344,9 +393,13 @@
       });
     }
 
-    async function guardarTarifaPorClave(clave, valorNumerico) {
+    async function guardarTarifaPorClave(clave, valorNumerico, elParaError) {
       const { error } = await supabase.from('tarifas').update({ valor: valorNumerico, updated_at: new Date().toISOString() }).eq('clave', clave);
-      if (error) { alert(error.message); return false; }
+      if (error) {
+        if (elParaError) mostrarErrorInline(elParaError, error.message); else alert(error.message);
+        return false;
+      }
+      if (elParaError) limpiarErrorInline(elParaError);
       return true;
     }
 
@@ -379,7 +432,7 @@
         : 'No deja marcar más transporte ese día (bloquea).';
       activarToggle(toggleAviso, {
         onChange: async (prendido) => {
-          const ok = await guardarTarifaPorClave('capacidad_solo_aviso', prendido ? 1 : 0);
+          const ok = await guardarTarifaPorClave('capacidad_solo_aviso', prendido ? 1 : 0, toggleAviso);
           if (ok) descAviso.textContent = prendido
             ? 'Solo avisa — se puede seguir marcando aunque ya esté lleno.'
             : 'No deja marcar más transporte ese día (bloquea).';
@@ -391,7 +444,7 @@
       const toggleDomingos = document.getElementById('toggle-domingos');
       pintarToggle(toggleDomingos, Number(bloquearDomingos?.valor ?? 1) === 1);
       activarToggle(toggleDomingos, {
-        onChange: (prendido) => guardarTarifaPorClave('bloquear_domingos', prendido ? 1 : 0)
+        onChange: (prendido) => guardarTarifaPorClave('bloquear_domingos', prendido ? 1 : 0, toggleDomingos)
       });
 
       const capacidadHotel = (data || []).find(t => t.clave === 'capacidad_hotel_perros');
@@ -413,7 +466,7 @@
         : 'No deja guardar una reserva nueva en esas fechas (bloquea).';
       activarToggle(toggleAvisoHotel, {
         onChange: async (prendido) => {
-          const ok = await guardarTarifaPorClave('capacidad_hotel_solo_aviso', prendido ? 1 : 0);
+          const ok = await guardarTarifaPorClave('capacidad_hotel_solo_aviso', prendido ? 1 : 0, toggleAvisoHotel);
           if (ok) descAvisoHotel.textContent = prendido
             ? 'Solo avisa — se puede guardar la reserva aunque el hotel ya esté lleno.'
             : 'No deja guardar una reserva nueva en esas fechas (bloquea).';
@@ -457,7 +510,7 @@
         // HTML, no se recrean), y llamarla una segunda vez duplicaría esos listeners, haciendo que
         // cada cambio futuro dispare guardarTarifa() dos veces. Se recupera solo el valor actual de
         // esta fila en la base de datos.
-        alert('Este valor no puede ser negativo.');
+        mostrarErrorInline(input, 'Este valor no puede ser negativo.');
         const { data: fila } = await supabase.from('tarifas').select('valor').eq('id', id).maybeSingle();
         input.value = fila ? fila.valor : '';
         return;
@@ -465,7 +518,8 @@
       input.disabled = true;
       try {
         const { error } = await supabase.from('tarifas').update({ valor, updated_at: new Date().toISOString() }).eq('id', id);
-        if (error) { alert(error.message); return; }
+        if (error) { mostrarErrorInline(input, error.message); return; }
+        limpiarErrorInline(input);
         mostrarGuardado();
       } finally {
         input.disabled = false;
@@ -508,7 +562,8 @@
               });
               pintar(nivel); // optimista: se pinta de una vez para que se sienta instantáneo
               const { error } = await supabase.from('ajustes_campos_reserva').update({ nivel }).eq('clave', clave);
-              if (error) { alert(error.message); pintar(nivelAnterior); return; } // no se guardó: se revierte el botón
+              if (error) { mostrarErrorInline(grupo, error.message); pintar(nivelAnterior); return; } // no se guardó: se revierte el botón
+              limpiarErrorInline(grupo);
               mostrarGuardado();
             } finally {
               botones.forEach(b => b.disabled = false);
@@ -557,24 +612,33 @@
           const ok = await pedirConfirmacion(`¿Seguro que quieres eliminar "${btn.dataset.nombre}" de los días festivos?`, 'Sí, eliminar');
           if (!ok) return;
           const { error } = await supabase.from('dias_festivos').delete().eq('id', btn.dataset.id);
-          if (error) { alert(error.message); return; }
+          if (error) { mostrarErrorInline(btn, error.message); return; }
           await cargarFestivos();
         });
       });
     }
 
-    document.getElementById('btn-agregar-festivo').addEventListener('click', async () => {
+    const btnAgregarFestivo = document.getElementById('btn-agregar-festivo');
+    async function agregarFestivo() {
       const fecha = document.getElementById('festivo-fecha').value;
       const nombre = document.getElementById('festivo-nombre').value.trim();
       const recurrente = document.getElementById('festivo-recurrente').checked;
-      if (!fecha || !nombre) { alert('Escribe la fecha y el nombre del día festivo.'); return; }
+      if (!fecha || !nombre) { mostrarErrorInline(btnAgregarFestivo, 'Escribe la fecha y el nombre del día festivo.'); return; }
+      btnAgregarFestivo.disabled = true;
       const { error } = await supabase.from('dias_festivos').insert({ fecha, nombre, recurrente });
-      if (error) { alert(error.message); return; }
+      btnAgregarFestivo.disabled = false;
+      if (error) { mostrarErrorInline(btnAgregarFestivo, error.message); return; }
+      limpiarErrorInline(btnAgregarFestivo);
       document.getElementById('festivo-fecha').value = '';
       document.getElementById('festivo-nombre').value = '';
       document.getElementById('festivo-recurrente').checked = false;
       await cargarFestivos();
-    });
+    }
+    btnAgregarFestivo.addEventListener('click', agregarFestivo);
+    // Enter en fecha o nombre agrega el festivo, igual que ya pasa en el modal de contraseña —
+    // antes había que hacer clic en "+ Agregar" sí o sí.
+    document.getElementById('festivo-fecha').addEventListener('keydown', (e) => { if (e.key === 'Enter') agregarFestivo(); });
+    document.getElementById('festivo-nombre').addEventListener('keydown', (e) => { if (e.key === 'Enter') agregarFestivo(); });
 
     // --- Usuarios (pestaña solo para administradores) ---
 
@@ -612,6 +676,8 @@
       const btnCancelar = document.getElementById('password-modal-cancelar');
       document.getElementById('password-modal-para').textContent = `Para ${nombreODisplay} (mínimo 6 caracteres).`;
       input.value = '';
+      input.type = 'password';
+      document.getElementById('btn-mostrar-password-modal').textContent = '👁️';
       error.classList.add('hidden');
       exito.classList.add('hidden');
       modal.classList.remove('hidden'); modal.classList.add('flex');
@@ -670,6 +736,24 @@
 
       usuariosActuales = usuarios;
       renderizarUsuarios();
+      poblarFiltroUsuarioBitacora();
+    }
+
+    // El filtro de usuario de la bitácora (más abajo) usa esta misma lista de cuentas reales en
+    // vez de un texto libre, para no depender de que se escriba el correo/usuario exacto a mano.
+    function poblarFiltroUsuarioBitacora() {
+      const select = document.getElementById('bitacora-usuario');
+      const valorPrevio = select.value;
+      const opciones = usuariosActuales
+        .slice()
+        .sort((a, b) => (a.nombre || a.username || a.email || '').localeCompare(b.nombre || b.username || a.email || ''))
+        .map(u => {
+          const etiqueta = u.nombre ? `${u.nombre}${u.username ? ` (@${u.username})` : ''}` : (u.username ? `@${u.username}` : (u.email || u.id));
+          return `<option value="${escapeHtml(u.email || '')}">${escapeHtml(etiqueta)}</option>`;
+        })
+        .join('');
+      select.innerHTML = '<option value="">Todos los usuarios</option>' + opciones;
+      if ([...select.options].some(o => o.value === valorPrevio)) select.value = valorPrevio;
     }
 
     // Vuelve a pintar la lista a partir de usuariosActuales ya en memoria, sin pedirle otra vez
@@ -700,10 +784,12 @@
           document.getElementById(`edit-usuario-${u.id}`).focus();
         });
         document.getElementById(`cancelar-edicion-${u.id}`).addEventListener('click', cerrarEdicion);
-        document.getElementById(`guardar-edicion-${u.id}`).addEventListener('click', async () => {
+        const inputEditNombre = document.getElementById(`edit-nombre-${u.id}`);
+        const inputEditUsuario = document.getElementById(`edit-usuario-${u.id}`);
+        async function guardarEdicion() {
           const btnGuardar = document.getElementById(`guardar-edicion-${u.id}`);
-          const nombre = document.getElementById(`edit-nombre-${u.id}`).value.trim();
-          const username = document.getElementById(`edit-usuario-${u.id}`).value.trim().toLowerCase();
+          const nombre = inputEditNombre.value.trim();
+          const username = inputEditUsuario.value.trim().toLowerCase();
           edicionError.classList.add('hidden');
           if (!/^[a-z0-9_]{3,20}$/.test(username)) {
             edicionError.textContent = 'El usuario debe tener entre 3 y 20 letras/números/guión bajo, sin espacios ni acentos.';
@@ -721,7 +807,12 @@
           u.nombre = nombre || null;
           u.username = username;
           renderizarUsuarios();
-        });
+        }
+        document.getElementById(`guardar-edicion-${u.id}`).addEventListener('click', guardarEdicion);
+        // Enter en cualquiera de los dos campos guarda, igual que en el modal de contraseña —
+        // antes había que hacer clic en "Guardar" sí o sí.
+        inputEditNombre.addEventListener('keydown', (e) => { if (e.key === 'Enter') guardarEdicion(); });
+        inputEditUsuario.addEventListener('keydown', (e) => { if (e.key === 'Enter') guardarEdicion(); });
 
         const toggleAdmin = document.getElementById(`admin-${u.id}`);
         toggleAdmin.addEventListener('click', async () => {
@@ -739,7 +830,7 @@
           toggleAdmin.disabled = true;
           const nuevoRol = esAdminAhora ? 'sin_asignar' : 'admin';
           const { error } = await supabase.from('perfiles').update({ rol: nuevoRol }).eq('id', u.id);
-          if (error) { alert(error.message); toggleAdmin.disabled = false; return; }
+          if (error) { mostrarErrorInline(toggleAdmin, error.message); toggleAdmin.disabled = false; return; }
           u.rol = nuevoRol;
           renderizarUsuarios();
         });
@@ -758,7 +849,7 @@
             const yaLaTiene = actuales.includes(p.key);
             const nuevas = yaLaTiene ? actuales.filter(x => x !== p.key) : [...actuales, p.key];
             const { error } = await supabase.from('perfiles').update({ paginas_permitidas: nuevas }).eq('id', u.id);
-            if (error) { alert(error.message); pill.disabled = false; return; }
+            if (error) { mostrarErrorInline(pill, error.message); pill.disabled = false; return; }
             u.paginas_permitidas = nuevas;
             renderizarUsuarios();
           });
@@ -781,25 +872,89 @@
       return { data };
     }
 
+    // Pastillas de páginas dentro del formulario de "Crear usuario nuevo", para elegir el acceso
+    // en el mismo paso en el que se crea la cuenta (antes había que crearla, buscar su tarjeta más
+    // abajo en la lista, y recién ahí marcar los permisos: 3 pasos sueltos para lo mismo). Mismo
+    // patrón visual que las pastillas de cada tarjeta en tarjetaUsuario()/renderizarUsuarios().
+    function renderPaginasCrearUsuario() {
+      const cont = document.getElementById('crear-usuario-paginas');
+      cont.innerHTML = PAGINAS.map(p => `
+        <button type="button" data-key="${p.key}" class="pill-crear-usuario text-xs font-medium px-3 py-1.5 rounded-full border bg-white border-slate-200 text-slate-400 hover:border-slate-300">
+          ${p.emoji} ${p.label}
+        </button>
+      `).join('');
+      cont.querySelectorAll('.pill-crear-usuario').forEach(pill => {
+        pill.addEventListener('click', () => {
+          const activa = !pill.classList.contains('activa');
+          pill.classList.toggle('activa', activa);
+          const p = PAGINAS.find(x => x.key === pill.dataset.key);
+          pill.className = 'pill-crear-usuario text-xs font-medium px-3 py-1.5 rounded-full border ' + (activa ? `activa ${p.color}` : 'bg-white border-slate-200 text-slate-400 hover:border-slate-300');
+        });
+      });
+    }
+
     // Estos botones viven dentro de #tab-usuarios, que para quien no es admin se quita del DOM
     // más arriba — por eso todo este cableado va detrás de ese mismo esAdminActual: si no,
     // getElementById regresaría null para esa persona y el addEventListener tronaría.
     if (esAdminActual) {
-      document.getElementById('btn-crear-usuario').addEventListener('click', async () => {
+      renderPaginasCrearUsuario();
+      activarMostrarPassword(document.getElementById('crear-usuario-password'), document.getElementById('btn-mostrar-crear-usuario-password'));
+
+      async function crearUsuario() {
         const btn = document.getElementById('btn-crear-usuario');
         const elError = document.getElementById('crear-usuario-error');
+        const elExito = document.getElementById('crear-usuario-exito');
         elError.classList.add('hidden');
+        elExito.classList.add('hidden'); elExito.classList.remove('flex');
         const nombre = document.getElementById('crear-usuario-nombre').value.trim();
         const username = document.getElementById('crear-usuario-usuario').value.trim().toLowerCase();
         const password = document.getElementById('crear-usuario-password').value;
+        const paginas_permitidas = [...document.querySelectorAll('#crear-usuario-paginas .pill-crear-usuario.activa')].map(p => p.dataset.key);
         btn.disabled = true;
-        const { error } = await llamarAdminUsuarios({ accion: 'crear', username, password, nombre });
+        const { error } = await llamarAdminUsuarios({ accion: 'crear', username, password, nombre, paginas_permitidas });
         btn.disabled = false;
         if (error) { elError.textContent = error; elError.classList.remove('hidden'); return; }
+
+        // La contraseña no queda guardada en ningún otro lado (ni se puede volver a ver después:
+        // la Edge Function solo la recibe para crearla, no la guarda en claro) — se muestra aquí
+        // un momento, con botón para copiarla, antes de limpiar el formulario. No se cierra sola
+        // con un timeout: se queda hasta que el admin la cierre a mano, por si se tarda en copiarla.
+        document.getElementById('crear-usuario-exito-texto').textContent = `Usuario: ${username} · Contraseña: ${password}`;
+        elExito.dataset.usuario = username;
+        elExito.dataset.password = password;
+        elExito.classList.remove('hidden'); elExito.classList.add('flex');
+
         document.getElementById('crear-usuario-nombre').value = '';
         document.getElementById('crear-usuario-usuario').value = '';
         document.getElementById('crear-usuario-password').value = '';
+        document.getElementById('crear-usuario-password').type = 'password';
+        document.getElementById('btn-mostrar-crear-usuario-password').textContent = '👁️';
+        renderPaginasCrearUsuario();
         await cargarUsuarios();
+      }
+
+      document.getElementById('btn-crear-usuario').addEventListener('click', crearUsuario);
+      // Enter en cualquiera de los 3 campos crea el usuario, igual que en el modal de contraseña —
+      // antes solo funcionaba haciendo clic en "+ Crear usuario".
+      ['crear-usuario-nombre', 'crear-usuario-usuario', 'crear-usuario-password'].forEach(id => {
+        document.getElementById(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') crearUsuario(); });
+      });
+
+      document.getElementById('btn-copiar-credenciales').addEventListener('click', async (e) => {
+        const btnCopiar = e.currentTarget;
+        const elExito = document.getElementById('crear-usuario-exito');
+        try {
+          await navigator.clipboard.writeText(`Usuario: ${elExito.dataset.usuario} · Contraseña: ${elExito.dataset.password}`);
+          const textoOriginal = btnCopiar.textContent;
+          btnCopiar.textContent = '¡Copiado!';
+          setTimeout(() => { btnCopiar.textContent = textoOriginal; }, 1500);
+        } catch (err) {
+          console.error(err);
+        }
+      });
+      document.getElementById('btn-cerrar-exito-crear').addEventListener('click', () => {
+        const elExito = document.getElementById('crear-usuario-exito');
+        elExito.classList.add('hidden'); elExito.classList.remove('flex');
       });
     }
 
@@ -898,12 +1053,18 @@
       const detalleCambios = cambios.length
         ? `<p class="text-xs text-slate-500 mt-1">${cambios.map(c => `<span class="font-medium">${escapeHtml(c.campo)}</span>: ${escapeHtml(fmtValorCampo(c.antes))} → ${escapeHtml(fmtValorCampo(c.despues))}`).join(' · ')}</p>`
         : '';
+      // Solo "reservas" tiene una página de detalle a la que enlazar (reservas.html?reserva=<id>);
+      // gastos/capital se quedan como texto plano porque no existe un equivalente a dónde mandar.
+      const idTexto = escapeHtml(identificadorBitacora(fila));
+      const idHtml = (fila.tabla === 'reservas' && fila.registro_id)
+        ? `<a href="reservas.html?reserva=${encodeURIComponent(fila.registro_id)}" class="font-medium text-slate-700 hover:underline">${idTexto}</a>`
+        : `<span class="font-medium text-slate-700">${idTexto}</span>`;
       return `
         <div class="border border-slate-100 rounded-lg px-3 py-2">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="text-xs font-medium px-2 py-0.5 rounded-full ${accion.clase}">${accion.etiqueta}</span>
             <span class="text-xs text-slate-400">${TABLAS_BITACORA[fila.tabla] || fila.tabla}</span>
-            <span class="font-medium text-slate-700">${escapeHtml(identificadorBitacora(fila))}</span>
+            ${idHtml}
             <span class="text-xs text-slate-400 ml-auto whitespace-nowrap">${fmtFechaHora(fila.created_at)}</span>
           </div>
           <p class="text-xs text-slate-400 mt-0.5">${escapeHtml(fila.usuario_email) || 'Usuario desconocido'}</p>
@@ -916,13 +1077,16 @@
       if (reiniciar) paginaBitacora = 0;
       const tabla = document.getElementById('bitacora-tabla').value;
       const accion = document.getElementById('bitacora-accion').value;
-      const usuario = document.getElementById('bitacora-usuario').value.trim();
+      // bitacora-usuario es un <select> con la lista cerrada de cuentas reales (su value es el
+      // correo real guardado en perfiles/bitacora_cambios.usuario_email) — comparación exacta,
+      // ya no ilike parcial sobre texto libre.
+      const usuario = document.getElementById('bitacora-usuario').value;
       const cont = document.getElementById('lista-bitacora');
       if (reiniciar) cont.innerHTML = '<p class="text-center text-slate-400 py-4 text-sm">Cargando...</p>';
       let q = supabase.from('bitacora_cambios').select('*').order('created_at', { ascending: false });
       if (tabla) q = q.eq('tabla', tabla);
       if (accion) q = q.eq('accion', accion);
-      if (usuario) q = q.ilike('usuario_email', `%${usuario}%`);
+      if (usuario) q = q.eq('usuario_email', usuario);
       const desde = paginaBitacora * BITACORA_PAGE;
       q = q.range(desde, desde + BITACORA_PAGE - 1);
       const { data, error } = await q;
@@ -939,7 +1103,6 @@
 
     if (esAdminActual) {
       document.getElementById('btn-bitacora-filtrar').addEventListener('click', () => cargarBitacora(true));
-      document.getElementById('bitacora-usuario').addEventListener('keydown', (e) => { if (e.key === 'Enter') cargarBitacora(true); });
       document.getElementById('btn-bitacora-mas').addEventListener('click', () => { paginaBitacora++; cargarBitacora(false); });
     }
   </script>

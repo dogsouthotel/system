@@ -263,6 +263,13 @@
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Persona a quien se le pagó <span class="text-slate-400">(opcional)</span></label>
           <select name="empleado_id" id="select-empleado" class="w-full border border-slate-300 rounded-lg px-3 py-2"></select>
+          <!-- Reemplaza el prompt() nativo de "Agregar persona nueva…": aparece debajo del select
+               en vez de un cuadro feo del navegador. -->
+          <div id="nueva-persona" class="hidden mt-2 flex gap-2">
+            <input id="nueva-persona-input" type="text" placeholder="Nombre de la persona" class="flex-1 border border-slate-300 rounded-lg px-3 py-2">
+            <button type="button" id="nueva-persona-guardar" class="px-3 py-2 text-sm rounded-lg bg-slate-900 text-white hover:bg-slate-800">Guardar</button>
+            <button type="button" id="nueva-persona-cancelar" class="px-3 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
+          </div>
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Descripción</label>
@@ -348,7 +355,12 @@
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Aportado por (opcional, si un socio lo aportó en vez de la empresa)</label>
-          <input name="socio" list="lista-socios" placeholder="Nombre del socio, o déjalo vacío si lo pagó la empresa" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          <select name="socio" id="select-socio-activo" class="w-full border border-slate-300 rounded-lg px-3 py-2"></select>
+          <div id="nuevo-socio-activo" class="hidden mt-2 flex gap-2">
+            <input id="nuevo-socio-activo-input" type="text" placeholder="Nombre del socio" class="flex-1 border border-slate-300 rounded-lg px-3 py-2">
+            <button type="button" id="nuevo-socio-activo-guardar" class="px-3 py-2 text-sm rounded-lg bg-slate-900 text-white hover:bg-slate-800">Guardar</button>
+            <button type="button" id="nuevo-socio-activo-cancelar" class="px-3 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
+          </div>
         </div>
         <div class="col-span-2 flex justify-between items-center mt-2">
           <button type="button" id="btn-eliminar-activo" class="hidden px-3 py-2 text-sm rounded-lg border border-red-300 text-red-600 hover:bg-red-50">Eliminar</button>
@@ -376,7 +388,12 @@
         </div>
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Socio</label>
-          <input name="socio" list="lista-socios" required class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="Nombre del socio">
+          <select name="socio" id="select-socio-capital" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></select>
+          <div id="nuevo-socio-capital" class="hidden mt-2 flex gap-2">
+            <input id="nuevo-socio-capital-input" type="text" placeholder="Nombre del socio" class="flex-1 border border-slate-300 rounded-lg px-3 py-2">
+            <button type="button" id="nuevo-socio-capital-guardar" class="px-3 py-2 text-sm rounded-lg bg-slate-900 text-white hover:bg-slate-800">Guardar</button>
+            <button type="button" id="nuevo-socio-capital-cancelar" class="px-3 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
+          </div>
         </div>
         <div>
           <label class="block text-xs text-slate-500 mb-1">Fecha</label>
@@ -401,8 +418,6 @@
     </div>
   </div>
 
-  <datalist id="lista-socios"></datalist>
-
   <!-- Confirmación centrada, igual que en Reservas y Ajustes, para cualquier eliminación -->
   <div id="modal-confirmar" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-[60]">
     <div class="bg-white rounded-2xl shadow-lg w-full max-w-sm p-6 text-center">
@@ -423,12 +438,51 @@
     let paginaGastos = 0;
     let categoriasData = [];
     let gastosCarga = 0; // ver cargarGastos(): evita que una respuesta vieja pinte sobre una más nueva
+    let gastosActuales = []; // última página de gastos ya cargada (ver btn-editar-gasto: evita volver a pedirla a Supabase)
+    // Mes/persona que estaba mostrando el panel "pp-detalle" (pestaña Por mes y persona) cuando se
+    // abrió el modal para editar un gasto desde ahí — se usa para reabrirlo después de guardar, en
+    // vez de dejar que pintarPorPersona() lo cierre (ver mostrarDetallePP y el submit de formGasto).
+    let detalleReabrirPP = null;
 
     // Da formato de "Nombre Propio" al nombre del socio (misma idea que formatearNombre() en
     // Reservas para cliente_nombre): evita que "juan perez", "Juan Pérez" y "JUAN PEREZ" queden
     // guardados con mayúsculas/minúsculas distintas en movimientos_capital.
     function formatearNombre(texto) {
       return texto.trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s-])([a-záéíóúñ])/g, (m, sep, letra) => sep + letra.toUpperCase());
+    }
+
+    // Patrón genérico para "➕ Agregar nuevo…" en un <select> de este formulario: en vez de un
+    // prompt() nativo del navegador, muestra un input + botón "Guardar" justo debajo del select
+    // (y un botón "Cancelar" que regresa el select a su valor anterior). Se usa en "Persona a
+    // quien se le pagó" y en "Socio" (activos y capital).
+    function configurarAgregarInline({ selectId, contenedorId, inputId, guardarId, cancelarId, valorDisparador, guardar }) {
+      const select = document.getElementById(selectId);
+      const contenedor = document.getElementById(contenedorId);
+      const input = document.getElementById(inputId);
+      let valorAnterior = '';
+      function ocultar() { contenedor.classList.add('hidden'); }
+      function mostrar() { contenedor.classList.remove('hidden'); input.value = ''; input.focus(); }
+      select.addEventListener('change', () => {
+        if (select.value !== valorDisparador) { valorAnterior = select.value; return; }
+        mostrar();
+      });
+      document.getElementById(cancelarId).addEventListener('click', () => { select.value = valorAnterior; ocultar(); });
+      async function confirmar() {
+        const nombreCrudo = (input.value || '').trim().replace(/\s+/g, ' ');
+        if (!nombreCrudo) return;
+        const nuevoValor = await guardar(nombreCrudo);
+        if (nuevoValor == null) return; // guardar() ya mostró el error, si lo hubo
+        select.value = nuevoValor;
+        valorAnterior = nuevoValor;
+        ocultar();
+      }
+      document.getElementById(guardarId).addEventListener('click', confirmar);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); confirmar(); } });
+      return {
+        // Se llama cada vez que se abre el modal correspondiente, para que el input quede oculto
+        // y "valorAnterior" (usado por Cancelar) arranque en el valor real que trae el formulario.
+        resetear(valorInicial) { valorAnterior = valorInicial || ''; ocultar(); },
+      };
     }
 
     // Confirmación centrada y reutilizable (misma idea que en Reservas y Ajustes): evita que un
@@ -530,7 +584,7 @@
       document.getElementById('tabla-gastos').innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
       let q = supabase
         .from('gastos')
-        .select('id, fecha, descripcion, monto, categoria_id, recurrente_id, categorias_gasto(nombre), empleados(nombre)', { count: 'exact' })
+        .select('id, fecha, descripcion, monto, categoria_id, empleado_id, recurrente_id, categorias_gasto(nombre), empleados(nombre)', { count: 'exact' })
         // "id" como segundo criterio desempata gastos con la misma fecha exacta (los generados
         // por "Generar gastos de este mes" caen todos el día 1) — sin esto, el orden entre la
         // consulta de count y la de datos (o entre dos páginas distintas) no está garantizado, y
@@ -549,6 +603,7 @@
         return;
       }
 
+      gastosActuales = data || []; // para que btn-editar-gasto no tenga que volver a consultar la base de datos
       document.getElementById('contador-gastos').textContent = `${count ?? data.length} gasto(s)`;
       const totalPaginas = Math.max(1, Math.ceil((count || 0) / PAGE_SIZE));
       document.getElementById('pag-info').textContent = `Página ${paginaGastos + 1} de ${totalPaginas}`;
@@ -565,7 +620,7 @@
           <td class="py-2 px-3 text-slate-500">${g.empleados?.nombre ? `<span class="text-slate-700 font-medium">${escapeHtml(g.empleados.nombre)}</span> · ` : ''}${escapeHtml(g.descripcion) || '—'}</td>
           <td class="py-2 px-3 text-right font-medium">${money(g.monto)}</td>
           <td class="py-2 px-3 text-right">
-            <button data-id="${g.id}" class="btn-editar-gasto text-xs text-slate-500 hover:text-slate-900">Editar</button>
+            <button data-id="${g.id}" class="btn-editar-gasto text-xs text-slate-600 border border-slate-300 rounded-lg px-2 py-1 hover:bg-slate-50 hover:text-slate-900">Editar</button>
           </td>
         </tr>
       `).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-400">Sin gastos en este filtro</td></tr>';
@@ -581,16 +636,17 @@
             </div>
             <div class="text-right shrink-0">
               <p class="font-medium whitespace-nowrap">${money(g.monto)}</p>
-              <button data-id="${g.id}" class="btn-editar-gasto text-xs text-slate-500 hover:text-slate-900 mt-1.5">Editar</button>
+              <button data-id="${g.id}" class="btn-editar-gasto text-xs text-slate-600 border border-slate-300 rounded-lg px-2 py-1 hover:bg-slate-50 hover:text-slate-900 mt-1.5">Editar</button>
             </div>
           </div>
         </div>
       `).join('') || '<p class="py-6 text-center text-slate-400">Sin gastos en este filtro</p>';
 
       document.querySelectorAll('.btn-editar-gasto').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const { data: g, error } = await supabase.from('gastos').select('*').eq('id', btn.dataset.id).single();
-          if (error) { alert('No se pudo abrir el gasto: ' + error.message); return; }
+        // La fila ya está en memoria (gastosActuales, de la misma consulta que pintó esta tabla/
+        // tarjetas) — se reutiliza en vez de volver a pedirle el gasto a Supabase.
+        btn.addEventListener('click', () => {
+          const g = gastosActuales.find(x => String(x.id) === btn.dataset.id);
           if (g) abrirModalGasto(g);
         });
       });
@@ -629,6 +685,10 @@
     document.getElementById('btn-exportar-gastos').addEventListener('click', exportarGastosCSV);
 
     document.getElementById('btn-filtrar-gastos').addEventListener('click', () => { paginaGastos = 0; cargarGastos(); });
+    // El filtro se aplica solo al cambiar mes o categoría, sin tener que tocar "Filtrar" aparte
+    // (se deja el botón como refuerzo visual, por si alguien prefiere usarlo).
+    document.getElementById('f-mes').addEventListener('change', () => { paginaGastos = 0; cargarGastos(); });
+    document.getElementById('f-categoria').addEventListener('change', () => { paginaGastos = 0; cargarGastos(); });
     document.getElementById('btn-limpiar-gastos').addEventListener('click', () => {
       document.getElementById('f-mes').value = '';
       document.getElementById('f-categoria').value = '';
@@ -685,13 +745,18 @@
         formGasto.empleado_id.value = gasto.empleado_id || '';
         formGasto.descripcion.value = gasto.descripcion || '';
         formGasto.monto.value = gasto.monto ?? '';
+      } else {
+        // Antes había que escribir la fecha a mano cada vez, aunque casi siempre es la de hoy
+        // (igual que ya pasaba en los modales de activo/pasivo y de capital).
+        formGasto.fecha.value = hoyLocal();
       }
+      agregarPersonaInline.resetear(formGasto.empleado_id.value);
       modal.classList.remove('hidden'); modal.classList.add('flex');
     }
     function cerrarModalGasto() { modal.classList.add('hidden'); modal.classList.remove('flex'); }
 
     document.getElementById('btn-nuevo').addEventListener('click', () => abrirModalGasto(null));
-    document.getElementById('btn-cancelar').addEventListener('click', cerrarModalGasto);
+    document.getElementById('btn-cancelar').addEventListener('click', () => { detalleReabrirPP = null; cerrarModalGasto(); });
 
     document.getElementById('btn-eliminar').addEventListener('click', async () => {
       const id = formGasto.id.value;
@@ -700,10 +765,12 @@
       if (!ok) return;
       const { error } = await supabase.from('gastos').delete().eq('id', id);
       if (error) { alert(error.message); return; }
+      const aReabrir = detalleReabrirPP; detalleReabrirPP = null;
       cerrarModalGasto();
       paginaGastos = 0;
       cargarGastos();
-      refrescarPorPersona();
+      await refrescarPorPersona();
+      if (aReabrir) mostrarDetallePP(aReabrir.mes, aReabrir.persona);
     });
 
     formGasto.addEventListener('submit', async (e) => {
@@ -724,10 +791,15 @@
           ? await supabase.from('gastos').update(payload).eq('id', id)
           : await supabase.from('gastos').insert(payload);
         if (error) { alert(error.message); return; }
+        const aReabrir = detalleReabrirPP; detalleReabrirPP = null;
         cerrarModalGasto();
         paginaGastos = 0;
         cargarGastos();
-        refrescarPorPersona();
+        // Si este gasto se editó desde el panel de detalle de "Por mes y persona", se reabre con
+        // el mismo mes/persona después de guardar, en vez de dejar que pintarPorPersona() (que
+        // corre dentro de refrescarPorPersona) lo cierre.
+        await refrescarPorPersona();
+        if (aReabrir) mostrarDetallePP(aReabrir.mes, aReabrir.persona);
       } finally {
         btn.disabled = false;
       }
@@ -743,6 +815,7 @@
     let ppCarga = 0;
     let soloNomina = true;
     let mesPP = new Date().getMonth();
+    let ultimoDetalleAbierto = null; // {mes, persona} que muestra ahora mismo pp-detalle, o null si está cerrado
     const COLORES_AVATAR = ['bg-indigo-500', 'bg-emerald-500', 'bg-rose-500', 'bg-amber-500', 'bg-sky-500', 'bg-violet-500', 'bg-teal-500', 'bg-fuchsia-500'];
 
     async function cargarEmpleados() {
@@ -758,27 +831,28 @@
         (data || []).map(e => `<option value="${e.id}">${escapeHtml(e.nombre)}</option>`).join('') +
         '<option value="__nueva__">➕ Agregar persona nueva…</option>';
     }
-    document.getElementById('select-empleado').addEventListener('change', async (e) => {
-      if (e.target.value !== '__nueva__') return;
-      const nombreCrudo = (prompt('Nombre de la persona:') || '').trim().replace(/\s+/g, ' ');
-      if (!nombreCrudo) { e.target.value = ''; return; }
-      // Mismo formato "Nombre Propio" que se le da a cliente_nombre en Reservas y a socio en este
-      // mismo archivo (formatearNombre) — sin esto, una persona nueva quedaba guardada tal cual se
-      // escribió (ej. "juan perez"), distinto a como se ven los demás nombres en toda la app.
-      const nombre = formatearNombre(nombreCrudo);
-      const { data: existentes } = await supabase.from('empleados').select('id, nombre');
-      const igual = (existentes || []).find(x => normalizarNombre(x.nombre) === normalizarNombre(nombre));
-      let id = igual?.id;
-      if (!id) {
-        const { data, error } = await supabase.from('empleados').insert({ nombre }).select('id').single();
-        if (error) { alert('No se pudo agregar: ' + error.message); e.target.value = ''; return; }
-        id = data.id;
-      }
-      await cargarEmpleados();
-      e.target.value = id;
+    const agregarPersonaInline = configurarAgregarInline({
+      selectId: 'select-empleado', contenedorId: 'nueva-persona', inputId: 'nueva-persona-input',
+      guardarId: 'nueva-persona-guardar', cancelarId: 'nueva-persona-cancelar', valorDisparador: '__nueva__',
+      guardar: async (nombreCrudo) => {
+        // Mismo formato "Nombre Propio" que se le da a cliente_nombre en Reservas y a socio en
+        // este mismo archivo (formatearNombre) — sin esto, una persona nueva quedaba guardada tal
+        // cual se escribió (ej. "juan perez"), distinto a como se ven los demás nombres en la app.
+        const nombre = formatearNombre(nombreCrudo);
+        const { data: existentes } = await supabase.from('empleados').select('id, nombre');
+        const igual = (existentes || []).find(x => normalizarNombre(x.nombre) === normalizarNombre(nombre));
+        let id = igual?.id;
+        if (!id) {
+          const { data, error } = await supabase.from('empleados').insert({ nombre }).select('id').single();
+          if (error) { alert('No se pudo agregar: ' + error.message); return null; }
+          id = data.id;
+        }
+        await cargarEmpleados();
+        return id;
+      },
     });
 
-    function refrescarPorPersona() { if (ppCargado) cargarPorPersona(); }
+    function refrescarPorPersona() { return ppCargado ? cargarPorPersona() : Promise.resolve(); }
 
     async function cargarPorPersona() {
       ppCargado = true;
@@ -862,11 +936,12 @@
       if (c) mostrarDetallePP(Number(c.dataset.mes), c.dataset.persona);
       else if (m) mostrarDetallePP(Number(m.dataset.mes), null);
     });
-    document.getElementById('pp-detalle-cerrar').addEventListener('click', () => document.getElementById('pp-detalle').classList.add('hidden'));
+    document.getElementById('pp-detalle-cerrar').addEventListener('click', () => { ultimoDetalleAbierto = null; document.getElementById('pp-detalle').classList.add('hidden'); });
     document.getElementById('pp-prev').addEventListener('click', () => { anioPP--; cargarPorPersona(); });
     document.getElementById('pp-next').addEventListener('click', () => { anioPP++; cargarPorPersona(); });
 
     function mostrarDetallePP(mes, persona) {
+      ultimoDetalleAbierto = { mes, persona };
       const lista = gastosVisibles().filter(g => Number(g.fecha.slice(5, 7)) - 1 === mes && (persona === null || nombrePersona(g) === persona));
       const total = lista.reduce((s, g) => s + Number(g.monto || 0), 0);
       document.getElementById('pp-detalle-titulo').textContent =
@@ -879,7 +954,7 @@
           </div>
           <div class="flex items-center gap-3 shrink-0">
             <span class="font-medium">${money(g.monto)}</span>
-            <button type="button" data-id="${g.id}" class="pp-editar text-xs text-slate-500 hover:text-slate-900">Editar</button>
+            <button type="button" data-id="${g.id}" class="pp-editar text-xs text-slate-600 border border-slate-300 rounded-lg px-2 py-1 hover:bg-slate-50 hover:text-slate-900">Editar</button>
           </div>
         </div>`).join('') || '<p class="text-sm text-slate-400 py-2">Sin gastos.</p>';
       const det = document.getElementById('pp-detalle');
@@ -891,6 +966,9 @@
       if (!b) return;
       const { data: g, error } = await supabase.from('gastos').select('*').eq('id', b.dataset.id).single();
       if (error) { alert('No se pudo abrir el gasto: ' + error.message); return; }
+      // Se recuerda qué mes/persona estaba mostrando el panel para reabrirlo después de guardar
+      // (ver formGasto submit/eliminar) — si no, pintarPorPersona() lo cierra solo al repintar.
+      detalleReabrirPP = ultimoDetalleAbierto;
       abrirModalGasto(g);
     });
 
@@ -1127,29 +1205,75 @@
       }
     });
 
-    // ---- Lista de socios (para el datalist de autocompletado) ----
+    // ---- Lista de socios (opciones de los <select> "Socio" en Activos y en Capital) ----
     // Deduplicado por nombre normalizado (sin acentos/mayúsculas/espacios extra) — si no, "Juan
-    // Pérez" y "juan perez " aparecerían como dos socios distintos en el autocompletado, lo que
+    // Pérez" y "juan perez " aparecerían como dos socios distintos en las opciones, lo que
     // fomentaba justo la inconsistencia que esto debería evitar.
     async function actualizarListaSocios() {
       // Antes esta consulta no tenía ningún order(): Postgres no garantiza un orden estable sin
       // uno, así que de qué variante de mayúsculas/acentos de un mismo socio "ganaba" como opción
-      // del autocompletado podía cambiar entre una carga de página y otra, e incluso no coincidir
-      // con la que se muestra en la tabla de abajo (que sí ordena por fecha descendente) — el
-      // mismo socio se veía escrito distinto en el autocompletado que en el resto de la pestaña.
-      // Se ordena igual que las tablas (fecha descendente) para que ambas vistas usen siempre la
-      // grafía más reciente.
+      // podía cambiar entre una carga de página y otra, e incluso no coincidir con la que se
+      // muestra en la tabla de abajo (que sí ordena por fecha descendente) — el mismo socio se
+      // veía escrito distinto en el selector que en el resto de la pestaña. Se ordena igual que
+      // las tablas (fecha descendente) para que ambas vistas usen siempre la grafía más reciente.
       const { data, error } = await supabase.from('movimientos_capital').select('socio, fecha').not('socio', 'is', null).order('fecha', { ascending: false });
       if (error) { console.error(error); return; }
       const porNorm = new Map();
       (data || []).forEach(r => { if (r.socio && !porNorm.has(normalizarNombre(r.socio))) porNorm.set(normalizarNombre(r.socio), r.socio); });
       const nombres = [...porNorm.values()].sort();
-      document.getElementById('lista-socios').innerHTML = nombres.map(n => `<option value="${escapeHtml(n)}">`).join('');
+      const opcionesNombres = nombres.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+      const opcionNueva = '<option value="__nuevo__">➕ Agregar socio nuevo…</option>';
+      document.getElementById('select-socio-activo').innerHTML =
+        '<option value="">— Ninguno, lo pagó la empresa —</option>' + opcionesNombres + opcionNueva;
+      document.getElementById('select-socio-capital').innerHTML =
+        '<option value="" disabled selected>Selecciona un socio...</option>' + opcionesNombres + opcionNueva;
+    }
+
+    // "Agregar socio nuevo…" en Activos/Capital no inserta nada por sí solo (socio es un campo de
+    // texto en movimientos_capital, no una tabla aparte): solo agrega la opción al select, ya
+    // formateada como "Nombre Propio"; se guarda de verdad hasta que se guarde el formulario.
+    function agregarOpcionSocio(selectId, nombreCrudo) {
+      const nombre = formatearNombre(nombreCrudo);
+      const select = document.getElementById(selectId);
+      let opt = [...select.options].find(o => o.value === nombre);
+      if (!opt) {
+        opt = document.createElement('option');
+        opt.value = nombre; opt.textContent = nombre;
+        select.insertBefore(opt, select.querySelector('option[value="__nuevo__"]'));
+      }
+      return nombre;
+    }
+    const agregarSocioActivoInline = configurarAgregarInline({
+      selectId: 'select-socio-activo', contenedorId: 'nuevo-socio-activo', inputId: 'nuevo-socio-activo-input',
+      guardarId: 'nuevo-socio-activo-guardar', cancelarId: 'nuevo-socio-activo-cancelar', valorDisparador: '__nuevo__',
+      guardar: async (nombreCrudo) => agregarOpcionSocio('select-socio-activo', nombreCrudo),
+    });
+    const agregarSocioCapitalInline = configurarAgregarInline({
+      selectId: 'select-socio-capital', contenedorId: 'nuevo-socio-capital', inputId: 'nuevo-socio-capital-input',
+      guardarId: 'nuevo-socio-capital-guardar', cancelarId: 'nuevo-socio-capital-cancelar', valorDisparador: '__nuevo__',
+      guardar: async (nombreCrudo) => agregarOpcionSocio('select-socio-capital', nombreCrudo),
+    });
+
+    // Selecciona en un <select> de socio el valor guardado en un registro existente. Si ese
+    // nombre no coincide EXACTO con ninguna opción actual (ej. una grafía antigua distinta a la
+    // más reciente que actualizarListaSocios() usa para deduplicar), se agrega como opción extra
+    // para no perder ni cambiar el dato ya guardado — sin esto, el select se vería vacío/sin
+    // selección al editar un registro así, aunque el dato siguiera intacto en la base de datos.
+    function seleccionarSocio(selectId, nombre) {
+      const select = document.getElementById(selectId);
+      if (!nombre) { select.value = ''; return; }
+      if (![...select.options].some(o => o.value === nombre)) {
+        const opt = document.createElement('option');
+        opt.value = nombre; opt.textContent = nombre;
+        select.insertBefore(opt, select.querySelector('option[value="__nuevo__"]'));
+      }
+      select.value = nombre;
     }
 
     // ---- Activos y pasivos ----
     const modalActivo = document.getElementById('modal-activo');
     const formActivo = document.getElementById('form-activo');
+    let activosActuales = []; // última carga de activos/pasivos (ver btn-editar-activo: evita volver a pedirla a Supabase)
 
     async function cargarActivos() {
       document.getElementById('tabla-activos').innerHTML = '<tr><td colspan="7" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
@@ -1160,6 +1284,7 @@
         document.getElementById('tabla-activos').innerHTML = '<tr><td colspan="7" class="py-6 text-center text-rose-500">No se pudieron cargar los activos. Intenta recargar la página.</td></tr>';
         return;
       }
+      activosActuales = data || []; // para que btn-editar-activo no tenga que volver a consultar la base de datos
       const totalActivos = (data || []).filter(r => r.tipo === 'activo').reduce((s, r) => s + Number(r.monto || 0), 0);
       const totalPasivos = (data || []).filter(r => r.tipo === 'pasivo').reduce((s, r) => s + Number(r.monto || 0), 0);
       document.getElementById('total-activos').textContent = money(totalActivos);
@@ -1183,9 +1308,10 @@
       `).join('') || '<tr><td colspan="7" class="py-6 text-center text-slate-400">Sin activos ni pasivos registrados</td></tr>';
 
       document.querySelectorAll('.btn-editar-activo').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const { data: r, error } = await supabase.from('movimientos_capital').select('*').eq('id', btn.dataset.id).single();
-          if (error) { alert('No se pudo abrir el activo/pasivo: ' + error.message); return; }
+        // La fila ya está en memoria (activosActuales, select('*') de la misma consulta que pintó
+        // esta tabla) — se reutiliza en vez de volver a pedirla a Supabase.
+        btn.addEventListener('click', () => {
+          const r = activosActuales.find(x => String(x.id) === btn.dataset.id);
           if (r) abrirModalActivo(r);
         });
       });
@@ -1202,10 +1328,12 @@
         formActivo.categoria.value = registro.categoria || '';
         formActivo.concepto.value = registro.concepto || '';
         formActivo.monto.value = registro.monto ?? '';
-        formActivo.socio.value = registro.socio || '';
+        seleccionarSocio('select-socio-activo', registro.socio || '');
       } else {
         formActivo.fecha.value = hoyLocal();
+        seleccionarSocio('select-socio-activo', '');
       }
+      agregarSocioActivoInline.resetear(formActivo.socio.value);
       modalActivo.classList.remove('hidden'); modalActivo.classList.add('flex');
     }
     function cerrarModalActivo() { modalActivo.classList.add('hidden'); modalActivo.classList.remove('flex'); }
@@ -1253,6 +1381,7 @@
     // ---- Capital de socios ----
     const modalCapital = document.getElementById('modal-capital');
     const formCapital = document.getElementById('form-capital');
+    let capitalActuales = []; // última carga de movimientos de capital (ver btn-editar-capital: evita volver a pedirla a Supabase)
 
     async function cargarCapital() {
       document.getElementById('tabla-capital').innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
@@ -1263,6 +1392,7 @@
         document.getElementById('tabla-capital').innerHTML = '<tr><td colspan="6" class="py-6 text-center text-rose-500">No se pudieron cargar los movimientos de capital. Intenta recargar la página.</td></tr>';
         return;
       }
+      capitalActuales = data || []; // para que btn-editar-capital no tenga que volver a consultar la base de datos
       const aportaciones = (data || []).filter(r => r.tipo === 'aportacion_capital');
       const retiros = (data || []).filter(r => r.tipo === 'retiro_capital');
       const totalAportado = aportaciones.reduce((s, r) => s + Number(r.monto || 0), 0);
@@ -1323,9 +1453,10 @@
       `).join('') || '<tr><td colspan="6" class="py-6 text-center text-slate-400">Sin movimientos de capital registrados</td></tr>';
 
       document.querySelectorAll('.btn-editar-capital').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const { data: r, error } = await supabase.from('movimientos_capital').select('*').eq('id', btn.dataset.id).single();
-          if (error) { alert('No se pudo abrir el movimiento de capital: ' + error.message); return; }
+        // La fila ya está en memoria (capitalActuales, select('*') de la misma consulta que pintó
+        // esta tabla) — se reutiliza en vez de volver a pedirla a Supabase.
+        btn.addEventListener('click', () => {
+          const r = capitalActuales.find(x => String(x.id) === btn.dataset.id);
           if (r) abrirModalCapital(r);
         });
       });
@@ -1338,13 +1469,14 @@
       document.getElementById('btn-eliminar-capital').classList.toggle('hidden', !registro);
       if (registro) {
         formCapital.tipo.value = registro.tipo;
-        formCapital.socio.value = registro.socio || '';
+        seleccionarSocio('select-socio-capital', registro.socio || '');
         formCapital.fecha.value = registro.fecha || '';
         formCapital.monto.value = registro.monto ?? '';
         formCapital.concepto.value = registro.concepto || '';
       } else {
         formCapital.fecha.value = hoyLocal();
       }
+      agregarSocioCapitalInline.resetear(formCapital.socio.value);
       modalCapital.classList.remove('hidden'); modalCapital.classList.add('flex');
     }
     function cerrarModalCapital() { modalCapital.classList.add('hidden'); modalCapital.classList.remove('flex'); }
