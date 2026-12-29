@@ -227,6 +227,15 @@
       renderDias(desde, hasta, entradas || [], salidas || [], sinFecha || [], modo === 'dia');
     }
 
+    // Mismo conteo que en reservas.html/index.html: "Rex, Fido y Luna" = 3 perros. La camioneta
+    // tiene cupo por perro, no por reserva, así que el conteo de transporte usa esto en vez de
+    // contar reservas (una reserva puede traer más de un perro).
+    function contarMascotas(texto) {
+      if (!texto || !texto.trim()) return 1;
+      const limpio = texto.replace(/[,()]+/g, ' ').replace(/\b(y|e)\b/gi, ' ');
+      return limpio.split(/\s+/).filter(Boolean).length || 1;
+    }
+
     function estatusBadge(estatus) {
       const map = {
         pagado: { clase: 'bg-emerald-100 text-emerald-700', texto: 'Pagado' },
@@ -339,9 +348,29 @@
           sals = sals.filter(r => r.transporte_salida);
         }
         if (ents.length === 0 && sals.length === 0) return '';
+
+        // Perros (no reservas) que la camioneta de DogsOut tiene que ir a recoger o llevar ese
+        // día, divididos por dirección — esto se cuenta sobre entradas/salidas sin filtrar por
+        // "Solo los que necesitan transporte", porque el resumen y la alerta son siempre sobre el
+        // transporte real, tenga o no activado ese filtro de visualización.
+        const perrosRecogida = entradas.filter(r => r.fecha_entrada === diaStr && r.transporte_entrada)
+          .reduce((s, r) => s + contarMascotas(r.mascota_nombre), 0);
+        const perrosLlevada = salidas.filter(r => r.fecha_salida === diaStr && r.transporte_salida)
+          .reduce((s, r) => s + contarMascotas(r.mascota_nombre), 0);
+        const totalTransporte = perrosRecogida + perrosLlevada;
+        const alertaTransporte = totalTransporte > 8;
+
         return `
-          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+          <div class="bg-white rounded-xl shadow-sm border ${alertaTransporte ? 'border-rose-300' : 'border-slate-200'} p-4">
             ${esVistaDia ? '' : `<p class="text-sm font-semibold text-slate-800 mb-2">${fmtDiaLargo(diaStr)}</p>`}
+            ${totalTransporte > 0 ? `
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3 px-3 py-2 rounded-lg ${alertaTransporte ? 'bg-rose-50' : 'bg-sky-50'}">
+                <span class="text-xs font-medium ${alertaTransporte ? 'text-rose-700' : 'text-sky-700'}">🚐 Recogida: <b>${perrosRecogida}</b> perro(s)</span>
+                <span class="text-xs font-medium ${alertaTransporte ? 'text-rose-700' : 'text-sky-700'}">🚐 Llevada: <b>${perrosLlevada}</b> perro(s)</span>
+                <span class="text-xs font-semibold ${alertaTransporte ? 'text-rose-700' : 'text-slate-500'}">= ${totalTransporte} en total</span>
+                ${alertaTransporte ? `<span class="text-xs font-semibold text-rose-700">⚠️ Más de 8 perros en transporte — revisa los viajes de la camioneta</span>` : ''}
+              </div>
+            ` : ''}
             ${ents.length ? `
               <p class="text-xs font-medium text-emerald-700 mt-2 mb-1">🚗 Llegan (${ents.length})</p>
               <div>${ents.map(r => filaReserva(r, 'entrada')).join('')}</div>
