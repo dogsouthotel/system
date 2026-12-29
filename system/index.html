@@ -25,6 +25,7 @@
   }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
 </head>
 <body class="bg-slate-50 min-h-screen">
   <div id="nav"></div>
@@ -110,6 +111,29 @@
       </div>
     </div>
 
+    <!-- Clientes recurrentes -->
+    <div data-seccion="clientes-recurrentes" data-tab="resumen">
+      <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
+        <span>⠿ Clientes recurrentes</span>
+        <div class="flex gap-1">
+          <button type="button" class="btn-subir-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▲ Subir</button>
+          <button type="button" class="btn-bajar-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▼ Bajar</button>
+        </div>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+          <button type="button" id="btn-ver-clientes-recurrentes" class="shrink-0 sm:w-48 text-left group">
+            <p class="text-xs text-slate-500">Clientes recurrentes <span title="Clientes con 2 o más reservas en todo el historial. Es un total acumulado, no cambia según el mes elegido arriba." class="cursor-help text-slate-400">ⓘ</span></p>
+            <p id="kpi-clientes-recurrentes" class="text-2xl font-semibold text-amber-600 mt-1 group-hover:underline">—</p>
+            <p class="text-xs mt-1 text-slate-400 group-hover:text-slate-500">Toca para ver quiénes →</p>
+          </button>
+          <div class="flex-1 min-w-0 h-20">
+            <canvas id="chart-clientes-recurrentes"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Calendario de ocupación del hotel -->
     <div data-seccion="calendario" data-tab="resumen">
       <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
@@ -131,6 +155,23 @@
           <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-indigo-500"></span>Hoy</span>
         </div>
         <div id="calendario-ocupacion" class="grid grid-cols-7 gap-1.5 text-center text-xs"></div>
+      </div>
+    </div>
+
+    <!-- Lista de clientes recurrentes -->
+    <div id="modal-recurrentes" class="hidden fixed inset-0 z-50 bg-black/40 items-center justify-center p-4">
+      <div class="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[85vh] flex flex-col">
+        <div class="flex items-start justify-between p-4 border-b border-slate-200">
+          <div>
+            <h3 class="font-semibold text-slate-800">Clientes recurrentes</h3>
+            <p id="modal-recurrentes-resumen" class="text-xs text-slate-500"></p>
+          </div>
+          <button type="button" id="modal-recurrentes-cerrar" class="text-slate-400 hover:text-slate-600 text-xl leading-none" aria-label="Cerrar">×</button>
+        </div>
+        <div class="p-3 border-b border-slate-100">
+          <input type="text" id="buscar-recurrente" placeholder="Buscar cliente..." class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400">
+        </div>
+        <div id="modal-recurrentes-lista" class="p-4 space-y-2 overflow-y-auto"></div>
       </div>
     </div>
 
@@ -285,6 +326,7 @@
 
     let filasFinanzas = [];
     let filasClientesNuevos = [];
+    let clientesRecurrentesTodos = [];
     let pendientesTodos = [];
     let modoTrimestre = 'normal';
     let reservasCalendario = [];
@@ -300,7 +342,7 @@
     // no algo que haya que compartir entre dispositivos). El orden se guarda por pestaña: cada
     // pestaña (Resumen/Finanzas/Balance) tiene su propia lista independiente.
     const SECCIONES_POR_TAB = {
-      resumen: ['kpis', 'clientes-nuevos', 'calendario', 'pendientes'],
+      resumen: ['kpis', 'clientes-nuevos', 'clientes-recurrentes', 'calendario', 'pendientes'],
       finanzas: ['charts', 'trimestres'],
       balance: ['balance'],
     };
@@ -594,7 +636,43 @@
     }
     document.getElementById('modal-dia-cerrar').addEventListener('click', cerrarDetalleDia);
     document.getElementById('modal-dia').addEventListener('click', (e) => { if (e.target.id === 'modal-dia') cerrarDetalleDia(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarDetalleDia(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { cerrarDetalleDia(); cerrarListaRecurrentes(); } });
+
+    // Lista de clientes recurrentes (clic en el KPI "Clientes recurrentes").
+    function renderListaRecurrentes(lista, { buscando }) {
+      document.getElementById('modal-recurrentes-resumen').textContent = clientesRecurrentesTodos.length
+        ? `${clientesRecurrentesTodos.length} cliente(s) con 2 o más reservas en todo el historial`
+        : '';
+      document.getElementById('modal-recurrentes-lista').innerHTML = lista.map(c => {
+        const abre = puedeAbrirReservas.valor ? `a href="reservas.html?buscar=${encodeURIComponent(c.nombre || '')}"` : 'div';
+        const cierra = puedeAbrirReservas.valor ? 'a' : 'div';
+        return `<${abre} class="block border border-slate-200 rounded-lg p-3 ${puedeAbrirReservas.valor ? 'hover:bg-slate-50' : ''}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-medium text-slate-800">${escapeHtml(c.nombre) || '—'}</span>
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">${c.num_reservas} reservas</span>
+          </div>
+          <div class="text-xs text-slate-500 mt-1">Primera: ${fmtDate(c.primera_reserva)} · Última: ${fmtDate(c.ultima_reserva)}</div>
+        </${cierra}>`;
+      }).join('') || `<p class="text-sm text-slate-400 text-center py-4">${buscando ? 'Sin resultados' : 'Todavía no hay clientes recurrentes'}</p>`;
+    }
+    function abrirListaRecurrentes() {
+      renderListaRecurrentes(clientesRecurrentesTodos, { buscando: false });
+      document.getElementById('buscar-recurrente').value = '';
+      const m = document.getElementById('modal-recurrentes');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function cerrarListaRecurrentes() {
+      const m = document.getElementById('modal-recurrentes');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+    document.getElementById('btn-ver-clientes-recurrentes').addEventListener('click', abrirListaRecurrentes);
+    document.getElementById('modal-recurrentes-cerrar').addEventListener('click', cerrarListaRecurrentes);
+    document.getElementById('modal-recurrentes').addEventListener('click', (e) => { if (e.target.id === 'modal-recurrentes') cerrarListaRecurrentes(); });
+    document.getElementById('buscar-recurrente').addEventListener('input', (e) => {
+      const q = normalizarTexto(e.target.value);
+      const filtrados = q ? clientesRecurrentesTodos.filter(c => normalizarTexto(c.nombre).includes(q)) : clientesRecurrentesTodos;
+      renderListaRecurrentes(filtrados, { buscando: !!q });
+    });
 
     function abrirDetalleDia(fecha) {
       const delDia = reservasCalendario.filter(r => r.fecha_entrada <= fecha && r.fecha_salida >= fecha)
@@ -692,6 +770,8 @@
         { data: cats, error: errCats },
         { data: capital, error: errCapital },
         { data: clientesNuevos, error: errClientesNuevos },
+        { data: clientesRecurrentes, error: errClientesRecurrentes },
+        { data: clientesRecurrentesMes, error: errClientesRecurrentesMes },
       ] = await Promise.all([
         supabase.from('tarifas').select('valor').eq('clave', 'capacidad_hotel_perros').maybeSingle(),
         supabase.from('vista_finanzas_mensual').select('*').order('mes'),
@@ -699,6 +779,8 @@
         supabase.from('vista_gastos_por_categoria').select('*'),
         supabase.from('movimientos_capital').select('*').order('fecha', { ascending: false }),
         supabase.from('vista_clientes_nuevos_mensual').select('*').order('mes'),
+        supabase.from('vista_clientes_recurrentes').select('*'),
+        supabase.from('vista_clientes_recurrentes_mensual').select('*').order('mes'),
       ]);
       if (errCapacidad) mostrarErrorDashboard(errCapacidad);
       capacidadHotel = Number(tarifaCapacidad?.valor || 0);
@@ -710,6 +792,11 @@
 
       if (errClientesNuevos) mostrarErrorDashboard(errClientesNuevos);
       filasClientesNuevos = clientesNuevos || [];
+
+      if (errClientesRecurrentes) mostrarErrorDashboard(errClientesRecurrentes);
+      clientesRecurrentesTodos = clientesRecurrentes || [];
+      document.getElementById('kpi-clientes-recurrentes').textContent = clientesRecurrentesTodos.length;
+      renderListaRecurrentes(clientesRecurrentesTodos, { buscando: false });
 
       const hoy = new Date();
       const mesInicial = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
@@ -746,6 +833,7 @@
       const trendClientes = filasClientesNuevos.slice(-12);
       new Chart(document.getElementById('chart-clientes-nuevos'), {
         type: 'bar',
+        plugins: [ChartDataLabels],
         data: {
           labels: trendClientes.map(r => fmtMes(r.mes)),
           datasets: [{ data: trendClientes.map(r => r.cantidad), backgroundColor: '#6366f1', borderRadius: 3 }],
@@ -753,10 +841,53 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => `${ctx.parsed.y} cliente(s) nuevo(s)` } } },
+          layout: { padding: { top: 14 } },
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: (ctx) => `${ctx.parsed.y} cliente(s) nuevo(s)` } },
+            datalabels: { anchor: 'end', align: 'end', offset: 2, color: '#4338ca', font: { size: 10, weight: 'bold' }, formatter: (v) => v || '' },
+          },
           scales: {
             x: { ticks: { maxRotation: 0, autoSkipPadding: 8, font: { size: 10 } }, grid: { display: false } },
             y: { display: false, beginAtZero: true },
+          },
+        },
+      });
+
+      // Clientes recurrentes acumulados por mes (últimos 12 meses): a partir de cuántos clientes
+      // cruzaron el umbral de "recurrente" (su 2a reserva) cada mes, se arma la suma acumulada —
+      // así la gráfica muestra el crecimiento de la base de clientes leales, no solo altas sueltas
+      // por mes. El total acumulado al final siempre coincide con kpi-clientes-recurrentes.
+      if (errClientesRecurrentesMes) mostrarErrorDashboard(errClientesRecurrentesMes);
+      let acumuladoRecurrentes = 0;
+      const serieRecurrentes = (clientesRecurrentesMes || []).map(r => {
+        acumuladoRecurrentes += Number(r.nuevos_recurrentes || 0);
+        return { mes: r.mes, acumulado: acumuladoRecurrentes };
+      });
+      const trendRecurrentes = serieRecurrentes.slice(-12);
+      new Chart(document.getElementById('chart-clientes-recurrentes'), {
+        type: 'line',
+        plugins: [ChartDataLabels],
+        data: {
+          labels: trendRecurrentes.map(r => fmtMes(r.mes)),
+          datasets: [{
+            data: trendRecurrentes.map(r => r.acumulado),
+            borderColor: '#d97706', backgroundColor: 'rgba(217,119,6,0.1)',
+            fill: true, tension: 0.3, pointRadius: 2, pointBackgroundColor: '#d97706',
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 14 } },
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: (ctx) => `${ctx.parsed.y} cliente(s) recurrente(s) acumulados` } },
+            datalabels: { align: 'top', offset: 4, color: '#92400e', font: { size: 10, weight: 'bold' }, formatter: (v) => v || '' },
+          },
+          scales: {
+            x: { ticks: { maxRotation: 0, autoSkipPadding: 8, font: { size: 10 } }, grid: { display: false } },
+            y: { display: false, beginAtZero: false },
           },
         },
       });
