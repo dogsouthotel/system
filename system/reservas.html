@@ -333,6 +333,12 @@
           <label class="block text-xs text-slate-500 mb-1">Nombre</label>
           <input id="perfil-perro-nombre" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Fotos para identificarlo (hasta 3)</label>
+          <div id="perfil-fotos" class="flex gap-2 flex-wrap"></div>
+          <input type="file" id="perfil-foto-input" accept="image/*" capture="environment" class="hidden">
+          <p id="perfil-fotos-estado" class="text-xs text-slate-400 mt-1"></p>
+        </div>
         <div>
           <label class="block text-xs text-slate-500 mb-1">Raza <span id="ast-mascota-raza" class="text-rose-500">*</span></label>
           <input id="perfil-raza" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2">
@@ -2035,7 +2041,7 @@
     async function cargarPerrosDeCliente(clienteId) {
       if (!clienteId) { perrosClienteActual = []; renderizarPerros([]); return; }
       const { data } = await supabase.from('mascotas')
-        .select('id, nombre, raza, sexo, esterilizado, fecha_nacimiento_aprox, peso_aprox_kg, temperamento, alergias, notas, vacunas_fecha, vacunas_frecuencia_meses')
+        .select('id, nombre, raza, sexo, esterilizado, fecha_nacimiento_aprox, peso_aprox_kg, temperamento, alergias, notas, vacunas_fecha, vacunas_frecuencia_meses, fotos_perfil')
         .eq('cliente_id', clienteId).order('nombre');
       perrosClienteActual = data || [];
       renderizarPerros(perrosClienteActual);
@@ -2061,6 +2067,7 @@
         cb.checked = temperamentoActual.includes(cb.value);
       });
       actualizarAvisoVacunaPerfil();
+      cargarFotosPerfil(perro.fotos_perfil || []);
       modal.classList.remove('hidden'); modal.classList.add('flex');
     }
 
@@ -2081,6 +2088,119 @@
     document.getElementById('perfil-vacuna-fecha').addEventListener('change', actualizarAvisoVacunaPerfil);
     document.getElementById('perfil-vacuna-frecuencia').addEventListener('input', actualizarAvisoVacunaPerfil);
 
+    // Fotos de identificación del perro (hasta 3), guardadas en el bucket privado
+    // fotos-perfil-mascota (distinto del bucket/tabla de fotos.html, que es para fotos/videos
+    // sueltos etiquetados con varios perros). Aquí solo se guardan las rutas en
+    // mascotas.fotos_perfil; las imágenes se ven con URLs firmadas, porque el bucket es privado.
+    const BUCKET_FOTOS_PERFIL = 'fotos-perfil-mascota';
+    let perfilFotosRutas = []; // rutas del perro actualmente abierto en el modal
+    let perfilFotosMapaUrls = {}; // ruta -> URL firmada, para el perro actual
+
+    async function cargarFotosPerfil(rutas) {
+      perfilFotosRutas = rutas || [];
+      perfilFotosMapaUrls = {};
+      const estado = document.getElementById('perfil-fotos-estado');
+      if (!perfilFotosRutas.length) { renderizarFotosPerfil(); return; }
+      estado.textContent = 'Cargando fotos…';
+      const { data, error } = await supabase.storage.from(BUCKET_FOTOS_PERFIL).createSignedUrls(perfilFotosRutas, 3600);
+      estado.textContent = '';
+      if (!error && data) {
+        data.forEach(d => { if (d.signedUrl && !d.error) perfilFotosMapaUrls[d.path] = d.signedUrl; });
+      }
+      renderizarFotosPerfil();
+    }
+
+    function renderizarFotosPerfil() {
+      const cont = document.getElementById('perfil-fotos');
+      const slots = perfilFotosRutas.map(ruta => `
+        <div class="relative w-20 h-20 rounded-lg overflow-hidden border border-slate-200 bg-slate-100">
+          ${perfilFotosMapaUrls[ruta] ? `<img src="${perfilFotosMapaUrls[ruta]}" class="w-full h-full object-cover" alt="Foto del perro">` : ''}
+          <button type="button" data-ruta="${escapeHtml(ruta)}" class="btn-quitar-foto-perfil absolute top-0.5 right-0.5 bg-black/60 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs leading-none">×</button>
+        </div>
+      `);
+      if (perfilFotosRutas.length < 3) {
+        slots.push(`<button type="button" id="btn-agregar-foto-perfil" class="w-20 h-20 rounded-lg border-2 border-dashed border-slate-300 text-slate-400 hover:border-slate-400 hover:text-slate-500 flex items-center justify-center text-2xl">+</button>`);
+      }
+      cont.innerHTML = slots.join('');
+      const btnAgregar = document.getElementById('btn-agregar-foto-perfil');
+      if (btnAgregar) btnAgregar.addEventListener('click', () => document.getElementById('perfil-foto-input').click());
+      cont.querySelectorAll('.btn-quitar-foto-perfil').forEach(btn => {
+        btn.addEventListener('click', () => quitarFotoPerfil(btn.dataset.ruta));
+      });
+    }
+
+    async function guardarFotosPerfil(rutasNuevas) {
+      const mascotaId = document.getElementById('perfil-perro-id').value;
+      const { error } = await supabase.from('mascotas').update({ fotos_perfil: rutasNuevas }).eq('id', mascotaId);
+      if (error) { alert('No se pudo actualizar la lista de fotos: ' + error.message); return false; }
+      const perro = perrosClienteActual.find(p => p.id === mascotaId);
+      if (perro) perro.fotos_perfil = rutasNuevas;
+      return true;
+    }
+
+    async function quitarFotoPerfil(ruta) {
+      const ok = await pedirConfirmacion('¿Quitar esta foto?', 'Sí, quitar');
+      if (!ok) return;
+      const estado = document.getElementById('perfil-fotos-estado');
+      estado.textContent = 'Quitando foto…';
+      const { error: errBorrar } = await supabase.storage.from(BUCKET_FOTOS_PERFIL).remove([ruta]);
+      if (errBorrar) { estado.textContent = ''; alert('No se pudo borrar la foto: ' + errBorrar.message); return; }
+      const rutasNuevas = perfilFotosRutas.filter(r => r !== ruta);
+      const ok2 = await guardarFotosPerfil(rutasNuevas);
+      estado.textContent = '';
+      if (!ok2) return;
+      await cargarFotosPerfil(rutasNuevas);
+    }
+
+    // Reduce tamaño y peso antes de subir: una foto de celular sin comprimir puede pesar varios
+    // MB, y Supabase (plan gratis) solo da 1 GB de almacenamiento total para todo el proyecto.
+    function comprimirImagenPerfil(archivo, maxLado = 1000, calidad = 0.82) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(archivo);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          let { width, height } = img;
+          if (width > maxLado || height > maxLado) {
+            if (width >= height) { height = Math.round(height * maxLado / width); width = maxLado; }
+            else { width = Math.round(width * maxLado / height); height = maxLado; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width; canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+          canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('No se pudo procesar la imagen')), 'image/jpeg', calidad);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo leer la imagen')); };
+        img.src = url;
+      });
+    }
+
+    document.getElementById('perfil-foto-input').addEventListener('change', async (e) => {
+      const archivo = e.target.files[0];
+      e.target.value = ''; // permite elegir el mismo archivo otra vez después
+      if (!archivo) return;
+      if (!archivo.type.startsWith('image/')) { alert('Elige un archivo de imagen.'); return; }
+      if (perfilFotosRutas.length >= 3) { alert('Ya hay 3 fotos; quita una para agregar otra.'); return; }
+      const mascotaId = document.getElementById('perfil-perro-id').value;
+      if (!mascotaId) return;
+      const estado = document.getElementById('perfil-fotos-estado');
+      estado.textContent = 'Subiendo foto…';
+      try {
+        const blob = await comprimirImagenPerfil(archivo);
+        const ruta = `${mascotaId}/${Date.now()}.jpg`;
+        const { error: errSubir } = await supabase.storage.from(BUCKET_FOTOS_PERFIL).upload(ruta, blob, { contentType: 'image/jpeg' });
+        if (errSubir) { alert('No se pudo subir la foto: ' + errSubir.message); return; }
+        const rutasNuevas = [...perfilFotosRutas, ruta];
+        const ok = await guardarFotosPerfil(rutasNuevas);
+        if (!ok) { await supabase.storage.from(BUCKET_FOTOS_PERFIL).remove([ruta]); return; }
+        await cargarFotosPerfil(rutasNuevas);
+      } catch (err) {
+        alert('No se pudo procesar la foto: ' + err.message);
+      } finally {
+        estado.textContent = '';
+      }
+    });
+
     function cerrarPerfilPerro() {
       const modal = document.getElementById('modal-perfil-perro');
       modal.classList.add('hidden'); modal.classList.remove('flex');
@@ -2095,6 +2215,11 @@
       if (!ok) return;
       const { error } = await supabase.from('mascotas').delete().eq('id', id);
       if (error) { alert(error.message); return; }
+      // No dejar sus fotos huérfanas ocupando espacio (Supabase plan gratis: 1 GB en total).
+      if (perfilFotosRutas.length) {
+        const { error: errFotos } = await supabase.storage.from(BUCKET_FOTOS_PERFIL).remove(perfilFotosRutas);
+        if (errFotos) console.error('No se pudieron borrar las fotos del perro eliminado', errFotos);
+      }
       perrosClienteActual = perrosClienteActual.filter(p => p.id !== id);
       renderizarPerros(perrosClienteActual);
       actualizarMascotaDesdeCheckboxes();
