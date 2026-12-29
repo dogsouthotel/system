@@ -251,6 +251,30 @@
       return 'bg-white shadow-sm text-slate-700';
     }
 
+    // Mismo motivo que NIVELES_CAMPO arriba (temporal dead zone): cargarUsuarios() y
+    // cargarBitacora(), llamadas desde el bloque de arranque de abajo, usan estas variables —
+    // declaradas más abajo en el archivo, truenan con "Cannot access before initialization" en
+    // cuanto el bloque de arranque las ejecuta, aunque esas funciones vivan hasta el final.
+    const PAGINAS = [
+      { key: 'dashboard', label: 'Dashboard', emoji: '📊', color: 'bg-blue-50 border-blue-300 text-blue-700' },
+      { key: 'reservas', label: 'Reservas', emoji: '🐾', color: 'bg-emerald-50 border-emerald-300 text-emerald-700' },
+      { key: 'calendario', label: 'Calendario', emoji: '📅', color: 'bg-amber-50 border-amber-300 text-amber-700' },
+      { key: 'gastos', label: 'Gastos', emoji: '💰', color: 'bg-rose-50 border-rose-300 text-rose-700' },
+      { key: 'transporte', label: 'Transporte', emoji: '🚐', color: 'bg-sky-50 border-sky-300 text-sky-700' },
+      { key: 'ajustes', label: 'Ajustes', emoji: '⚙️', color: 'bg-violet-50 border-violet-300 text-violet-700' },
+    ];
+
+    let usuariosActuales = [];
+    let miIdActual = null;
+    let paginaBitacora = 0;
+    const BITACORA_PAGE = 50;
+    const TABLAS_BITACORA = { reservas: 'Reserva', gastos: 'Gasto', movimientos_capital: 'Capital' };
+    const ACCIONES_BITACORA = {
+      insert: { etiqueta: 'Creó', clase: 'bg-emerald-100 text-emerald-700' },
+      update: { etiqueta: 'Editó', clase: 'bg-amber-100 text-amber-700' },
+      delete: { etiqueta: 'Eliminó', clase: 'bg-rose-100 text-rose-700' },
+    };
+
     const acceso = await requireAccess('ajustes');
     // Usuarios (crear cuentas, dar permisos, cambiar contraseñas, ver la bitácora) sigue siendo
     // solo para administradores, aunque ahora viva como pestaña aquí dentro: alguien con 'ajustes'
@@ -641,26 +665,8 @@
     document.getElementById('festivo-nombre').addEventListener('keydown', (e) => { if (e.key === 'Enter') agregarFestivo(); });
 
     // --- Usuarios (pestaña solo para administradores) ---
-
-    const PAGINAS = [
-      { key: 'dashboard', label: 'Dashboard', emoji: '📊', color: 'bg-blue-50 border-blue-300 text-blue-700' },
-      { key: 'reservas', label: 'Reservas', emoji: '🐾', color: 'bg-emerald-50 border-emerald-300 text-emerald-700' },
-      { key: 'calendario', label: 'Calendario', emoji: '📅', color: 'bg-amber-50 border-amber-300 text-amber-700' },
-      { key: 'gastos', label: 'Gastos', emoji: '💰', color: 'bg-rose-50 border-rose-300 text-rose-700' },
-      { key: 'transporte', label: 'Transporte', emoji: '🚐', color: 'bg-sky-50 border-sky-300 text-sky-700' },
-      { key: 'ajustes', label: 'Ajustes', emoji: '⚙️', color: 'bg-violet-50 border-violet-300 text-violet-700' },
-    ];
-
-    let usuariosActuales = [];
-    let miIdActual = null;
-    let paginaBitacora = 0;
-    const BITACORA_PAGE = 50;
-    const TABLAS_BITACORA = { reservas: 'Reserva', gastos: 'Gasto', movimientos_capital: 'Capital' };
-    const ACCIONES_BITACORA = {
-      insert: { etiqueta: 'Creó', clase: 'bg-emerald-100 text-emerald-700' },
-      update: { etiqueta: 'Editó', clase: 'bg-amber-100 text-amber-700' },
-      delete: { etiqueta: 'Eliminó', clase: 'bg-rose-100 text-rose-700' },
-    };
+    // PAGINAS, usuariosActuales, miIdActual, paginaBitacora, BITACORA_PAGE, TABLAS_BITACORA y
+    // ACCIONES_BITACORA se declaran arriba, junto con NIVELES_CAMPO (ver el comentario ahí).
 
     // Modal para cambiar contraseña (antes usaba prompt()/alert() nativos del navegador, que
     // desentonaban con el resto de la app). A diferencia de pedirConfirmacion(), esta función
