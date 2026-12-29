@@ -10,6 +10,13 @@ const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const DOMINIO_USUARIO = 'dogsout.local';
 
+// Mismas claves que PAGINAS en ajustes.html (el único lugar donde el admin elige páginas para un
+// usuario) y que los nombres que tiene_pagina()/las políticas RLS reconocen (ver
+// 0002_permisos_usuarios.sql, 0034, 0042, 0052). Si el frontend mandara un typo (ej. "ajuste" en
+// vez de "ajustes") o un valor inventado, antes se guardaba tal cual sin dar ningún acceso real y
+// sin ningún aviso — el admin creía haber dado un permiso que en realidad no sirve para nada.
+const PAGINAS_VALIDAS = ['dashboard', 'reservas', 'calendario', 'gastos', 'transporte', 'ajustes'];
+
 // El navegador manda esta función desde otro origen (dogsouthotel.com, antes dogsouthotel.github.io),
 // así que el preflight OPTIONS y estos encabezados CORS son necesarios o el navegador bloquea la
 // llamada antes de que llegue aquí. Se restringe a los orígenes reales de la app (en vez de '*')
@@ -92,6 +99,10 @@ async function manejarPeticion(req, jsonResponse) {
     if (body.paginas_permitidas !== undefined) {
       if (!Array.isArray(body.paginas_permitidas) || !body.paginas_permitidas.every((p) => typeof p === 'string')) {
         return jsonResponse({ error: 'paginas_permitidas debe ser un arreglo de texto.' }, 400);
+      }
+      const desconocidas = body.paginas_permitidas.filter((p) => !PAGINAS_VALIDAS.includes(p));
+      if (desconocidas.length > 0) {
+        return jsonResponse({ error: `paginas_permitidas incluye valores que no son páginas reales: ${desconocidas.join(', ')}.` }, 400);
       }
       paginasPermitidas = body.paginas_permitidas;
     }

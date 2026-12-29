@@ -205,7 +205,7 @@
         const llega = r.fecha_entrada === fecha, sale = r.fecha_salida === fecha;
         const etiqueta = llega && sale ? 'Llega y sale hoy' : llega ? 'Llega hoy' : sale ? 'Sale hoy' : 'Hospedado';
         const color = llega ? 'bg-sky-100 text-sky-700' : sale ? 'bg-violet-100 text-violet-700' : 'bg-emerald-100 text-emerald-700';
-        const abre = puedeAbrirReservas.valor ? `a href="reservas.html?reserva=${r.id}"` : 'div';
+        const abre = puedeAbrirReservas.valor ? `a href="reservas.html?reserva=${encodeURIComponent(r.id)}"` : 'div';
         const cierra = puedeAbrirReservas.valor ? 'a' : 'div';
         return `<${abre} class="block border border-slate-200 rounded-lg p-3 ${puedeAbrirReservas.valor ? 'hover:bg-slate-50' : ''}">
           <div class="flex items-center justify-between gap-2">

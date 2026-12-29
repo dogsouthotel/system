@@ -536,6 +536,39 @@
     // esta app, ver memoria "bug-tdz-variables-top-level").
     let cargaReservasTokenActual = 0;
 
+    // Elementos y estado del modal de nueva/editar reserva, declarados aquí (antes del bloque
+    // de arranque) y no más abajo junto al resto del código del modal: el arranque puede abrir
+    // el modal de inmediato si la URL trae "?reserva=<id>" (enlace directo desde Calendario,
+    // Dashboard o Transporte, ver más abajo) — en ese momento el script todavía no había llegado
+    // a la parte de abajo donde estaban estas declaraciones y tronaba con "Cannot access 'form'
+    // before initialization" (mismo patrón de bug ya visto varias veces en esta app, ver memoria
+    // "bug-tdz-variables-top-level").
+    const modal = document.getElementById('modal');
+    const form = document.getElementById('form-reserva');
+    const cajaSugerencias = document.getElementById('cliente-sugerencias');
+    const notaCliente = document.getElementById('cliente-nota');
+    let clienteIdSeleccionado = null;
+    // Cliente al que ya estaba vinculada la reserva que se está editando (null si es nueva).
+    // Sirve para que, si el admin solo corrige el nombre a mano sin elegir otro cliente de la
+    // lista, se actualice ese mismo cliente en vez de crear uno duplicado.
+    let clienteIdReservaOriginal = null;
+    // Id del cliente CREADO (no solo elegido) por resolverClienteId() durante la sesión actual
+    // del modal — ej. al escribir un nombre nuevo y dar "+ Agregar perro"/"+ Agregar" teléfono
+    // antes de guardar la reserva. Si el usuario cancela el modal completo sin guardar, se usa
+    // para borrar ese cliente si quedó huérfano (ver limpiarClienteHuerfanoSiAplica()).
+    let clienteCreadoEnEstaSesion = null;
+    const selectCodigoTel = form.telefono_codigo;
+    const inputCodigoOtro = document.getElementById('telefono-codigo-otro');
+    const codigosConocidos = ['+52', '+1', '+34'];
+    const LARGOS_TELEFONO = { '+52': 10, '+1': 10, '+34': 9 };
+    const campoCalle = document.getElementById('direccion-calle');
+    const campoNumero = document.getElementById('direccion-numero');
+    const campoColonia = document.getElementById('direccion-colonia');
+    const campoCp = document.getElementById('direccion-cp');
+    const campoLinkMaps = document.getElementById('direccion-link-maps');
+    let telefonosClienteActual = [];
+    let perrosClienteActual = [];
+
     if (acceso) {
       // Si algo de esto falla (ej. un problema pasajero de red), antes se quedaba truncado en
       // silencio: la página se veía normal pero ningún botón de abajo (como "+ Nueva reserva")
@@ -936,13 +969,21 @@
         supabase.from('mascotas').select('id, nombre').eq('cliente_id', idMantener),
         supabase.from('mascotas').select('id, nombre').eq('cliente_id', idEliminar),
       ]);
+      // Si cualquiera de estos movimientos falla a medias (red, permisos) y no se revisa el
+      // error, el código seguiría hasta el delete() final de abajo y borraría al cliente
+      // duplicado con perros que en realidad nunca se movieron — los perdería de verdad, no solo
+      // los dejaría mal etiquetados. Por eso cada paso lanza si falla, para abortar antes de
+      // borrar nada.
       for (const perro of (perrosEliminar || [])) {
         const equivalente = (perrosMantener || []).find(p => normalizarNombre(p.nombre) === normalizarNombre(perro.nombre));
         if (equivalente) {
-          await supabase.from('reservas').update({ mascota_id: equivalente.id }).eq('mascota_id', perro.id);
-          await supabase.from('mascotas').delete().eq('id', perro.id);
+          const { error: errMover } = await supabase.from('reservas').update({ mascota_id: equivalente.id }).eq('mascota_id', perro.id);
+          if (errMover) throw errMover;
+          const { error: errBorrarPerro } = await supabase.from('mascotas').delete().eq('id', perro.id);
+          if (errBorrarPerro) throw errBorrarPerro;
         } else {
-          await supabase.from('mascotas').update({ cliente_id: idMantener }).eq('id', perro.id);
+          const { error: errMoverPerro } = await supabase.from('mascotas').update({ cliente_id: idMantener }).eq('id', perro.id);
+          if (errMoverPerro) throw errMoverPerro;
         }
       }
 
@@ -952,8 +993,13 @@
       ]);
       for (const tel of (telsEliminar || [])) {
         const yaExiste = (telsMantener || []).some(t => t.telefono === tel.telefono);
-        if (yaExiste) await supabase.from('telefonos').delete().eq('id', tel.id);
-        else await supabase.from('telefonos').update({ cliente_id: idMantener }).eq('id', tel.id);
+        if (yaExiste) {
+          const { error: errBorrarTel } = await supabase.from('telefonos').delete().eq('id', tel.id);
+          if (errBorrarTel) throw errBorrarTel;
+        } else {
+          const { error: errMoverTel } = await supabase.from('telefonos').update({ cliente_id: idMantener }).eq('id', tel.id);
+          if (errMoverTel) throw errMoverTel;
+        }
       }
 
       const { error: errorReservas } = await supabase.from('reservas').update({ cliente_id: idMantener, cliente_nombre: nombreFinal }).eq('cliente_id', idEliminar);
@@ -1290,6 +1336,13 @@
         input.addEventListener('change', async () => {
           const id = input.dataset.id;
           const campo = input.dataset.campo;
+          // El atributo min="0" del input es solo visual aquí (no está dentro de un <form> que
+          // valide al enviar) — sin este chequeo se podía guardar un anticipo/liquidación
+          // negativo (ej. al escribirlo a mano) y descuadrar el saldo y el estatus de pago.
+          if (input.value !== '' && Number(input.value) < 0) {
+            alert(`${campo === 'anticipo' ? 'El anticipo' : 'La liquidación'} no puede ser negativo. No se guardó el cambio.`);
+            return;
+          }
           const valor = input.value === '' ? null : Number(input.value);
           const { error } = await supabase.from('reservas').update({ [campo]: valor }).eq('id', id);
           if (error) { alert(error.message); return; }
@@ -1428,21 +1481,6 @@
       });
     });
 
-    const modal = document.getElementById('modal');
-    const form = document.getElementById('form-reserva');
-    const cajaSugerencias = document.getElementById('cliente-sugerencias');
-    const notaCliente = document.getElementById('cliente-nota');
-    let clienteIdSeleccionado = null;
-    // Cliente al que ya estaba vinculada la reserva que se está editando (null si es nueva).
-    // Sirve para que, si el admin solo corrige el nombre a mano sin elegir otro cliente de la
-    // lista, se actualice ese mismo cliente en vez de crear uno duplicado.
-    let clienteIdReservaOriginal = null;
-    // Id del cliente CREADO (no solo elegido) por resolverClienteId() durante la sesión actual
-    // del modal — ej. al escribir un nombre nuevo y dar "+ Agregar perro"/"+ Agregar" teléfono
-    // antes de guardar la reserva. Si el usuario cancela el modal completo sin guardar, se usa
-    // para borrar ese cliente si quedó huérfano (ver limpiarClienteHuerfanoSiAplica()).
-    let clienteCreadoEnEstaSesion = null;
-
     function mostrarNotaCliente(texto, tipo = 'ok') {
       if (!texto) { notaCliente.classList.add('hidden'); return; }
       notaCliente.textContent = texto;
@@ -1551,11 +1589,6 @@
     // 10 dígitos sin importar el país elegido, así que un teléfono español válido (9 dígitos)
     // siempre se marcaba como incorrecto. Para "Otro" (cualquier otro país) no se exige un largo
     // exacto, solo un rango razonable, porque no hay forma de saber de antemano el largo correcto.
-    const selectCodigoTel = form.telefono_codigo;
-    const inputCodigoOtro = document.getElementById('telefono-codigo-otro');
-    const codigosConocidos = ['+52', '+1', '+34'];
-    const LARGOS_TELEFONO = { '+52': 10, '+1': 10, '+34': 9 };
-
     function codigoTelActual() {
       return selectCodigoTel.value === 'otro' ? (inputCodigoOtro.value.trim() || '+52') : selectCodigoTel.value;
     }
@@ -1628,12 +1661,6 @@
     }
 
     // --- Dirección: campos separados (calle, número, colonia, código postal) combinados en un solo texto para guardar ---
-    const campoCalle = document.getElementById('direccion-calle');
-    const campoNumero = document.getElementById('direccion-numero');
-    const campoColonia = document.getElementById('direccion-colonia');
-    const campoCp = document.getElementById('direccion-cp');
-    const campoLinkMaps = document.getElementById('direccion-link-maps');
-
     campoCp.addEventListener('input', () => { campoCp.value = campoCp.value.replace(/\D/g, '').slice(0, 5); });
     [campoCalle, campoNumero, campoColonia, campoCp].forEach(el => el.addEventListener('change', actualizarAvisoDatosFaltantes));
 
@@ -1796,8 +1823,6 @@
     }
 
     // --- Teléfonos registrados del cliente (puede tener más de uno: el suyo, el de su pareja, etc.) ---
-    let telefonosClienteActual = [];
-
     // El pill del teléfono que esté aplicado AHORA mismo a esta reserva se marca con ✓ y fondo
     // oscuro, para que quede claro cuál es (antes no había ninguna marca, y como el mismo número
     // también aparece en los campos de abajo, parecía un duplicado sin sentido).
@@ -1900,8 +1925,6 @@
     });
 
     // --- Perros registrados del cliente, con casillas para marcar cuáles vienen en esta reserva ---
-    let perrosClienteActual = [];
-
     function textoMascotas(nombres) {
       if (nombres.length === 0) return '';
       if (nombres.length === 1) return nombres[0];
@@ -2504,6 +2527,14 @@
         }
         if (form.fecha_entrada.value && form.fecha_salida.value && form.fecha_salida.value < form.fecha_entrada.value) {
           mostrarAvisoBloqueante('La fecha de salida no puede ser antes de la fecha de entrada.');
+          return;
+        }
+        // Los campos de dinero tienen min="0" en el HTML, pero como el submit se maneja a mano
+        // (e.preventDefault() arriba impide que el navegador aplique esa validación nativa), sin
+        // este chequeo se podía guardar un anticipo o total negativo (ej. al escribirlo a mano o
+        // forzar la flechita hacia abajo) y descuadrar por completo el saldo/estatus de pago.
+        if (['anticipo', 'liquidacion', 'total'].some(campo => fd.get(campo) && Number(fd.get(campo)) < 0)) {
+          mostrarAvisoBloqueante('Anticipo, liquidación y total no pueden ser negativos.');
           return;
         }
         if (!(await validarTransporte())) return;

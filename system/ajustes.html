@@ -417,13 +417,16 @@
       });
     }
 
+    // elParaError siempre se manda desde las 3 llamadas reales de abajo (los switches de
+    // capacidad/domingos) — no se deja un alert() nativo de respaldo porque esta página ya no usa
+    // alert()/prompt() nativos en ningún otro lado (ver mostrarErrorInline arriba).
     async function guardarTarifaPorClave(clave, valorNumerico, elParaError) {
       const { error } = await supabase.from('tarifas').update({ valor: valorNumerico, updated_at: new Date().toISOString() }).eq('clave', clave);
       if (error) {
-        if (elParaError) mostrarErrorInline(elParaError, error.message); else alert(error.message);
+        mostrarErrorInline(elParaError, error.message);
         return false;
       }
-      if (elParaError) limpiarErrorInline(elParaError);
+      limpiarErrorInline(elParaError);
       return true;
     }
 
@@ -571,7 +574,11 @@
         </div>
       `).join('');
 
-      document.querySelectorAll('[data-clave]').forEach(grupo => {
+      // Se busca dentro de "cont" (#lista-campos-reserva), no en todo el document: las tarifas
+      // (otra pestaña, otra tabla) también usan "data-clave" en sus inputs, y un querySelectorAll
+      // sin acotar los recogería a ellos también si cargarTarifas() ya terminó de pintar su lista
+      // cuando esto corre (las dos cargan en paralelo en el arranque de la página).
+      cont.querySelectorAll('[data-clave]').forEach(grupo => {
         grupo.querySelectorAll('.btn-nivel-campo').forEach(btn => {
           btn.addEventListener('click', async () => {
             const botones = grupo.querySelectorAll('.btn-nivel-campo');

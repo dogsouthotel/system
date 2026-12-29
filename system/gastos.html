@@ -463,7 +463,10 @@
       function ocultar() { contenedor.classList.add('hidden'); }
       function mostrar() { contenedor.classList.remove('hidden'); input.value = ''; input.focus(); }
       select.addEventListener('change', () => {
-        if (select.value !== valorDisparador) { valorAnterior = select.value; return; }
+        // Si el usuario había elegido "➕ Agregar nuevo…" (el input inline quedó visible) y
+        // luego, sin pasar por "Cancelar", elige directamente una opción real del select, el
+        // input inline se quedaba abierto debajo aunque ya no aplicara. Se oculta aquí también.
+        if (select.value !== valorDisparador) { valorAnterior = select.value; ocultar(); return; }
         mostrar();
       });
       document.getElementById(cancelarId).addEventListener('click', () => { select.value = valorAnterior; ocultar(); });
@@ -779,6 +782,13 @@
       btn.disabled = true; // evita guardar el mismo gasto dos veces con un doble clic
       try {
         const fd = new FormData(formGasto);
+        // Si el usuario eligió "➕ Agregar persona nueva…" pero no llegó a escribir el nombre
+        // y darle "Guardar" (ahí abajo), el select se queda con este valor interno — guardarlo
+        // tal cual en empleado_id rompería la relación con "empleados" (no es un id real).
+        if (fd.get('empleado_id') === '__nueva__') {
+          alert('Termina de agregar la persona nueva (o da clic en "Cancelar") antes de guardar.');
+          return;
+        }
         const payload = {
           fecha: fd.get('fecha'),
           categoria_id: fd.get('categoria_id'),
@@ -1217,7 +1227,12 @@
       // veía escrito distinto en el selector que en el resto de la pestaña. Se ordena igual que
       // las tablas (fecha descendente) para que ambas vistas usen siempre la grafía más reciente.
       const { data, error } = await supabase.from('movimientos_capital').select('socio, fecha').not('socio', 'is', null).order('fecha', { ascending: false });
-      if (error) { console.error(error); return; }
+      // Antes, si esta consulta fallaba, se seguía de largo en silencio: los <select> de "Socio"
+      // en Activos y en Capital se quedaban vacíos (sin siquiera la opción "Agregar socio
+      // nuevo…") sin ningún aviso, y era imposible registrar un activo/pasivo o un movimiento de
+      // capital. Se lanza el error para que cargarActivos()/cargarCapital() (que llaman a esta
+      // función) muestren el mismo aviso de error que ya usan para su propia consulta principal.
+      if (error) throw error;
       const porNorm = new Map();
       (data || []).forEach(r => { if (r.socio && !porNorm.has(normalizarNombre(r.socio))) porNorm.set(normalizarNombre(r.socio), r.socio); });
       const nombres = [...porNorm.values()].sort();
@@ -1277,7 +1292,13 @@
 
     async function cargarActivos() {
       document.getElementById('tabla-activos').innerHTML = '<tr><td colspan="7" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
-      await actualizarListaSocios();
+      try {
+        await actualizarListaSocios();
+      } catch (err) {
+        console.error(err);
+        document.getElementById('tabla-activos').innerHTML = '<tr><td colspan="7" class="py-6 text-center text-rose-500">No se pudieron cargar los activos. Intenta recargar la página.</td></tr>';
+        return;
+      }
       const { data, error } = await supabase.from('movimientos_capital').select('*').in('tipo', ['activo', 'pasivo']).order('fecha', { ascending: false });
       if (error) {
         console.error(error);
@@ -1358,6 +1379,14 @@
       btn.disabled = true; // evita guardar el mismo activo/pasivo dos veces con un doble clic
       try {
         const fd = new FormData(formActivo);
+        // Si el usuario eligió "➕ Agregar socio nuevo…" pero no llegó a escribir el nombre y
+        // darle "Guardar" (ahí abajo), el select se queda con este valor interno — guardarlo tal
+        // cual como "socio" (un campo de texto libre) dejaría ese texto guardado como si fuera
+        // un nombre real de socio.
+        if (fd.get('socio') === '__nuevo__') {
+          alert('Termina de agregar el socio nuevo (o da clic en "Cancelar") antes de guardar.');
+          return;
+        }
         const payload = {
           tipo: fd.get('tipo'),
           fecha: fd.get('fecha'),
@@ -1385,7 +1414,13 @@
 
     async function cargarCapital() {
       document.getElementById('tabla-capital').innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
-      await actualizarListaSocios();
+      try {
+        await actualizarListaSocios();
+      } catch (err) {
+        console.error(err);
+        document.getElementById('tabla-capital').innerHTML = '<tr><td colspan="6" class="py-6 text-center text-rose-500">No se pudieron cargar los movimientos de capital. Intenta recargar la página.</td></tr>';
+        return;
+      }
       const { data, error } = await supabase.from('movimientos_capital').select('*').in('tipo', ['aportacion_capital', 'retiro_capital']).order('fecha', { ascending: false });
       if (error) {
         console.error(error);
@@ -1501,6 +1536,12 @@
       btn.disabled = true; // evita guardar el mismo movimiento dos veces con un doble clic
       try {
         const fd = new FormData(formCapital);
+        // Mismo caso que en el modal de activo/pasivo: si quedó seleccionado "➕ Agregar socio
+        // nuevo…" sin completarlo, no se guarda ese valor interno como si fuera un socio real.
+        if (fd.get('socio') === '__nuevo__') {
+          alert('Termina de agregar el socio nuevo (o da clic en "Cancelar") antes de guardar.');
+          return;
+        }
         const payload = {
           tipo: fd.get('tipo'),
           socio: formatearNombre(fd.get('socio') || ''),

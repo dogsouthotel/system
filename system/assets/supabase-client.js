@@ -221,4 +221,10 @@ export function mostrarErrorCritico(mensaje, detalle) {
   `;
   banner.querySelector('button').addEventListener('click', () => location.reload());
   document.body.prepend(banner);
+  // El banner es "fixed" (para que siga visible aunque la persona haga scroll), así que no empuja
+  // el contenido hacia abajo por sí solo: sin esto, queda flotando ENCIMA del nav (que también
+  // arranca en y:0), tapando los links y el botón de menú — quedaba una página con botones que no
+  // se podían picar. Empujamos el <body> hacia abajo exactamente la altura real del banner (puede
+  // variar: una o dos líneas según si hay `detalle`) para que nada quede debajo de él.
+  document.body.style.paddingTop = banner.offsetHeight + 'px';
 }
