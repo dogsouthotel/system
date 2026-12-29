@@ -572,19 +572,23 @@
     }
 
     // Cuenta cuántos PERROS (no reservas/viajes) ya están agendados en transporte para esa fecha,
-    // sin contar la reserva que se está editando (si ya tenía transporte marcado, no debe
-    // contarse dos veces contra sí misma). La capacidad de transporte es por perro: una reserva
-    // con 3 perros ocupa 3 lugares en el vehículo, no 1.
-    // Lanza si alguna de las dos consultas falla, en vez de devolver 0 en silencio — un error de
-    // red o de permisos no debe hacer que esta validación "vea" cupo donde quizás no lo hay.
-    async function contarTransportesEnFecha(fecha, idExcluir) {
-      let qEntrada = supabase.from('reservas').select('mascota_nombre').eq('fecha_entrada', fecha).eq('transporte_entrada', true);
-      let qSalida = supabase.from('reservas').select('mascota_nombre').eq('fecha_salida', fecha).eq('transporte_salida', true);
-      if (idExcluir) { qEntrada = qEntrada.neq('id', idExcluir); qSalida = qSalida.neq('id', idExcluir); }
-      const [{ data: dEntrada, error: errEntrada }, { data: dSalida, error: errSalida }] = await Promise.all([qEntrada, qSalida]);
-      if (errEntrada || errSalida) throw (errEntrada || errSalida);
-      const sumarPerros = (filas) => (filas || []).reduce((s, r) => s + contarMascotas(r.mascota_nombre), 0);
-      return sumarPerros(dEntrada) + sumarPerros(dSalida);
+    // EN ESA DIRECCIÓN (entrada o salida) nada más — ir a recoger y llevar de regreso son dos
+    // viajes distintos de la camioneta el mismo día, cada uno con su propio cupo, así que ya no se
+    // suman entre sí contra un solo límite combinado (antes sí se sumaban, lo cual bloqueaba de
+    // más: con 6 de cupo, 3 recogidas + 4 llevadas el mismo día ya marcaban "lleno" aunque cada
+    // viaje por separado tuviera espacio de sobra). Sin contar la reserva que se está editando (si
+    // ya tenía transporte marcado, no debe contarse dos veces contra sí misma). La capacidad de
+    // transporte es por perro: una reserva con 3 perros ocupa 3 lugares en el vehículo, no 1.
+    // Lanza si la consulta falla, en vez de devolver 0 en silencio — un error de red o de permisos
+    // no debe hacer que esta validación "vea" cupo donde quizás no lo hay.
+    async function contarTransportesEnFecha(fecha, direccion, idExcluir) {
+      const campoFecha = direccion === 'entrada' ? 'fecha_entrada' : 'fecha_salida';
+      const campoTransporte = direccion === 'entrada' ? 'transporte_entrada' : 'transporte_salida';
+      let q = supabase.from('reservas').select('mascota_nombre').eq(campoFecha, fecha).eq(campoTransporte, true);
+      if (idExcluir) q = q.neq('id', idExcluir);
+      const { data, error } = await q;
+      if (error) throw error;
+      return (data || []).reduce((s, r) => s + contarMascotas(r.mascota_nombre), 0);
     }
 
     // Revisa que el transporte marcado no caiga en domingo, en un día festivo, ni rebase la
@@ -595,8 +599,8 @@
       const avisos = [];
       let hayBloqueo = false;
       const revisiones = [
-        { checkbox: form.transporte_entrada, fecha: form.fecha_entrada.value, etiqueta: 'de entrada' },
-        { checkbox: form.transporte_salida, fecha: form.fecha_salida.value, etiqueta: 'de salida' },
+        { checkbox: form.transporte_entrada, fecha: form.fecha_entrada.value, etiqueta: 'de entrada', direccion: 'entrada' },
+        { checkbox: form.transporte_salida, fecha: form.fecha_salida.value, etiqueta: 'de salida', direccion: 'salida' },
       ];
       for (const r of revisiones) {
         if (!r.checkbox.checked || !r.fecha) continue;
@@ -612,7 +616,7 @@
         } else if (tarifas.capacidad_transporte_dia > 0) {
           let actuales;
           try {
-            actuales = await contarTransportesEnFecha(r.fecha, form.id.value || null);
+            actuales = await contarTransportesEnFecha(r.fecha, r.direccion, form.id.value || null);
           } catch (err) {
             console.error(err);
             r.checkbox.checked = false;
