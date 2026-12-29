@@ -115,7 +115,7 @@
             <p class="text-xs mt-1 text-slate-400 group-hover:text-slate-500">Toca para ver quiénes →</p>
           </button>
         </div>
-        <div class="h-48">
+        <div class="h-72">
           <canvas id="chart-clientes"></canvas>
         </div>
       </div>
@@ -889,8 +889,11 @@
         data: {
           labels: datosClientesMes.map(r => fmtMes(r.mes)),
           datasets: [
-            { label: 'Recurrentes', data: datosClientesMes.map(r => r.recurrentes), backgroundColor: '#0284c7', stack: 'clientes' },
-            { label: 'Nuevos', data: datosClientesMes.map(r => r.nuevos), backgroundColor: '#f97316', stack: 'clientes' },
+            // Esquinas redondeadas solo en los bordes externos de la barra apilada: abajo del
+            // todo para "Recurrentes" (toca el eje) y arriba del todo para "Nuevos" (toca el
+            // final de la barra) — donde se tocan entre sí (en medio) queda recto.
+            { label: 'Recurrentes', data: datosClientesMes.map(r => r.recurrentes), backgroundColor: '#0284c7', borderRadius: { bottomLeft: 4, bottomRight: 4 }, borderSkipped: false, stack: 'clientes' },
+            { label: 'Nuevos', data: datosClientesMes.map(r => r.nuevos), backgroundColor: '#f97316', borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: false, stack: 'clientes' },
           ],
         },
         options: {
@@ -898,9 +901,14 @@
           maintainAspectRatio: false,
           plugins: {
             legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
-            // Nada más un número por mes (el total), no uno por segmento: se muestra como pie de
-            // cada barra en vez de encima de cada color, para no amontonar números.
-            datalabels: { display: false },
+            // El valor de cada color se ve directo en la barra (sin tener que pasar el mouse
+            // encima); se omite si el segmento es muy chico (0 o 1) para no encimar el número
+            // con el borde de la barra.
+            datalabels: {
+              color: '#fff',
+              font: { size: 11, weight: 'bold' },
+              formatter: (v) => (v > 1 ? v : ''),
+            },
             tooltip: {
               callbacks: {
                 label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y}`,
