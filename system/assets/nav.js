@@ -8,6 +8,8 @@ export async function renderNav(active) {
   const esAdmin = perfil?.rol === 'admin';
   const permitidas = perfil?.paginas_permitidas || [];
 
+  // Usuarios (crear cuentas, permisos, bitácora) ya no es un link aparte: vive como pestaña
+  // dentro de Ajustes, visible solo para admin (ajustes.html la quita del todo si no lo es).
   const TODOS_LINKS = [
     { href: './', label: 'Dashboard', key: 'dashboard' },
     { href: 'reservas.html', label: 'Reservas', key: 'reservas' },
@@ -15,9 +17,8 @@ export async function renderNav(active) {
     { href: 'gastos.html', label: 'Gastos', key: 'gastos' },
     { href: 'transporte.html', label: 'Transporte', key: 'transporte' },
     { href: 'ajustes.html', label: 'Ajustes', key: 'ajustes' },
-    { href: 'usuarios.html', label: 'Usuarios', key: 'usuarios' },
   ];
-  const links = esAdmin ? TODOS_LINKS : TODOS_LINKS.filter(l => l.key !== 'usuarios' && permitidas.includes(l.key));
+  const links = esAdmin ? TODOS_LINKS : TODOS_LINKS.filter(l => permitidas.includes(l.key));
   // El buscador global solo tiene sentido si esta persona puede ver Reservas (admin, o con esa
   // página asignada), porque ahí es donde manda los resultados.
   const puedeBuscar = esAdmin || permitidas.includes('reservas');

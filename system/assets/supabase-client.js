@@ -59,10 +59,11 @@ export function tienePagina(perfil, pagina) {
 // Mapa de cada pagina a su URL (absoluta: estas funciones se llaman desde paginas a distinta
 // profundidad, como /system/login/, y una ruta relativa resolvería distinto segun desde donde
 // se llame). Usado para mandar al usuario a algo que sí pueda ver.
+// 'usuarios' no es una página aparte (nunca se otorga como permiso): esa gestión vive dentro de
+// Ajustes, como pestaña solo para admin.
 const URL_PAGINA = {
   dashboard: '/system/', reservas: '/system/reservas.html', calendario: '/system/calendario.html',
   gastos: '/system/gastos.html', transporte: '/system/transporte.html', ajustes: '/system/ajustes.html',
-  usuarios: '/system/usuarios.html',
 };
 
 // Primera página de la lista que sigue siendo válida (existe en URL_PAGINA). Si alguien tiene en
