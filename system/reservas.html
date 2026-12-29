@@ -139,6 +139,15 @@
             <button type="button" id="btn-agregar-perro" class="text-xs bg-slate-100 text-slate-700 rounded-lg px-3 py-2 hover:bg-slate-200 whitespace-nowrap">+ Agregar perro</button>
           </div>
         </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Horario de comida (para esta estancia) <span class="text-slate-400 font-normal">(puede ser distinto al habitual del perfil)</span></label>
+          <div class="flex gap-2">
+            <label class="flex items-center gap-1 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 cursor-pointer">
+              <input name="comida_manana" type="checkbox" class="rounded">Mañana</label>
+            <label class="flex items-center gap-1 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 cursor-pointer">
+              <input name="comida_noche" type="checkbox" class="rounded">Noche</label>
+          </div>
+        </div>
         <div>
           <label class="block text-xs text-slate-500 mb-1">Fecha entrada <span id="ast-fecha-entrada" class="text-rose-500">*</span></label>
           <input name="fecha_entrada" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2 campo-calculo">
@@ -385,6 +394,15 @@
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Alergias <span id="ast-mascota-alergias" class="text-rose-500">*</span></label>
           <input id="perfil-alergias" type="text" placeholder="Ninguna conocida" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-500 mb-1">Horario de comida habitual</label>
+          <div class="flex gap-2">
+            <label class="flex items-center gap-1 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 cursor-pointer">
+              <input type="checkbox" id="perfil-comida-manana" class="rounded">Mañana</label>
+            <label class="flex items-center gap-1 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 cursor-pointer">
+              <input type="checkbox" id="perfil-comida-noche" class="rounded">Noche</label>
+          </div>
         </div>
         <div>
           <label class="block text-xs text-slate-500 mb-1">Última vacuna (refuerzo)</label>
@@ -2041,7 +2059,7 @@
     async function cargarPerrosDeCliente(clienteId) {
       if (!clienteId) { perrosClienteActual = []; renderizarPerros([]); return; }
       const { data } = await supabase.from('mascotas')
-        .select('id, nombre, raza, sexo, esterilizado, fecha_nacimiento_aprox, peso_aprox_kg, temperamento, alergias, notas, vacunas_fecha, vacunas_frecuencia_meses, fotos_perfil')
+        .select('id, nombre, raza, sexo, esterilizado, fecha_nacimiento_aprox, peso_aprox_kg, temperamento, alergias, notas, vacunas_fecha, vacunas_frecuencia_meses, fotos_perfil, comida_horario')
         .eq('cliente_id', clienteId).order('nombre');
       perrosClienteActual = data || [];
       renderizarPerros(perrosClienteActual);
@@ -2059,6 +2077,9 @@
       document.getElementById('perfil-esterilizado').value = perro.esterilizado === true ? 'si' : perro.esterilizado === false ? 'no' : '';
       document.getElementById('perfil-peso').value = perro.peso_aprox_kg ?? '';
       document.getElementById('perfil-alergias').value = perro.alergias || '';
+      const comidaActual = perro.comida_horario || [];
+      document.getElementById('perfil-comida-manana').checked = comidaActual.includes('manana');
+      document.getElementById('perfil-comida-noche').checked = comidaActual.includes('noche');
       document.getElementById('perfil-vacuna-fecha').value = perro.vacunas_fecha || '';
       document.getElementById('perfil-vacuna-frecuencia').value = perro.vacunas_frecuencia_meses ?? '';
       document.getElementById('perfil-notas').value = perro.notas || '';
@@ -2278,6 +2299,10 @@
       }
       const esterilizadoValor = document.getElementById('perfil-esterilizado').value;
       const temperamento = Array.from(document.querySelectorAll('#perfil-temperamento input[type="checkbox"]:checked')).map(cb => cb.value);
+      const comidaHorario = [
+        document.getElementById('perfil-comida-manana').checked ? 'manana' : null,
+        document.getElementById('perfil-comida-noche').checked ? 'noche' : null,
+      ].filter(Boolean);
       const cambios = {
         nombre: nombreNuevo,
         raza: document.getElementById('perfil-raza').value.trim() || null,
@@ -2287,6 +2312,7 @@
         peso_aprox_kg: document.getElementById('perfil-peso').value ? Number(document.getElementById('perfil-peso').value) : null,
         temperamento: temperamento.length ? temperamento : null,
         alergias: document.getElementById('perfil-alergias').value.trim() || null,
+        comida_horario: comidaHorario,
         vacunas_fecha: document.getElementById('perfil-vacuna-fecha').value || null,
         vacunas_frecuencia_meses: document.getElementById('perfil-vacuna-frecuencia').value ? Number(document.getElementById('perfil-vacuna-frecuencia').value) : null,
         notas: document.getElementById('perfil-notas').value.trim() || null,
@@ -2376,6 +2402,9 @@
         form.fecha_salida.value = reserva.fecha_salida || '';
         form.transporte_entrada.checked = !!reserva.transporte_entrada;
         form.transporte_salida.checked = !!reserva.transporte_salida;
+        const comidaReserva = reserva.comida_horario || [];
+        form.comida_manana.checked = comidaReserva.includes('manana');
+        form.comida_noche.checked = comidaReserva.includes('noche');
         aplicarDireccion(reserva.direccion || '');
         aplicarLinkMaps(reserva.link_maps || '');
         aplicarTelefono(reserva.telefono_cliente || '');
@@ -2694,6 +2723,7 @@
           fecha_salida: fd.get('fecha_salida') || null,
           transporte_entrada: form.transporte_entrada.checked,
           transporte_salida: form.transporte_salida.checked,
+          comida_horario: [form.comida_manana.checked ? 'manana' : null, form.comida_noche.checked ? 'noche' : null].filter(Boolean),
           direccion: direccion || null,
           link_maps: linkMaps || null,
           telefono_cliente: telefono || null,
