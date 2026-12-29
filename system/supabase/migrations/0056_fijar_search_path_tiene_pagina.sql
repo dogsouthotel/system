@@ -1,0 +1,12 @@
+-- Auditoría de bugs dic 2026 (ronda de auditoría en paralelo, enfoque RLS/grants/vistas): la
+-- función tiene_pagina(text), SECURITY DEFINER y usada en las políticas RLS de SELECT de casi
+-- todas las tablas (tarifas, reservas, clientes, mascotas, etc. — ver 0002_permisos_usuarios.sql),
+-- era la ÚNICA función SECURITY DEFINER del esquema public sin un search_path fijo (se confirmó
+-- contra pg_proc.proconfig en la base real: las otras 9 funciones SECURITY DEFINER, incluida
+-- current_user_is_admin(), ya tenían SET search_path TO 'public'). Sin search_path fijo, una
+-- función SECURITY DEFINER es vulnerable a "search_path hijacking": si alguien pudiera crear
+-- objetos en un esquema que quedara antes que public en el search_path de la sesión, podría
+-- hacer que "perfiles" o "paginas_permitidas" dentro del cuerpo de la función resolvieran a un
+-- objeto distinto al esperado. Se corrige fijando el mismo search_path que usan las demás
+-- funciones SECURITY DEFINER del proyecto, sin tocar su lógica.
+alter function public.tiene_pagina(text) set search_path = public;

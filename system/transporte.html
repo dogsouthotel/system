@@ -87,11 +87,27 @@
     // que el modal de detalle pueda mostrarla sin pedirle los datos otra vez a Supabase.
     const reservasPorId = new Map();
 
+    // Límite real de perros por día en transporte, configurado en Ajustes (0 = sin límite). Se
+    // aplica POR SEPARADO a recogida y a llevada (son viajes distintos de la camioneta — mismo
+    // criterio que validarTransporte() en reservas.html), nunca sumados. Si algo falla al leerlo
+    // se asume "sin límite" (ninguna alerta) en vez de tronar toda la página por un dato que no es
+    // esencial para ver el calendario de transporte. No importa si "capacidad_solo_aviso" bloquea
+    // o no en Reservas: aquí no se bloquea nada, solo se avisa, así que el número es lo único que
+    // hace falta.
+    let capacidadTransporteDia = 0;
+    async function cargarCapacidadTransporte() {
+      const { data, error } = await supabase.from('tarifas').select('valor')
+        .eq('clave', 'capacidad_transporte_dia').maybeSingle();
+      if (error) { console.error(error); return; }
+      capacidadTransporteDia = Number(data?.valor) || 0;
+    }
+
     const acceso = await requireAccess('transporte');
     if (acceso) {
       try {
         await conReintento(async () => {
           document.getElementById('f-fecha').value = hoyLocal();
+          await cargarCapacidadTransporte();
           await Promise.all([renderNav('transporte'), cargar()]);
         });
       } catch (err) {
@@ -358,7 +374,11 @@
         const perrosLlevada = salidas.filter(r => r.fecha_salida === diaStr && r.transporte_salida)
           .reduce((s, r) => s + contarMascotas(r.mascota_nombre), 0);
         const totalTransporte = perrosRecogida + perrosLlevada;
-        const alertaTransporte = totalTransporte > 8;
+        // El límite configurado en Ajustes (capacidad_transporte_dia) se aplica por separado a
+        // cada dirección, no a la suma de las dos — son viajes distintos de la camioneta, igual
+        // que en validarTransporte() de reservas.html. 0 = sin límite configurado (no se avisa).
+        const alertaTransporte = capacidadTransporteDia > 0
+          && (perrosRecogida > capacidadTransporteDia || perrosLlevada > capacidadTransporteDia);
 
         return `
           <div class="bg-white rounded-xl shadow-sm border ${alertaTransporte ? 'border-rose-300' : 'border-slate-200'} p-4">
@@ -368,7 +388,7 @@
                 <span class="text-xs font-medium ${alertaTransporte ? 'text-rose-700' : 'text-sky-700'}">🚐 Recogida: <b>${perrosRecogida}</b> perro(s)</span>
                 <span class="text-xs font-medium ${alertaTransporte ? 'text-rose-700' : 'text-sky-700'}">🚐 Llevada: <b>${perrosLlevada}</b> perro(s)</span>
                 <span class="text-xs font-semibold ${alertaTransporte ? 'text-rose-700' : 'text-slate-500'}">= ${totalTransporte} en total</span>
-                ${alertaTransporte ? `<span class="text-xs font-semibold text-rose-700">⚠️ Más de 8 perros en transporte — revisa los viajes de la camioneta</span>` : ''}
+                ${alertaTransporte ? `<span class="text-xs font-semibold text-rose-700">⚠️ Se pasa del máximo configurado (${capacidadTransporteDia} por viaje) — revisa los viajes de la camioneta</span>` : ''}
               </div>
             ` : ''}
             ${ents.length ? `

@@ -542,19 +542,30 @@
       }
     }
 
+    // Las tres funciones de abajo lanzan si la consulta falla, en vez de dejar tarifas/
+    // diasFestivos/nivelesCampos en su valor por defecto (vacío) en silencio: un error de red
+    // aquí antes se tragaba sin avisar, y como el default de capacidad_transporte_dia es 0 (="sin
+    // límite") y nivelesCampos vacío hace que nivelDe() devuelva 'apagado' para TODO, un bache de
+    // red durante la carga dejaba la página funcionando pero con las validaciones de cupo y los
+    // campos obligatorios desactivados sin que nadie se diera cuenta. Al lanzar, conReintento()
+    // (que ya envuelve la llamada a estas funciones) reintenta y, si sigue fallando, muestra el
+    // error crítico en vez de cargar la página a medias.
     async function cargarTarifas() {
-      const { data } = await supabase.from('tarifas').select('clave, valor');
+      const { data, error } = await supabase.from('tarifas').select('clave, valor');
+      if (error) throw error;
       (data || []).forEach(t => { tarifas[t.clave] = Number(t.valor); });
       document.querySelectorAll('.monto-transporte').forEach(el => { el.textContent = `+${money(tarifas.costo_transporte_tramo)}`; });
     }
 
     async function cargarDiasFestivos() {
-      const { data } = await supabase.from('dias_festivos').select('fecha, nombre, recurrente');
+      const { data, error } = await supabase.from('dias_festivos').select('fecha, nombre, recurrente');
+      if (error) throw error;
       diasFestivos = data || [];
     }
 
     async function cargarNivelesCampos() {
-      const { data } = await supabase.from('ajustes_campos_reserva').select('clave, nivel');
+      const { data, error } = await supabase.from('ajustes_campos_reserva').select('clave, nivel');
+      if (error) throw error;
       nivelesCampos = new Map((data || []).map(c => [c.clave, c.nivel]));
     }
 
@@ -1569,7 +1580,14 @@
     async function renombrarClienteYPropagar(clienteId, nombreNuevo) {
       const { error } = await supabase.from('clientes').update({ nombre: nombreNuevo }).eq('id', clienteId);
       if (error) return error;
-      await supabase.from('reservas').update({ cliente_nombre: nombreNuevo }).eq('cliente_id', clienteId);
+      // Antes este error se ignoraba por completo (ni siquiera se leía): si esta propagación
+      // fallaba, el cliente quedaba renombrado pero sus reservas seguían mostrando el nombre
+      // viejo, sin que nadie se enterara — justo el problema que esta función existe para evitar.
+      const { error: errorReservas } = await supabase.from('reservas').update({ cliente_nombre: nombreNuevo }).eq('cliente_id', clienteId);
+      if (errorReservas) {
+        console.error('No se pudo propagar el nombre nuevo del cliente a sus reservas:', errorReservas);
+        alert(`El nombre del cliente se actualizó, pero no se pudo actualizar en todas sus reservas (puede que algunas sigan mostrando el nombre viejo): ${errorReservas.message}`);
+      }
       return null;
     }
 
@@ -1612,12 +1630,18 @@
     }
 
     // Busca un cliente que ya exista con ese nombre exacto, o lo crea si no existe. Devuelve el
-    // texto 'CANCELADO' (nunca un id real) si la persona canceló el diálogo de abajo.
+    // texto 'CANCELADO' (nunca un id real) si la persona canceló el diálogo de abajo, o
+    // 'ERROR_RED' si no se pudo ni siquiera revisar si el cliente ya existía.
     async function resolverClienteId(nombre, direccion) {
       if (clienteIdSeleccionado) return clienteIdSeleccionado;
       const nombreLimpio = formatearNombre(nombre);
       const nombreNorm = normalizarNombre(nombreLimpio);
-      const { data: todos } = await supabase.from('clientes').select('id, nombre');
+      const { data: todos, error: errorLista } = await supabase.from('clientes').select('id, nombre');
+      // Antes este error se ignoraba en silencio: si esta consulta fallaba (red/permisos), el
+      // código de abajo no tenía forma de saber si el cliente ya existía y seguía adelante como
+      // si no existiera — eso podía crear un cliente DUPLICADO con el mismo nombre cada vez que
+      // hubiera un bache de red. Mejor avisar y no guardar nada.
+      if (errorLista) { console.error(errorLista); return 'ERROR_RED'; }
       const existente = (todos || []).find(c => normalizarNombre(c.nombre) === nombreNorm);
       if (existente) return existente.id;
       // Esta reserva ya estaba vinculada a un cliente y el nombre escrito no coincide con ningún
@@ -1732,6 +1756,7 @@
       try {
         const clienteId = await resolverClienteId(form.cliente_nombre.value, direccionCompleta());
         if (clienteId === 'CANCELADO') return;
+        if (clienteId === 'ERROR_RED') { alert('No se pudo revisar si el cliente ya existía (error de conexión). Intenta de nuevo.'); return; }
         if (!clienteId) { alert('No se pudo guardar el cliente.'); return; }
         clienteIdSeleccionado = clienteId;
         actualizarBotonEditarCliente();
@@ -1935,10 +1960,19 @@
       const { error: errUpdate } = await supabase.from('mascotas').update({ nombre: nombreNuevo }).eq('id', mascotaId);
       if (errUpdate) { alert(errUpdate.message); return errUpdate; }
       const nombreViejoNorm = normalizarNombre(nombreViejo);
+      // Antes el error de cada update de abajo se ignoraba por completo: si una de las reservas
+      // fallaba al actualizarse, el perro quedaba renombrado en su perfil pero esa reserva seguía
+      // mostrando el nombre viejo en mascota_nombre, sin ningún aviso (mismo problema que
+      // cliente_nombre, ver renombrarClienteYPropagar).
+      const reservasConError = [];
       for (const r of reservasAfectadas) {
         const nombresActualizados = parsearNombresMascotas(r.mascota_nombre)
           .map(n => normalizarNombre(n) === nombreViejoNorm ? nombreNuevo : n);
-        await supabase.from('reservas').update({ mascota_nombre: textoMascotas(nombresActualizados) }).eq('id', r.id);
+        const { error: errReserva } = await supabase.from('reservas').update({ mascota_nombre: textoMascotas(nombresActualizados) }).eq('id', r.id);
+        if (errReserva) { console.error('No se pudo actualizar mascota_nombre en la reserva', r.id, errReserva); reservasConError.push(r); }
+      }
+      if (reservasConError.length) {
+        alert(`El perro se renombró, pero no se pudo actualizar el nombre en ${reservasConError.length} de sus reserva(s) — puede que sigan mostrando "${nombreViejo}" en vez de "${nombreNuevo}".`);
       }
       return null;
     }
@@ -2016,6 +2050,7 @@
       try {
         const clienteId = await resolverClienteId(form.cliente_nombre.value, direccionCompleta());
         if (clienteId === 'CANCELADO') return;
+        if (clienteId === 'ERROR_RED') { alert('No se pudo revisar si el cliente ya existía (error de conexión). Intenta de nuevo.'); return; }
         if (!clienteId) { alert('No se pudo guardar el cliente.'); return; }
         clienteIdSeleccionado = clienteId;
         actualizarBotonEditarCliente();
@@ -2136,7 +2171,14 @@
         cerrarModalEditarCliente();
         return;
       }
-      const { data: otrosClientes } = await supabase.from('clientes').select('id, nombre').neq('id', clienteIdSeleccionado);
+      const { data: otrosClientes, error: errorOtros } = await supabase.from('clientes').select('id, nombre').neq('id', clienteIdSeleccionado);
+      // Si esto falla, antes se seguía adelante como si no hubiera ningún choque de nombre —
+      // podía terminar con dos clientes con el mismo nombre sin ningún aviso.
+      if (errorOtros) {
+        errorEl.textContent = 'No se pudo revisar si ese nombre ya existe (error de conexión). Intenta de nuevo.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
       const chocaConOtro = (otrosClientes || []).find(c => normalizarNombre(c.nombre) === nombreNorm);
       if (chocaConOtro) {
         errorEl.textContent = `Ya existe un cliente llamado "${chocaConOtro.nombre}". Si son la misma persona, usa "Combinar clientes duplicados" en vez de renombrar.`;
@@ -2318,6 +2360,7 @@
         // no se busca ni se crea ningún cliente — evita dejar un registro de cliente sin nombre.
         const clienteId = clienteNombreValor ? await resolverClienteId(clienteNombreValor, direccion) : null;
         if (clienteId === 'CANCELADO') return;
+        if (clienteId === 'ERROR_RED') { alert('No se pudo revisar si el cliente ya existía (error de conexión). Intenta guardar de nuevo.'); return; }
         // La dirección, el link de Maps y las notas quedan guardados también en el cliente (no
         // solo en esta reserva), para que la próxima vez que reserve ya estén disponibles. Se
         // revisa el error de cada actualización — antes se ignoraban en silencio y el usuario

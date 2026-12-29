@@ -36,6 +36,21 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
   if (req.method !== 'POST') return jsonResponse({ error: 'Método no permitido.' }, 405);
 
+  // Todo lo de abajo queda envuelto en un try/catch: sin esto, una excepción no prevista (ej. un
+  // error de red al llamar a la Auth Admin API, o cualquier otra falla inesperada) se escapaba del
+  // handler y Deno.serve respondía un 500 genérico SIN los encabezados CORS de arriba — el
+  // navegador entonces bloqueaba la respuesta como error de CORS, y quien administra solo veía un
+  // error de red opaco en vez de un mensaje real. Atrapar el error aquí garantiza que la respuesta
+  // siempre lleve CORS_HEADERS y un mensaje utilizable, pase lo que pase adentro.
+  try {
+    return await manejarPeticion(req, jsonResponse);
+  } catch (err) {
+    console.error('admin-usuarios: error no manejado', err);
+    return jsonResponse({ error: 'Error interno inesperado. Intenta de nuevo.' }, 500);
+  }
+});
+
+async function manejarPeticion(req, jsonResponse) {
   const authHeader = req.headers.get('Authorization') || '';
   if (!authHeader) return jsonResponse({ error: 'No autenticado.' }, 401);
 
@@ -83,7 +98,10 @@ Deno.serve(async (req) => {
     if (errActualizar) {
       // Si esto falla (ej. carrera rara con el mismo username), no dejamos un usuario de auth
       // huérfano sin username: se deshace la creación para que la persona pueda reintentar limpio.
-      await admin.auth.admin.deleteUser(nuevo.user.id);
+      // Si el propio borrado también falla, no hay forma de deshacerlo desde aquí — se deja
+      // constancia en los logs de la función para que no quede un usuario huérfano sin rastro.
+      const { error: errBorrar } = await admin.auth.admin.deleteUser(nuevo.user.id);
+      if (errBorrar) console.error(`admin-usuarios: no se pudo deshacer el usuario de auth ${nuevo.user.id} tras un fallo al guardar el perfil`, errBorrar);
       return jsonResponse({ error: errActualizar.message }, 400);
     }
 
@@ -103,4 +121,4 @@ Deno.serve(async (req) => {
   }
 
   return jsonResponse({ error: 'Acción desconocida.' }, 400);
-});
+}

@@ -81,7 +81,12 @@
     }
 
     async function cargarCapacidad() {
-      const { data } = await supabase.from('tarifas').select('valor').eq('clave', 'capacidad_hotel_perros').maybeSingle();
+      // Antes no se revisaba `error` aquí: si esta consulta fallaba (ej. bache de red), la función
+      // no lanzaba nada, así que conReintento() no la reintentaba y capacidadHotel se quedaba en 0
+      // en silencio — el usuario veía "Sin límite de capacidad configurado" aunque sí hubiera una
+      // capacidad configurada en Ajustes, sin ningún aviso de que algo falló.
+      const { data, error } = await supabase.from('tarifas').select('valor').eq('clave', 'capacidad_hotel_perros').maybeSingle();
+      if (error) throw error;
       capacidadHotel = Number(data?.valor || 0);
     }
 

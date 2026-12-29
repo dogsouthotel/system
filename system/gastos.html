@@ -422,6 +422,7 @@
     const PAGE_SIZE = 50;
     let paginaGastos = 0;
     let categoriasData = [];
+    let gastosCarga = 0; // ver cargarGastos(): evita que una respuesta vieja pinte sobre una más nueva
 
     // Da formato de "Nombre Propio" al nombre del socio (misma idea que formatearNombre() en
     // Reservas para cliente_nombre): evita que "juan perez", "Juan Pérez" y "JUAN PEREZ" queden
@@ -487,7 +488,13 @@
     }
 
     async function cargarCategorias() {
-      const { data } = await supabase.from('categorias_gasto').select('*').order('nombre');
+      const { data, error } = await supabase.from('categorias_gasto').select('*').order('nombre');
+      // Antes, si esta consulta fallaba, se seguía de largo con categoriasData vacío: el <select>
+      // de categoría (obligatorio en el modal de gasto) se quedaba sin opciones y era imposible
+      // guardar un gasto, sin ningún aviso. Al lanzar el error, conReintento() (que envuelve esta
+      // llamada en el arranque de la página) reintenta, y si sigue fallando, mostrarErrorCritico()
+      // avisa en vez de dejar la página viéndose normal pero rota.
+      if (error) throw error;
       categoriasData = data || [];
       const optsModal = '<option value="" disabled selected>Selecciona una categoría...</option>' +
         categoriasData.map(c => `<option value="${c.id}">${escapeHtml(c.nombre)}</option>`).join('');
@@ -514,6 +521,12 @@
     }
 
     async function cargarGastos() {
+      // Si el usuario hace doble clic en "Siguiente"/"Filtrar" (o encadena clics rápido en
+      // paginación), se disparan dos llamadas a cargarGastos() casi al mismo tiempo; no hay
+      // garantía de que la red las resuelva en el mismo orden en que se mandaron. Sin esta guarda,
+      // la respuesta de la página vieja podía llegar después y pisar en pantalla la página nueva
+      // ya pintada (misma idea que ppCarga en cargarPorPersona()).
+      const miCarga = ++gastosCarga;
       document.getElementById('tabla-gastos').innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">Cargando...</td></tr>';
       let q = supabase
         .from('gastos')
@@ -529,6 +542,7 @@
       q = q.range(desdeIdx, desdeIdx + PAGE_SIZE - 1);
 
       const { data, error, count } = await q;
+      if (miCarga !== gastosCarga) return; // se disparó otra carga de gastos mientras esta esperaba
       if (error) {
         console.error(error);
         document.getElementById('tabla-gastos').innerHTML = '<tr><td colspan="5" class="py-6 text-center text-rose-500">No se pudieron cargar los gastos. Intenta recargar la página.</td></tr>';
@@ -593,7 +607,11 @@
         const TAMANO_BLOQUE = 1000;
         const data = [];
         for (let desde = 0; ; desde += TAMANO_BLOQUE) {
-          let q = supabase.from('gastos').select('fecha, descripcion, monto, categorias_gasto(nombre)').order('fecha', { ascending: false });
+          // "id" como segundo criterio desempata gastos con la misma fecha exacta (igual que en
+          // cargarGastos() arriba) — sin esto, Postgres no garantiza el mismo orden entre cada
+          // bloque de 1000 filas, y un gasto podía salir duplicado en el CSV o faltar por completo
+          // cuando hay varios gastos con la misma fecha (ej. los generados el día 1 de cada mes).
+          let q = supabase.from('gastos').select('fecha, descripcion, monto, categorias_gasto(nombre)').order('fecha', { ascending: false }).order('id', { ascending: false });
           q = aplicarFiltrosGasto(q).range(desde, desde + TAMANO_BLOQUE - 1);
           const { data: bloque, error } = await q;
           if (error) { alert('No se pudo exportar: ' + error.message); return; }
@@ -729,7 +747,12 @@
 
     async function cargarEmpleados() {
       const { data, error } = await supabase.from('empleados').select('id, nombre').order('nombre');
-      if (error) { console.error(error); }
+      // Antes el error solo se mandaba a console.error y se seguía de largo: el <select> de
+      // "Persona a quien se le pagó" se quedaba solo con "— Nadie —" y "Agregar persona nueva…",
+      // viéndose normal aunque la carga real hubiera fallado. Al lanzar el error, conReintento()
+      // (que envuelve esta llamada en el arranque de la página) reintenta, y si sigue fallando,
+      // mostrarErrorCritico() avisa en vez de fallar en silencio.
+      if (error) throw error;
       const sel = document.getElementById('select-empleado');
       sel.innerHTML = '<option value="">— Nadie / no aplica —</option>' +
         (data || []).map(e => `<option value="${e.id}">${escapeHtml(e.nombre)}</option>`).join('') +
@@ -1109,7 +1132,15 @@
     // Pérez" y "juan perez " aparecerían como dos socios distintos en el autocompletado, lo que
     // fomentaba justo la inconsistencia que esto debería evitar.
     async function actualizarListaSocios() {
-      const { data } = await supabase.from('movimientos_capital').select('socio').not('socio', 'is', null);
+      // Antes esta consulta no tenía ningún order(): Postgres no garantiza un orden estable sin
+      // uno, así que de qué variante de mayúsculas/acentos de un mismo socio "ganaba" como opción
+      // del autocompletado podía cambiar entre una carga de página y otra, e incluso no coincidir
+      // con la que se muestra en la tabla de abajo (que sí ordena por fecha descendente) — el
+      // mismo socio se veía escrito distinto en el autocompletado que en el resto de la pestaña.
+      // Se ordena igual que las tablas (fecha descendente) para que ambas vistas usen siempre la
+      // grafía más reciente.
+      const { data, error } = await supabase.from('movimientos_capital').select('socio, fecha').not('socio', 'is', null).order('fecha', { ascending: false });
+      if (error) { console.error(error); return; }
       const porNorm = new Map();
       (data || []).forEach(r => { if (r.socio && !porNorm.has(normalizarNombre(r.socio))) porNorm.set(normalizarNombre(r.socio), r.socio); });
       const nombres = [...porNorm.values()].sort();
