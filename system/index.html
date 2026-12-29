@@ -88,71 +88,35 @@
       </div>
     </div>
 
-    <!-- Clientes nuevos -->
-    <div data-seccion="clientes-nuevos" data-tab="resumen">
+    <!-- Clientes: nuevos, recurrentes y atendidos, en una sola gráfica apilada -->
+    <div data-seccion="clientes" data-tab="resumen">
       <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
-        <span>⠿ Clientes nuevos</span>
+        <span>⠿ Clientes</span>
         <div class="flex gap-1">
           <button type="button" class="btn-subir-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▲ Subir</button>
           <button type="button" class="btn-bajar-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▼ Bajar</button>
         </div>
       </div>
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-        <div class="flex flex-col sm:flex-row sm:items-center gap-4">
-          <div class="shrink-0 sm:w-48">
+        <div class="flex flex-wrap gap-x-6 gap-y-3 mb-3">
+          <div>
             <p class="text-xs text-slate-500">Clientes nuevos este mes <span title="Un cliente cuenta como nuevo en el mes de su primera reserva (no importa cuándo se haya registrado en el sistema)." class="cursor-help text-slate-400">ⓘ</span></p>
-            <p id="kpi-clientes-nuevos" class="text-2xl font-semibold text-indigo-600 mt-1">—</p>
+            <p id="kpi-clientes-nuevos" class="text-2xl font-semibold text-orange-600 mt-1">—</p>
             <p id="kpi-clientes-nuevos-comp" class="text-xs mt-1 text-slate-400"></p>
           </div>
-          <div class="flex-1 min-w-0 h-20">
-            <canvas id="chart-clientes-nuevos"></canvas>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Clientes por mes (total: nuevos + que regresan) -->
-    <div data-seccion="clientes-mes" data-tab="resumen">
-      <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
-        <span>⠿ Clientes por mes</span>
-        <div class="flex gap-1">
-          <button type="button" class="btn-subir-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▲ Subir</button>
-          <button type="button" class="btn-bajar-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▼ Bajar</button>
-        </div>
-      </div>
-      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-        <div class="flex flex-col sm:flex-row sm:items-center gap-4">
-          <div class="shrink-0 sm:w-48">
-            <p class="text-xs text-slate-500">Clientes atendidos este mes <span title="Cuántos clientes distintos tuvieron al menos una reserva este mes (nuevos + los que regresan). A diferencia de 'Clientes nuevos', aquí cuentan también los que ya habían venido antes." class="cursor-help text-slate-400">ⓘ</span></p>
-            <p id="kpi-clientes-mes" class="text-2xl font-semibold text-sky-600 mt-1">—</p>
+          <div>
+            <p class="text-xs text-slate-500">Clientes atendidos este mes <span title="Cuántos clientes distintos tuvieron al menos una reserva este mes: los nuevos más los que regresan. Es la suma de las otras dos columnas." class="cursor-help text-slate-400">ⓘ</span></p>
+            <p id="kpi-clientes-mes" class="text-2xl font-semibold text-slate-700 mt-1">—</p>
             <p id="kpi-clientes-mes-comp" class="text-xs mt-1 text-slate-400"></p>
           </div>
-          <div class="flex-1 min-w-0 h-20">
-            <canvas id="chart-clientes-mes"></canvas>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Clientes recurrentes -->
-    <div data-seccion="clientes-recurrentes" data-tab="resumen">
-      <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
-        <span>⠿ Clientes recurrentes</span>
-        <div class="flex gap-1">
-          <button type="button" class="btn-subir-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▲ Subir</button>
-          <button type="button" class="btn-bajar-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▼ Bajar</button>
-        </div>
-      </div>
-      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-        <div class="flex flex-col sm:flex-row sm:items-center gap-4">
-          <button type="button" id="btn-ver-clientes-recurrentes" class="shrink-0 sm:w-48 text-left group">
-            <p class="text-xs text-slate-500">Clientes recurrentes <span title="Clientes con 2 o más reservas en todo el historial. Es un total acumulado, no cambia según el mes elegido arriba." class="cursor-help text-slate-400">ⓘ</span></p>
-            <p id="kpi-clientes-recurrentes" class="text-2xl font-semibold text-amber-600 mt-1 group-hover:underline">—</p>
+          <button type="button" id="btn-ver-clientes-recurrentes" class="text-left group">
+            <p class="text-xs text-slate-500">Clientes recurrentes (total) <span title="Clientes con 2 o más reservas en todo el historial. Es un total acumulado, no cambia según el mes elegido arriba — no confundir con el azul de la gráfica, que es por mes." class="cursor-help text-slate-400">ⓘ</span></p>
+            <p id="kpi-clientes-recurrentes" class="text-2xl font-semibold text-sky-600 mt-1 group-hover:underline">—</p>
             <p class="text-xs mt-1 text-slate-400 group-hover:text-slate-500">Toca para ver quiénes →</p>
           </button>
-          <div class="flex-1 min-w-0 h-20">
-            <canvas id="chart-clientes-recurrentes"></canvas>
-          </div>
+        </div>
+        <div class="h-48">
+          <canvas id="chart-clientes"></canvas>
         </div>
       </div>
     </div>
@@ -378,7 +342,7 @@
     // no algo que haya que compartir entre dispositivos). El orden se guarda por pestaña: cada
     // pestaña (Resumen/Finanzas/Balance) tiene su propia lista independiente.
     const SECCIONES_POR_TAB = {
-      resumen: ['kpis', 'clientes-nuevos', 'clientes-mes', 'clientes-recurrentes', 'calendario', 'pendientes'],
+      resumen: ['kpis', 'clientes', 'calendario', 'pendientes'],
       finanzas: ['charts', 'trimestres'],
       balance: ['balance'],
     };
@@ -849,7 +813,6 @@
         { data: clientesNuevos, error: errClientesNuevos },
         { data: clientesPorMes, error: errClientesPorMes },
         { data: clientesRecurrentes, error: errClientesRecurrentes },
-        { data: clientesRecurrentesMes, error: errClientesRecurrentesMes },
       ] = await Promise.all([
         supabase.from('tarifas').select('valor').eq('clave', 'capacidad_hotel_perros').maybeSingle(),
         supabase.from('vista_finanzas_mensual').select('*').order('mes'),
@@ -859,7 +822,6 @@
         supabase.from('vista_clientes_nuevos_mensual').select('*').order('mes'),
         supabase.from('vista_clientes_por_mes').select('*').order('mes'),
         supabase.from('vista_clientes_recurrentes').select('*'),
-        supabase.from('vista_clientes_recurrentes_mensual').select('*').order('mes'),
       ]);
       if (errCapacidad) mostrarErrorDashboard(errCapacidad);
       capacidadHotel = Number(tarifaCapacidad?.valor || 0);
@@ -911,94 +873,54 @@
         }
       });
 
-      // Clientes nuevos por mes (últimos 12 meses) — solo la gráfica, independiente del mes
-      // elegido en el selector; el número grande y su comparación sí dependen del mes elegido
-      // y se actualizan dentro de cargarKPIsMes().
-      const trendClientes = filasClientesNuevos.slice(-12);
-      crearChart('chart-clientes-nuevos', {
+      // Clientes por mes (últimos 12 meses), en una sola gráfica apilada: el total de cada mes
+      // (filasClientesPorMes) se reparte en "nuevos" (su primera reserva, filasClientesNuevos) y
+      // "recurrentes" (el resto: ya habían venido antes de ese mes) — no hace falta otra consulta,
+      // recurrentes = total - nuevos. Es independiente del mes elegido en el selector; el número
+      // grande y su comparación sí dependen del mes elegido y se actualizan en cargarKPIsMes().
+      const datosClientesMes = filasClientesPorMes.slice(-12).map(r => {
+        const nuevos = Number(filasClientesNuevos.find(n => n.mes === r.mes)?.cantidad || 0);
+        const total = Number(r.cantidad || 0);
+        return { mes: r.mes, nuevos, recurrentes: Math.max(0, total - nuevos), total };
+      });
+      crearChart('chart-clientes', {
         type: 'bar',
         plugins: [ChartDataLabels],
         data: {
-          labels: trendClientes.map(r => fmtMes(r.mes)),
-          datasets: [{ data: trendClientes.map(r => r.cantidad), backgroundColor: '#6366f1', borderRadius: 3 }],
+          labels: datosClientesMes.map(r => fmtMes(r.mes)),
+          datasets: [
+            { label: 'Recurrentes', data: datosClientesMes.map(r => r.recurrentes), backgroundColor: '#0284c7', stack: 'clientes' },
+            { label: 'Nuevos', data: datosClientesMes.map(r => r.nuevos), backgroundColor: '#f97316', stack: 'clientes' },
+          ],
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          layout: { padding: { top: 14 } },
           plugins: {
-            legend: { display: false },
-            tooltip: { callbacks: { label: (ctx) => `${ctx.parsed.y} cliente(s) nuevo(s)` } },
-            datalabels: { anchor: 'end', align: 'end', offset: 2, color: '#4338ca', font: { size: 10, weight: 'bold' }, formatter: (v) => v || '' },
+            legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+            // Nada más un número por mes (el total), no uno por segmento: se muestra como pie de
+            // cada barra en vez de encima de cada color, para no amontonar números.
+            datalabels: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y}`,
+                footer: (items) => `Total: ${datosClientesMes[items[0].dataIndex].total} cliente(s)`,
+              },
+            },
           },
           scales: {
-            x: { ticks: { maxRotation: 0, autoSkipPadding: 8, font: { size: 10 } }, grid: { display: false } },
-            y: { display: false, beginAtZero: true },
-          },
-        },
-      });
-
-      // Clientes atendidos por mes (últimos 12 meses): total de clientes distintos con al menos
-      // una reserva ese mes, nuevos y que regresan — complementa "Clientes nuevos" (solo primera
-      // vez) sin acumularse mes a mes, a diferencia de "Clientes recurrentes" de abajo.
-      const trendClientesMes = filasClientesPorMes.slice(-12);
-      crearChart('chart-clientes-mes', {
-        type: 'bar',
-        plugins: [ChartDataLabels],
-        data: {
-          labels: trendClientesMes.map(r => fmtMes(r.mes)),
-          datasets: [{ data: trendClientesMes.map(r => r.cantidad), backgroundColor: '#0284c7', borderRadius: 3 }],
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          layout: { padding: { top: 14 } },
-          plugins: {
-            legend: { display: false },
-            tooltip: { callbacks: { label: (ctx) => `${ctx.parsed.y} cliente(s) atendido(s)` } },
-            datalabels: { anchor: 'end', align: 'end', offset: 2, color: '#0369a1', font: { size: 10, weight: 'bold' }, formatter: (v) => v || '' },
-          },
-          scales: {
-            x: { ticks: { maxRotation: 0, autoSkipPadding: 8, font: { size: 10 } }, grid: { display: false } },
-            y: { display: false, beginAtZero: true },
-          },
-        },
-      });
-
-      // Clientes recurrentes acumulados por mes (últimos 12 meses): a partir de cuántos clientes
-      // cruzaron el umbral de "recurrente" (su 2a reserva) cada mes, se arma la suma acumulada —
-      // así la gráfica muestra el crecimiento de la base de clientes leales, no solo altas sueltas
-      // por mes. El total acumulado al final siempre coincide con kpi-clientes-recurrentes.
-      if (errClientesRecurrentesMes) mostrarErrorDashboard(errClientesRecurrentesMes);
-      let acumuladoRecurrentes = 0;
-      const serieRecurrentes = (clientesRecurrentesMes || []).map(r => {
-        acumuladoRecurrentes += Number(r.nuevos_recurrentes || 0);
-        return { mes: r.mes, acumulado: acumuladoRecurrentes };
-      });
-      const trendRecurrentes = serieRecurrentes.slice(-12);
-      crearChart('chart-clientes-recurrentes', {
-        type: 'line',
-        plugins: [ChartDataLabels],
-        data: {
-          labels: trendRecurrentes.map(r => fmtMes(r.mes)),
-          datasets: [{
-            data: trendRecurrentes.map(r => r.acumulado),
-            borderColor: '#d97706', backgroundColor: 'rgba(217,119,6,0.1)',
-            fill: true, tension: 0.3, pointRadius: 2, pointBackgroundColor: '#d97706',
-          }],
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          layout: { padding: { top: 14 } },
-          plugins: {
-            legend: { display: false },
-            tooltip: { callbacks: { label: (ctx) => `${ctx.parsed.y} cliente(s) recurrente(s) acumulados` } },
-            datalabels: { align: 'top', offset: 4, color: '#92400e', font: { size: 10, weight: 'bold' }, formatter: (v) => v || '' },
-          },
-          scales: {
-            x: { ticks: { maxRotation: 0, autoSkipPadding: 8, font: { size: 10 } }, grid: { display: false } },
-            y: { display: false, beginAtZero: false },
+            x: {
+              stacked: true,
+              grid: { display: false },
+              ticks: {
+                maxRotation: 0,
+                autoSkipPadding: 8,
+                font: { size: 10 },
+                // Segunda línea del tick = total del mes (nuevos + recurrentes).
+                callback: (_valor, i) => [fmtMes(datosClientesMes[i].mes), String(datosClientesMes[i].total)],
+              },
+            },
+            y: { stacked: true, display: false, beginAtZero: true },
           },
         },
       });
