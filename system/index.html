@@ -146,7 +146,10 @@
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
         <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
           <p class="text-sm font-medium text-slate-700">Ocupación del hotel este mes</p>
-          <p id="ocupacion-leyenda" class="text-xs text-slate-400"></p>
+          <div class="flex items-center gap-3">
+            <a href="calendario.html" id="link-ver-calendario" class="hidden text-xs text-slate-500 hover:text-slate-900 whitespace-nowrap">📅 Ver calendario completo →</a>
+            <p id="ocupacion-leyenda" class="text-xs text-slate-400"></p>
+          </div>
         </div>
         <div class="flex items-center flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500 mb-2">
           <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-emerald-50 border border-emerald-100"></span>Normal</span>
@@ -446,6 +449,10 @@
         await conReintento(async () => {
           puedeAbrirReservas.valor = tienePagina(acceso.perfil, 'reservas');
           document.getElementById('link-ver-reservas').classList.toggle('hidden', !puedeAbrirReservas.valor);
+          // Calendario ya no tiene pestaña propia en el menú (se quitó de nav.js para reducir el
+          // número de pestañas) — este botón es ahora la forma de llegar a calendario.html desde
+          // aquí, y solo se muestra si la persona también tiene ese permiso.
+          document.getElementById('link-ver-calendario').classList.toggle('hidden', !tienePagina(acceso.perfil, 'calendario'));
           await Promise.all([renderNav('dashboard'), loadDashboard()]);
         });
       } catch (err) {

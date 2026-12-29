@@ -10,10 +10,14 @@ export async function renderNav(active) {
 
   // Usuarios (crear cuentas, permisos, bitácora) ya no es un link aparte: vive como pestaña
   // dentro de Ajustes, visible solo para admin (ajustes.html la quita del todo si no lo es).
+  // Calendario tampoco es pestaña propia: para reducir el número de pestañas, ahora se llega a
+  // calendario.html con un botón dentro de Dashboard y dentro de Transporte (ambos lo muestran
+  // solo si la persona también tiene el permiso 'calendario' — ver tienePagina() en esas páginas).
+  // El permiso 'calendario' en sí no se tocó: sigue existiendo en Ajustes → Usuarios y sigue
+  // protegiendo calendario.html con requireAccess('calendario').
   const TODOS_LINKS = [
     { href: './', label: 'Dashboard', key: 'dashboard' },
     { href: 'reservas.html', label: 'Reservas', key: 'reservas' },
-    { href: 'calendario.html', label: 'Calendario', key: 'calendario' },
     { href: 'gastos.html', label: 'Gastos', key: 'gastos' },
     { href: 'transporte.html', label: 'Transporte', key: 'transporte' },
     { href: 'ajustes.html', label: 'Ajustes', key: 'ajustes' },
