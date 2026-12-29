@@ -98,6 +98,13 @@
         </div>
       </div>
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <div class="flex items-center justify-between mb-3">
+          <p class="text-sm font-medium text-slate-700">Clientes</p>
+          <div class="flex items-center gap-2">
+            <label for="filtro-anio-clientes" class="text-xs text-slate-500">Año de la gráfica:</label>
+            <select id="filtro-anio-clientes" class="border border-slate-300 rounded-lg px-2 py-1 text-sm text-slate-700"></select>
+          </div>
+        </div>
         <div class="flex flex-wrap gap-x-6 gap-y-3 mb-3">
           <div>
             <p class="text-xs text-slate-500">Clientes nuevos este mes <span title="Un cliente cuenta como nuevo en el mes de su primera reserva (no importa cuándo se haya registrado en el sistema)." class="cursor-help text-slate-400">ⓘ</span></p>
@@ -745,6 +752,69 @@
       return new Chart(canvas, config);
     }
 
+    // Gráfica apilada de clientes por mes para un año completo (enero-diciembre), con el
+    // selector de año del panel "Clientes". El total de cada mes (filasClientesPorMes) se
+    // reparte en "nuevos" (su primera reserva, filasClientesNuevos) y "recurrentes" (el resto:
+    // ya habían venido antes) — no hace falta otra consulta, recurrentes = total - nuevos.
+    // Los 12 meses del año se muestran siempre, aunque algún mes no tenga datos (se ve en 0).
+    function renderChartClientes(anio) {
+      const datosClientesMes = Array.from({ length: 12 }, (_, i) => {
+        const mes = `${anio}-${String(i + 1).padStart(2, '0')}-01`;
+        const nuevos = Number(filasClientesNuevos.find(n => n.mes === mes)?.cantidad || 0);
+        const total = Number(filasClientesPorMes.find(n => n.mes === mes)?.cantidad || 0);
+        return { mes, nuevos, recurrentes: Math.max(0, total - nuevos), total };
+      });
+      crearChart('chart-clientes', {
+        type: 'bar',
+        plugins: [ChartDataLabels],
+        data: {
+          labels: datosClientesMes.map(r => fmtMes(r.mes)),
+          datasets: [
+            // Esquinas redondeadas solo en los bordes externos de la barra apilada: abajo del
+            // todo para "Recurrentes" (toca el eje) y arriba del todo para "Nuevos" (toca el
+            // final de la barra) — donde se tocan entre sí (en medio) queda recto.
+            { label: 'Recurrentes', data: datosClientesMes.map(r => r.recurrentes), backgroundColor: '#0284c7', borderRadius: { bottomLeft: 4, bottomRight: 4 }, borderSkipped: false, stack: 'clientes' },
+            { label: 'Nuevos', data: datosClientesMes.map(r => r.nuevos), backgroundColor: '#f97316', borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: false, stack: 'clientes' },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+            // El valor de cada color se ve directo en la barra (sin tener que pasar el mouse
+            // encima); se omite si el segmento es muy chico (0 o 1) para no encimar el número
+            // con el borde de la barra.
+            datalabels: {
+              color: '#fff',
+              font: { size: 11, weight: 'bold' },
+              formatter: (v) => (v > 1 ? v : ''),
+            },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y}`,
+                footer: (items) => `Total: ${datosClientesMes[items[0].dataIndex].total} cliente(s)`,
+              },
+            },
+          },
+          scales: {
+            x: {
+              stacked: true,
+              grid: { display: false },
+              ticks: {
+                maxRotation: 0,
+                autoSkipPadding: 8,
+                font: { size: 10 },
+                // Segunda línea del tick = total del mes (nuevos + recurrentes).
+                callback: (_valor, i) => [fmtMes(datosClientesMes[i].mes), String(datosClientesMes[i].total)],
+              },
+            },
+            y: { stacked: true, display: false, beginAtZero: true },
+          },
+        },
+      });
+    }
+
     // Si el mes mostrado es el mes actual, regresa el día de hoy (para resaltarlo); si no, null.
     function hoyLocalIdx(anio, mes) {
       const hoy = new Date();
@@ -778,6 +848,7 @@
     });
 
     document.getElementById('selector-mes').addEventListener('change', (e) => { if (e.target.value) cargarKPIsMes(e.target.value); });
+    document.getElementById('filtro-anio-clientes').addEventListener('change', (e) => renderChartClientes(e.target.value));
     document.getElementById('btn-mes-hoy').addEventListener('click', () => {
       const hoy = new Date();
       const mesHoy = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
@@ -873,65 +944,15 @@
         }
       });
 
-      // Clientes por mes (últimos 12 meses), en una sola gráfica apilada: el total de cada mes
-      // (filasClientesPorMes) se reparte en "nuevos" (su primera reserva, filasClientesNuevos) y
-      // "recurrentes" (el resto: ya habían venido antes de ese mes) — no hace falta otra consulta,
-      // recurrentes = total - nuevos. Es independiente del mes elegido en el selector; el número
-      // grande y su comparación sí dependen del mes elegido y se actualizan en cargarKPIsMes().
-      const datosClientesMes = filasClientesPorMes.slice(-12).map(r => {
-        const nuevos = Number(filasClientesNuevos.find(n => n.mes === r.mes)?.cantidad || 0);
-        const total = Number(r.cantidad || 0);
-        return { mes: r.mes, nuevos, recurrentes: Math.max(0, total - nuevos), total };
-      });
-      crearChart('chart-clientes', {
-        type: 'bar',
-        plugins: [ChartDataLabels],
-        data: {
-          labels: datosClientesMes.map(r => fmtMes(r.mes)),
-          datasets: [
-            // Esquinas redondeadas solo en los bordes externos de la barra apilada: abajo del
-            // todo para "Recurrentes" (toca el eje) y arriba del todo para "Nuevos" (toca el
-            // final de la barra) — donde se tocan entre sí (en medio) queda recto.
-            { label: 'Recurrentes', data: datosClientesMes.map(r => r.recurrentes), backgroundColor: '#0284c7', borderRadius: { bottomLeft: 4, bottomRight: 4 }, borderSkipped: false, stack: 'clientes' },
-            { label: 'Nuevos', data: datosClientesMes.map(r => r.nuevos), backgroundColor: '#f97316', borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: false, stack: 'clientes' },
-          ],
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
-            // El valor de cada color se ve directo en la barra (sin tener que pasar el mouse
-            // encima); se omite si el segmento es muy chico (0 o 1) para no encimar el número
-            // con el borde de la barra.
-            datalabels: {
-              color: '#fff',
-              font: { size: 11, weight: 'bold' },
-              formatter: (v) => (v > 1 ? v : ''),
-            },
-            tooltip: {
-              callbacks: {
-                label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y}`,
-                footer: (items) => `Total: ${datosClientesMes[items[0].dataIndex].total} cliente(s)`,
-              },
-            },
-          },
-          scales: {
-            x: {
-              stacked: true,
-              grid: { display: false },
-              ticks: {
-                maxRotation: 0,
-                autoSkipPadding: 8,
-                font: { size: 10 },
-                // Segunda línea del tick = total del mes (nuevos + recurrentes).
-                callback: (_valor, i) => [fmtMes(datosClientesMes[i].mes), String(datosClientesMes[i].total)],
-              },
-            },
-            y: { stacked: true, display: false, beginAtZero: true },
-          },
-        },
-      });
+      // Selector de año del panel "Clientes": un año por cada año con al menos un mes de datos,
+      // eligiendo el año actual por default (o el más reciente con datos, si el actual no tiene).
+      const aniosConDatos = [...new Set(filasClientesPorMes.map(r => r.mes.slice(0, 4)))].sort((a, b) => b - a);
+      const anioHoy = String(new Date().getFullYear());
+      if (!aniosConDatos.includes(anioHoy)) aniosConDatos.unshift(anioHoy);
+      const selectAnioClientes = document.getElementById('filtro-anio-clientes');
+      selectAnioClientes.innerHTML = aniosConDatos.map(a => `<option value="${a}">${a}</option>`).join('');
+      selectAnioClientes.value = aniosConDatos.includes(anioHoy) ? anioHoy : aniosConDatos[0];
+      renderChartClientes(selectAnioClientes.value);
 
       // Expenses by category
       if (errCats) mostrarErrorDashboard(errCats);
