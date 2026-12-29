@@ -111,6 +111,29 @@
       </div>
     </div>
 
+    <!-- Clientes por mes (total: nuevos + que regresan) -->
+    <div data-seccion="clientes-mes" data-tab="resumen">
+      <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
+        <span>⠿ Clientes por mes</span>
+        <div class="flex gap-1">
+          <button type="button" class="btn-subir-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▲ Subir</button>
+          <button type="button" class="btn-bajar-seccion px-2 py-1 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed">▼ Bajar</button>
+        </div>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+          <div class="shrink-0 sm:w-48">
+            <p class="text-xs text-slate-500">Clientes atendidos este mes <span title="Cuántos clientes distintos tuvieron al menos una reserva este mes (nuevos + los que regresan). A diferencia de 'Clientes nuevos', aquí cuentan también los que ya habían venido antes." class="cursor-help text-slate-400">ⓘ</span></p>
+            <p id="kpi-clientes-mes" class="text-2xl font-semibold text-sky-600 mt-1">—</p>
+            <p id="kpi-clientes-mes-comp" class="text-xs mt-1 text-slate-400"></p>
+          </div>
+          <div class="flex-1 min-w-0 h-20">
+            <canvas id="chart-clientes-mes"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Clientes recurrentes -->
     <div data-seccion="clientes-recurrentes" data-tab="resumen">
       <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
@@ -336,6 +359,7 @@
 
     let filasFinanzas = [];
     let filasClientesNuevos = [];
+    let filasClientesPorMes = [];
     let clientesRecurrentesTodos = [];
     let pendientesTodos = [];
     let modoTrimestre = 'normal';
@@ -354,7 +378,7 @@
     // no algo que haya que compartir entre dispositivos). El orden se guarda por pestaña: cada
     // pestaña (Resumen/Finanzas/Balance) tiene su propia lista independiente.
     const SECCIONES_POR_TAB = {
-      resumen: ['kpis', 'clientes-nuevos', 'clientes-recurrentes', 'calendario', 'pendientes'],
+      resumen: ['kpis', 'clientes-nuevos', 'clientes-mes', 'clientes-recurrentes', 'calendario', 'pendientes'],
       finanzas: ['charts', 'trimestres'],
       balance: ['balance'],
     };
@@ -544,6 +568,12 @@
       const clientesNuevosMes = Number(cnRow?.cantidad || 0);
       document.getElementById('kpi-clientes-nuevos').textContent = clientesNuevosMes;
       renderComparacion('kpi-clientes-nuevos-comp', clientesNuevosMes, cnAnteriorRow ? Number(cnAnteriorRow.cantidad || 0) : undefined, true, '0 clientes');
+
+      const cmRow = filasClientesPorMes.find(r => r.mes === mesISO);
+      const cmAnteriorRow = filasClientesPorMes.find(r => r.mes === mesAnioPasadoISO);
+      const clientesMes = Number(cmRow?.cantidad || 0);
+      document.getElementById('kpi-clientes-mes').textContent = clientesMes;
+      renderComparacion('kpi-clientes-mes-comp', clientesMes, cmAnteriorRow ? Number(cmAnteriorRow.cantidad || 0) : undefined, true, '0 clientes');
 
       // "Ingresos del mes" es el valor total de las reservas que entran ese mes (estén pagadas o
       // no). Aquí se separa cuánto de eso ya se cobró (anticipo+liquidación) y cuánto falta.
@@ -817,6 +847,7 @@
         { data: cats, error: errCats },
         { data: capital, error: errCapital },
         { data: clientesNuevos, error: errClientesNuevos },
+        { data: clientesPorMes, error: errClientesPorMes },
         { data: clientesRecurrentes, error: errClientesRecurrentes },
         { data: clientesRecurrentesMes, error: errClientesRecurrentesMes },
       ] = await Promise.all([
@@ -826,6 +857,7 @@
         supabase.from('vista_gastos_por_categoria').select('*'),
         supabase.from('movimientos_capital').select('*').order('fecha', { ascending: false }),
         supabase.from('vista_clientes_nuevos_mensual').select('*').order('mes'),
+        supabase.from('vista_clientes_por_mes').select('*').order('mes'),
         supabase.from('vista_clientes_recurrentes').select('*'),
         supabase.from('vista_clientes_recurrentes_mensual').select('*').order('mes'),
       ]);
@@ -839,6 +871,9 @@
 
       if (errClientesNuevos) mostrarErrorDashboard(errClientesNuevos);
       filasClientesNuevos = clientesNuevos || [];
+
+      if (errClientesPorMes) mostrarErrorDashboard(errClientesPorMes);
+      filasClientesPorMes = clientesPorMes || [];
 
       if (errClientesRecurrentes) mostrarErrorDashboard(errClientesRecurrentes);
       clientesRecurrentesTodos = clientesRecurrentes || [];
@@ -895,6 +930,33 @@
             legend: { display: false },
             tooltip: { callbacks: { label: (ctx) => `${ctx.parsed.y} cliente(s) nuevo(s)` } },
             datalabels: { anchor: 'end', align: 'end', offset: 2, color: '#4338ca', font: { size: 10, weight: 'bold' }, formatter: (v) => v || '' },
+          },
+          scales: {
+            x: { ticks: { maxRotation: 0, autoSkipPadding: 8, font: { size: 10 } }, grid: { display: false } },
+            y: { display: false, beginAtZero: true },
+          },
+        },
+      });
+
+      // Clientes atendidos por mes (últimos 12 meses): total de clientes distintos con al menos
+      // una reserva ese mes, nuevos y que regresan — complementa "Clientes nuevos" (solo primera
+      // vez) sin acumularse mes a mes, a diferencia de "Clientes recurrentes" de abajo.
+      const trendClientesMes = filasClientesPorMes.slice(-12);
+      crearChart('chart-clientes-mes', {
+        type: 'bar',
+        plugins: [ChartDataLabels],
+        data: {
+          labels: trendClientesMes.map(r => fmtMes(r.mes)),
+          datasets: [{ data: trendClientesMes.map(r => r.cantidad), backgroundColor: '#0284c7', borderRadius: 3 }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 14 } },
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: (ctx) => `${ctx.parsed.y} cliente(s) atendido(s)` } },
+            datalabels: { anchor: 'end', align: 'end', offset: 2, color: '#0369a1', font: { size: 10, weight: 'bold' }, formatter: (v) => v || '' },
           },
           scales: {
             x: { ticks: { maxRotation: 0, autoSkipPadding: 8, font: { size: 10 } }, grid: { display: false } },
