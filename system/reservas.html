@@ -1171,12 +1171,24 @@
     <tr><td>${sinTotal ? 'Saldo' : saldo > 0 ? 'Saldo pendiente' : saldo < 0 ? 'Pagado de más' : 'Saldo'}</td><td class="${sinTotal ? 'saldo-cero' : saldo > 0 ? 'saldo-pos' : saldo < 0 ? 'saldo-neg' : 'saldo-cero'}">${sinTotal ? 'Sin definir' : saldo === 0 ? 'Pagado por completo' : money(Math.abs(saldo))}</td></tr>
   </table>
   <p class="pie">Gracias por su confianza — DogsOut</p>
-  <p class="pie pie-no-print"><button onclick="window.print()" style="margin-top:12px;padding:8px 16px;font-size:13px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;">Imprimir / Guardar como PDF</button></p>
+  <p class="pie pie-no-print">
+    <button onclick="if (history.length > 1) { history.back(); } else { window.close(); }" style="margin-top:12px;padding:8px 16px;font-size:13px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;">← Regresar</button>
+    <button onclick="window.print()" style="margin-top:12px;padding:8px 16px;font-size:13px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;">Imprimir / Guardar como PDF</button>
+  </p>
 </body></html>`;
-      const ventana = window.open('', '_blank');
-      if (!ventana) { alert('El navegador bloqueó la ventana nueva. Permite ventanas emergentes para imprimir el recibo.'); return; }
-      ventana.document.write(html);
-      ventana.document.close();
+      // Antes esto escribía el HTML con document.write() sobre una ventana en blanco — en un
+      // celular con la app guardada como ícono en la pantalla de inicio (modo standalone, sin
+      // barra de direcciones ni botón "atrás" del navegador), "_blank" no abre una pestaña nueva:
+      // reemplaza el documento actual EN SU LUGAR, y document.write() no cuenta como una
+      // navegación nueva, así que no queda ningún registro en el historial al que "regresar" — el
+      // recibo se quedaba pegado con la reserva ya perdida. Al abrir una URL real (un blob) en vez
+      // de escribir directo sobre el documento, si el navegador reutiliza la misma pestaña sí
+      // cuenta como una navegación normal, y el botón "← Regresar" de arriba (history.back()) puede
+      // volver a la página de Reservas en vez de perderla.
+      const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+      const ventana = window.open(url, '_blank');
+      if (!ventana) { alert('El navegador bloqueó la ventana nueva. Permite ventanas emergentes para imprimir el recibo.'); }
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
     }
 
     // Aplica a una query de "reservas" los mismos filtros/orden del panel de arriba, para que la
