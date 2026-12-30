@@ -209,16 +209,10 @@
         ? `<div class="px-4 py-6 text-center text-sm text-slate-400">🎉 Ya no falta nadie en "${t.label}"</div>`
         : bloques.map(grupo => {
             if (grupo.length === 1) return filaPerro(grupo[0], false);
-            const pendientes = grupo.filter(f => !f.p.check[tareaIdx]).length;
-            const indices = grupo.map(f => f.i).join(',');
-            const botonGrupo = pendientes === 0
-              ? `<span class="text-xs text-emerald-600 shrink-0 ml-3">✓ Grupo completo</span>`
-              : `<button type="button" data-grupo="${indices}" class="btn-marcar-grupo shrink-0 ml-3 text-xs font-semibold text-emerald-700 hover:underline">Marcar ${pendientes === grupo.length ? `los ${grupo.length}` : `los ${pendientes} que faltan`}</button>`;
             return `
               <div class="bg-slate-50/60 border-l-4 border-emerald-200">
-                <div class="flex items-center justify-between px-4 pt-2.5 pb-1">
+                <div class="px-4 pt-2.5 pb-1">
                   <div class="text-xs font-medium text-slate-500 truncate">${escapeHtml(grupo[0].p.cliente_nombre || 'Mismo dueño')} · ${grupo.length} perros</div>
-                  ${botonGrupo}
                 </div>
                 ${grupo.map(f => filaPerro(f, true)).join('')}
               </div>
@@ -278,10 +272,9 @@
     // Optimista: cambia en pantalla de inmediato y guarda en segundo plano; si falla, regresa el
     // checkbox a como estaba y avisa — así no se siente lento aunque la red esté mal, pero
     // tampoco se queda marcado algo que en realidad no se guardó.
-    async function alternarTarea(i, j, forzar) {
+    async function alternarTarea(i, j) {
       const anterior = PERROS[i].check[j];
-      const nuevo = forzar !== undefined ? forzar : !anterior;
-      if (nuevo === anterior) return;
+      const nuevo = !anterior;
       PERROS[i].check[j] = nuevo;
       redibujar();
 
@@ -302,12 +295,6 @@
       }
     }
 
-    // Marca de un jalón a todo un grupo (perros de la misma reserva) en la tarea actual; cada uno
-    // se guarda por separado, así que si uno falla los demás no se ven afectados.
-    async function marcarGrupo(indices, j) {
-      await Promise.all(indices.filter(i => !PERROS[i].check[j]).map(i => alternarTarea(i, j, true)));
-    }
-
     document.getElementById('tabs-tareas').addEventListener('click', (e) => {
       const btn = e.target.closest('.tab-tarea');
       if (!btn) return;
@@ -316,11 +303,6 @@
     });
 
     document.getElementById('lista-tarea').addEventListener('click', (e) => {
-      const btnGrupo = e.target.closest('.btn-marcar-grupo');
-      if (btnGrupo) {
-        marcarGrupo(btnGrupo.dataset.grupo.split(',').map(Number), tareaIdx);
-        return;
-      }
       const btn = e.target.closest('.btn-tarea-perro');
       if (!btn) return;
       alternarTarea(Number(btn.dataset.perro), tareaIdx);

@@ -249,7 +249,7 @@
           <div id="dash-dias-pendientes" class="space-y-2">
             <p class="text-xs text-slate-400">Revisando los últimos días…</p>
           </div>
-          <p class="text-xs text-slate-400 mt-3">Solo se revisan los últimos 7 días, y solo los días en que había perros hospedados.</p>
+          <p class="text-xs text-slate-400 mt-3">Solo se revisan los días desde que empezó este checklist, hasta los últimos 7, y solo los días en que había perros hospedados.</p>
         </div>
       </div>
     </div>
@@ -988,18 +988,30 @@
       await cargarDiasPendientesOperaciones(hoy);
     }
 
-    // "Días con tareas sin completar": revisa los últimos 7 días (sin contar hoy, que ya se ve
-    // arriba) y avisa solo de los que tuvieron perros hospedados Y se quedó algo sin marcar — un
-    // día sin perros no cuenta como pendiente. No se guarda nada en Supabase para esto: se
-    // recalcula cada vez que se abre el dashboard, comparando contra operaciones_diarias de cada
-    // día (7 consultas chicas, aceptable para un widget que se carga una vez por visita).
+    // Día en que arrancó el checklist de Operaciones — antes de esta fecha no existían registros
+    // (la tabla ni existía), así que no tiene caso revisar ni mostrar "sin marcar" para días de
+    // antes: no es que haya faltado algo, es que la función todavía no existía.
+    const OPERACIONES_INICIO = '2026-12-30';
+
+    // "Días con tareas sin completar": revisa hacia atrás desde ayer (hoy ya se ve arriba) hasta
+    // 7 días o hasta OPERACIONES_INICIO, lo que sea más cercano, y avisa solo de los días que
+    // tuvieron perros hospedados Y se quedó algo sin marcar — un día sin perros no cuenta como
+    // pendiente. No se guarda nada en Supabase para esto: se recalcula cada vez que se abre el
+    // dashboard, comparando contra operaciones_diarias de cada día (hasta 7 consultas chicas,
+    // aceptable para un widget que se carga una vez por visita).
     async function cargarDiasPendientesOperaciones(hoy) {
       const cont = document.getElementById('dash-dias-pendientes');
       const dias = [];
       for (let i = 1; i <= 7; i++) {
         const d = new Date(hoy + 'T00:00:00');
         d.setDate(d.getDate() - i);
-        dias.push(fechaISO(d));
+        const fecha = fechaISO(d);
+        if (fecha < OPERACIONES_INICIO) break; // días más viejos, ninguno cuenta
+        dias.push(fecha);
+      }
+      if (dias.length === 0) {
+        cont.innerHTML = `<p class="text-xs text-slate-400">Todavía no hay historial de días anteriores — vuelve mañana.</p>`;
+        return;
       }
 
       const porDia = await Promise.all(dias.map(async (fecha) => {
