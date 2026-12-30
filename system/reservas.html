@@ -328,7 +328,8 @@
 
   <!-- Perfil de un perro: raza, edad aprox, peso, temperamento, alergias, notas -->
   <div id="modal-perfil-perro" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
-    <div class="bg-white rounded-2xl shadow-lg w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-lg w-full max-w-md max-h-[90vh] overflow-hidden flex flex-col">
+    <div class="p-6 overflow-y-auto">
       <h3 class="text-base font-semibold mb-4">Perfil de perro</h3>
       <input type="hidden" id="perfil-perro-id">
       <input type="hidden" id="perfil-perro-nombre-original">
@@ -431,6 +432,7 @@
           <button type="button" id="perfil-guardar" class="px-4 py-2 text-sm rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Guardar</button>
         </div>
       </div>
+    </div>
     </div>
   </div>
 
