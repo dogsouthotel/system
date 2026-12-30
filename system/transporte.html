@@ -16,7 +16,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
-<style> html { overflow-x: hidden; } body { font-family: 'Inter', sans-serif; } .font-display { font-family: 'Nunito', sans-serif; } </style>
+<style>
+  html { overflow-x: hidden; } body { font-family: 'Inter', sans-serif; } .font-display { font-family: 'Nunito', sans-serif; }
+  /* En iOS, un <input type="date"> sin tocar se ve como un bloque gris sólido (sin "mm/dd/yyyy"
+     visible) en vez de blanco como los demás campos — esto lo deja consistente. */
+  input[type="date"] { background-color: #fff; -webkit-appearance: none; appearance: none; }
+</style>
 </head>
 <body class="bg-slate-50 min-h-screen">
   <div id="nav"></div>

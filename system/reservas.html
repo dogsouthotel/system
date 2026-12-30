@@ -24,6 +24,9 @@
   @media (max-width: 767px) {
     input, select, textarea { font-size: 16px !important; }
   }
+  /* En iOS, un <input type="date"> sin tocar se ve como un bloque gris sólido (sin "mm/dd/yyyy"
+     visible) en vez de blanco como los demás campos — esto lo deja consistente. */
+  input[type="date"] { background-color: #fff; -webkit-appearance: none; appearance: none; }
 </style>
 </head>
 <body class="bg-slate-50 min-h-screen">
@@ -138,15 +141,6 @@
           <div class="flex flex-wrap gap-2">
             <input id="nuevo-perro-nombre" type="text" placeholder="Nombre de un perro nuevo..." class="flex-1 min-w-0 border border-slate-300 rounded-lg px-3 py-2 text-sm">
             <button type="button" id="btn-agregar-perro" class="text-xs bg-slate-100 text-slate-700 rounded-lg px-3 py-2 hover:bg-slate-200 whitespace-nowrap">+ Agregar perro</button>
-          </div>
-        </div>
-        <div class="col-span-2">
-          <label class="block text-xs text-slate-500 mb-1">Horario de comida (para esta estancia) <span class="text-slate-400 font-normal">(puede ser distinto al habitual del perfil)</span></label>
-          <div class="flex gap-2">
-            <label class="flex items-center gap-1 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 cursor-pointer">
-              <input name="comida_manana" type="checkbox" class="rounded">Mañana</label>
-            <label class="flex items-center gap-1 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 cursor-pointer">
-              <input name="comida_noche" type="checkbox" class="rounded">Noche</label>
           </div>
         </div>
         <div>
@@ -2032,11 +2026,13 @@
           ? `<span title="Vacuna por vencer pronto" class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-500 text-white text-[10px] leading-4 flex items-center justify-center">💉</span>`
           : '';
         return `
-          <span class="relative inline-flex" data-perro-wrap="${p.id}">
-            <button type="button" data-nombre="${nombreEscapado}" data-activo="${marcado ? '1' : ''}">${nombreEscapado}</button>
+          <span class="inline-flex items-center gap-1" data-perro-wrap="${p.id}">
+            <span class="relative inline-flex">
+              <button type="button" data-nombre="${nombreEscapado}" data-activo="${marcado ? '1' : ''}">${nombreEscapado}</button>
+              ${avisoVacuna}
+            </span>
             <button type="button" data-id="${p.id}" title="Ver/editar perfil"
-              class="btn-editar-perro absolute -top-3 -left-3 w-7 h-7 rounded-full bg-slate-500 text-white text-xs leading-7 flex items-center justify-center hover:bg-slate-600 shadow-sm">✎</button>
-            ${avisoVacuna}
+              class="btn-editar-perro shrink-0 w-7 h-7 rounded-full bg-slate-500 text-white text-xs leading-7 flex items-center justify-center hover:bg-slate-600 shadow-sm">✎</button>
           </span>
         `;
       }).join('');
@@ -2409,9 +2405,6 @@
         form.fecha_salida.value = reserva.fecha_salida || '';
         form.transporte_entrada.checked = !!reserva.transporte_entrada;
         form.transporte_salida.checked = !!reserva.transporte_salida;
-        const comidaReserva = reserva.comida_horario || [];
-        form.comida_manana.checked = comidaReserva.includes('manana');
-        form.comida_noche.checked = comidaReserva.includes('noche');
         aplicarDireccion(reserva.direccion || '');
         aplicarLinkMaps(reserva.link_maps || '');
         aplicarTelefono(reserva.telefono_cliente || '');
@@ -2730,7 +2723,6 @@
           fecha_salida: fd.get('fecha_salida') || null,
           transporte_entrada: form.transporte_entrada.checked,
           transporte_salida: form.transporte_salida.checked,
-          comida_horario: [form.comida_manana.checked ? 'manana' : null, form.comida_noche.checked ? 'noche' : null].filter(Boolean),
           direccion: direccion || null,
           link_maps: linkMaps || null,
           telefono_cliente: telefono || null,

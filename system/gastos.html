@@ -24,6 +24,9 @@
   @media (max-width: 767px) {
     input, select, textarea { font-size: 16px !important; }
   }
+  /* En iOS, un <input type="date"> sin tocar se ve como un bloque gris sólido (sin "mm/dd/yyyy"
+     visible) en vez de blanco como los demás campos — esto lo deja consistente. */
+  input[type="date"] { background-color: #fff; -webkit-appearance: none; appearance: none; }
 </style>
 </head>
 <body class="bg-slate-50 min-h-screen">
