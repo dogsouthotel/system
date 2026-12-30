@@ -344,9 +344,10 @@
           <p id="perfil-fotos-estado" class="text-xs text-slate-400 mt-1"></p>
         </div>
         <div class="col-span-2 grid grid-cols-[1fr_1.4fr] gap-3">
-          <div class="min-w-0">
+          <div class="min-w-0 relative">
             <label class="block text-xs text-slate-500 mb-1">Raza <span id="ast-mascota-raza" class="text-rose-500">*</span></label>
-            <input id="perfil-raza" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+            <input id="perfil-raza" type="text" autocomplete="off" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+            <div id="perfil-raza-sugerencias" class="hidden absolute z-20 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-48 overflow-y-auto"></div>
           </div>
           <div class="min-w-0">
             <label class="block text-xs text-slate-500 mb-1">Sexo <span id="ast-mascota-sexo" class="text-rose-500">*</span></label>
@@ -442,6 +443,10 @@
     let diasFestivos = [];
     let nivelesCampos = new Map();
     const PAGE_SIZE = 50;
+    // Lista de razas para el buscador de "Raza" en el perfil del perro (no es exhaustiva al 100%,
+    // pero cubre las razas reconocidas más comunes). El campo sigue siendo texto libre: si no
+    // encuentran la raza aquí, pueden escribir lo que sea (ej. "Mestizo", "Chihuahua y Mixto").
+    const RAZAS_PERRO = ['Affenpinscher','Akita','Akita Americano','Alaskan Malamute','American Bully','American Staffordshire Terrier','Antiguo Pastor Inglés (Bobtail)','Australian Cattle Dog','Australian Shepherd','Azawakh','Basenji','Basset Hound','Beagle','Bearded Collie','Bedlington Terrier','Bichón Frisé','Bichón Habanero','Bichón Maltés','Bloodhound','Border Collie','Border Terrier','Borzoi','Boston Terrier','Bóxer','Boyero de Berna','Boyero de Flandes','Braco Alemán','Braco Húngaro (Vizsla)','Bulldog Francés','Bulldog Inglés','Bull Terrier','Bullmastiff','Cairn Terrier','Caniche (Poodle)','Caniche Toy','Caniche Mini','Cane Corso','Cavalier King Charles Spaniel','Chihuahua','Chin Japonés','Chinook','Chow Chow','Clumber Spaniel','Cocker Spaniel Americano','Cocker Spaniel Inglés','Collie (Lassie)','Corgi Cardigan','Corgi Galés (Pembroke)','Coton de Tulear','Dachshund (Salchicha)','Dálmata','Dandie Dinmont Terrier','Doberman','Dogo Alemán (Gran Danés)','Dogo Argentino','Dogo de Burdeos','Elkhound Noruego','Fila Brasileiro','Fox Terrier','Galgo Español','Galgo Inglés (Greyhound)','Golden Retriever','Gran Pirineo','Groenendael','Harrier','Husky Siberiano','Ibizan Hound (Podenco Ibicenco)','Jack Russell Terrier','Keeshond','Kerry Blue Terrier','King Charles Spaniel','Komondor','Kuvasz','Labradoodle','Labrador Retriever','Lagotto Romagnolo','Lebrel Afgano (Afghan Hound)','Leonberger','Lhasa Apso','Lobero Irlandés (Irish Wolfhound)','Maltés','Mastín Español','Mastín Inglés','Mastín Napolitano','Mastín Tibetano','Mestizo / Mixto','Newfoundland','Norfolk Terrier','Norwich Terrier','Otterhound','Papillón','Pastor Alemán','Pastor Australiano','Pastor Belga Malinois','Pastor Belga Tervuren','Pastor Blanco Suizo','Pastor de Anatolia','Pastor Garou (Catahoula)','Pekinés','Perro de Agua Español','Perro de Agua Portugués','Perro Lobo Checoslovaco','Pit Bull Terrier (American Pit Bull Terrier)','Pitsky','Podenco Canario','Pointer Inglés','Pomerania (Spitz Enano)','Pug (Carlino)','Puli','Rat Terrier','Rhodesian Ridgeback','Rottweiler','Saluki','Samoyedo','San Bernardo','Schipperke','Schnauzer Estándar','Schnauzer Gigante','Schnauzer Miniatura','Scottish Terrier','Setter Inglés','Setter Irlandés','Shar Pei','Shiba Inu','Shih Tzu','Shetland (Sheltie)','Spaniel Bretón','Spaniel Tibetano','Spitz Alemán','Spitz Japonés','Staffordshire Bull Terrier','Terranova','Terrier Australiano','Terrier Escocés','Terrier Tibetano','Vizsla','Weimaraner','West Highland White Terrier (Westie)','Whippet','Xoloitzcuintle','Yorkshire Terrier'];
     let paginaReservas = 0;
     let vistaActiva = 'todas';
     let estatusFiltroActivos = new Set();
@@ -2113,6 +2118,51 @@
 
     document.getElementById('perfil-vacuna-fecha').addEventListener('change', actualizarAvisoVacunaPerfil);
     document.getElementById('perfil-vacuna-frecuencia').addEventListener('input', actualizarAvisoVacunaPerfil);
+
+    // Buscador de raza: no es un <select>, es texto libre con sugerencias que se filtran
+    // conforme se escribe (coincide en cualquier parte del nombre, sin importar acentos/mayúsculas).
+    (function initBuscadorRaza() {
+      const input = document.getElementById('perfil-raza');
+      const lista = document.getElementById('perfil-raza-sugerencias');
+      let indiceActivo = -1;
+
+      function ocultar() { lista.classList.add('hidden'); lista.innerHTML = ''; indiceActivo = -1; }
+
+      function mostrarSugerencias() {
+        const texto = normalizarNombre(input.value);
+        if (!texto) { ocultar(); return; }
+        const coincidencias = RAZAS_PERRO
+          .filter(r => normalizarNombre(r).includes(texto))
+          .sort((a, b) => normalizarNombre(a).startsWith(texto) === normalizarNombre(b).startsWith(texto) ? 0 : normalizarNombre(a).startsWith(texto) ? -1 : 1)
+          .slice(0, 8);
+        if (coincidencias.length === 0) { ocultar(); return; }
+        lista.innerHTML = coincidencias.map((r, i) =>
+          `<button type="button" data-raza="${escapeHtml(r)}" class="sugerencia-raza block w-full text-left px-3 py-2 text-sm hover:bg-slate-100 ${i === 0 ? 'bg-slate-50' : ''}">${escapeHtml(r)}</button>`
+        ).join('');
+        lista.classList.remove('hidden');
+        indiceActivo = 0;
+        lista.querySelectorAll('.sugerencia-raza').forEach(btn => {
+          btn.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            input.value = btn.dataset.raza;
+            ocultar();
+          });
+        });
+      }
+
+      input.addEventListener('input', mostrarSugerencias);
+      input.addEventListener('focus', mostrarSugerencias);
+      input.addEventListener('blur', () => setTimeout(ocultar, 150));
+      input.addEventListener('keydown', (e) => {
+        const opciones = Array.from(lista.querySelectorAll('.sugerencia-raza'));
+        if (opciones.length === 0) return;
+        if (e.key === 'ArrowDown') { e.preventDefault(); indiceActivo = Math.min(indiceActivo + 1, opciones.length - 1); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); indiceActivo = Math.max(indiceActivo - 1, 0); }
+        else if (e.key === 'Enter' && indiceActivo >= 0) { e.preventDefault(); input.value = opciones[indiceActivo].dataset.raza; ocultar(); return; }
+        else return;
+        opciones.forEach((op, i) => op.classList.toggle('bg-slate-50', i === indiceActivo));
+      });
+    })();
 
     // Fotos de identificación del perro (hasta 3), guardadas en el bucket privado
     // fotos-perfil-mascota (distinto del bucket/tabla de fotos.html, que es para fotos/videos
