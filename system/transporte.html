@@ -32,7 +32,23 @@
         <h1 class="text-lg font-display font-bold text-slate-900">Transporte</h1>
         <p class="text-sm text-slate-500 mt-1">Quién llega, quién se va, y a quién hay que ir a recoger o llevar.</p>
       </div>
-      <a href="calendario.html" id="link-ver-calendario" class="hidden shrink-0 text-xs text-slate-500 hover:text-slate-900 whitespace-nowrap">📅 Ver calendario de ocupación →</a>
+      <button type="button" id="btn-toggle-calendario" class="hidden shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700">
+        📅 Ver calendario de ocupación <span id="icono-toggle-calendario" class="text-slate-400">▾</span>
+      </button>
+    </div>
+
+    <div id="panel-calendario" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <span id="cal-mes-actual" class="text-sm font-medium text-slate-700 capitalize"></span>
+        <div class="flex items-center gap-2 text-sm">
+          <button type="button" id="cal-btn-mes-prev" title="Mes anterior" class="w-9 h-9 flex items-center justify-center rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-500">‹</button>
+          <input type="month" id="cal-selector-mes" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-slate-700">
+          <button type="button" id="cal-btn-mes-next" title="Mes siguiente" class="w-9 h-9 flex items-center justify-center rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-500">›</button>
+          <button type="button" id="cal-btn-mes-hoy" class="text-xs text-slate-500 hover:text-slate-900 underline whitespace-nowrap">Hoy</button>
+        </div>
+      </div>
+      <p id="cal-ocupacion-leyenda" class="text-xs text-slate-400"></p>
+      <div id="cal-ocupacion" class="grid grid-cols-7 gap-1.5 text-center text-xs"></div>
     </div>
 
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-end gap-3">
@@ -75,8 +91,22 @@
     </div>
   </div>
 
+  <!-- Detalle de un día del calendario de ocupación embebido arriba -->
+  <div id="modal-dia-transporte" class="hidden fixed inset-0 z-50 bg-black/40 items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[85vh] flex flex-col">
+      <div class="flex items-start justify-between p-4 border-b border-slate-200">
+        <div>
+          <h3 id="modal-dia-transporte-titulo" class="font-semibold text-slate-800"></h3>
+          <p id="modal-dia-transporte-resumen" class="text-xs text-slate-500"></p>
+        </div>
+        <button type="button" id="modal-dia-transporte-cerrar" class="w-11 h-11 -m-2 flex items-center justify-center shrink-0 text-slate-400 hover:text-slate-600 text-xl leading-none" aria-label="Cerrar">×</button>
+      </div>
+      <div id="modal-dia-transporte-lista" class="p-4 space-y-2 overflow-y-auto"></div>
+    </div>
+  </div>
+
   <script type="module">
-    import { supabase, requireAccess, escapeHtml, mostrarErrorCritico, conReintento, tienePagina } from './assets/supabase-client.js';
+    import { supabase, requireAccess, escapeHtml, mostrarErrorCritico, conReintento, tienePagina, fmtDate } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     function hoyLocal() {
@@ -111,6 +141,13 @@
     // se abre la página — se guarda en cuanto cambia y se restaura antes de la primera carga.
     const CLAVE_SOLO_TRANSPORTE = 'dogsout_transporte_solo_necesitan';
 
+    // Igual que "Reordenar secciones" en el Dashboard: si se deja el calendario desplegado, se
+    // recuerda para la próxima visita (no se vuelve a esconder solo).
+    const CLAVE_CALENDARIO_ABIERTO = 'dogsout_transporte_calendario_abierto';
+    let capacidadHotelCalendario = 0; // capacidad del HOTEL (no la de transporte, que es otra cosa)
+    let reservasCalendarioPanel = []; // mes cargado actualmente en el panel, para el modal de detalle
+    let panelCalendarioInicializado = false; // para no recargar el mes cada vez que se vuelve a abrir
+
     async function cargarCapacidadTransporte() {
       const { data, error } = await supabase.from('tarifas').select('valor')
         .eq('clave', 'capacidad_transporte_dia').maybeSingle();
@@ -118,13 +155,125 @@
       capacidadTransporteDia = Number(data?.valor) || 0;
     }
 
+    async function cargarCapacidadHotelCalendario() {
+      const { data, error } = await supabase.from('tarifas').select('valor')
+        .eq('clave', 'capacidad_hotel_perros').maybeSingle();
+      if (error) { console.error(error); return; }
+      capacidadHotelCalendario = Number(data?.valor) || 0;
+    }
+
+    function toggleCalendario(forzarAbierto) {
+      const panel = document.getElementById('panel-calendario');
+      const abrir = forzarAbierto !== undefined ? forzarAbierto : panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !abrir);
+      document.getElementById('icono-toggle-calendario').textContent = abrir ? '▴' : '▾';
+      localStorage.setItem(CLAVE_CALENDARIO_ABIERTO, abrir ? '1' : '0');
+      if (abrir && !panelCalendarioInicializado) {
+        panelCalendarioInicializado = true;
+        const fechaFiltro = document.getElementById('f-fecha').value || hoyLocal();
+        document.getElementById('cal-selector-mes').value = fechaFiltro.slice(0, 7);
+        cargarCapacidadHotelCalendario().then(() => cargarMesCalendario(document.getElementById('cal-selector-mes').value));
+      }
+    }
+
+    async function cargarMesCalendario(valor) {
+      if (!valor) return;
+      const [anio, mes] = valor.split('-').map(Number);
+      document.getElementById('cal-mes-actual').textContent = new Date(anio, mes - 1, 1).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
+      const inicioMes = `${anio}-${String(mes).padStart(2, '0')}-01`;
+      const finMes = fechaISO(new Date(anio, mes, 0));
+      const { data, error } = await supabase.from('reservas').select('id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, estatus_pago')
+        .not('fecha_entrada', 'is', null).not('fecha_salida', 'is', null)
+        .lte('fecha_entrada', finMes).gte('fecha_salida', inicioMes);
+      if (error) { console.error(error); return; }
+      reservasCalendarioPanel = data || [];
+
+      const diasEnMes = new Date(anio, mes, 0).getDate();
+      const ocupacionPorDia = new Array(diasEnMes + 1).fill(0);
+      reservasCalendarioPanel.forEach(r => {
+        const n = contarMascotas(r.mascota_nombre);
+        for (let dia = 1; dia <= diasEnMes; dia++) {
+          const f = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+          if (r.fecha_entrada <= f && r.fecha_salida >= f) ocupacionPorDia[dia] += n;
+        }
+      });
+      document.getElementById('cal-ocupacion-leyenda').textContent = capacidadHotelCalendario > 0
+        ? `Capacidad configurada: ${capacidadHotelCalendario} perros al mismo tiempo · toca un día para ver quiénes están`
+        : 'Toca un día para ver quiénes están';
+
+      const primerDiaSemana = new Date(anio, mes - 1, 1).getDay();
+      const hoy = new Date();
+      const diaHoy = (hoy.getFullYear() === anio && hoy.getMonth() + 1 === mes) ? hoy.getDate() : null;
+      const celdas = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map(d => `<div class="text-slate-400 font-medium pb-1">${d}</div>`);
+      for (let i = 0; i < primerDiaSemana; i++) celdas.push('<div></div>');
+      for (let dia = 1; dia <= diasEnMes; dia++) {
+        const ocupados = ocupacionPorDia[dia];
+        let clase = 'bg-slate-50 text-slate-600';
+        if (capacidadHotelCalendario > 0) {
+          const pct = ocupados / capacidadHotelCalendario;
+          if (pct >= 1) clase = 'bg-rose-100 text-rose-700 font-semibold';
+          else if (pct >= 0.7) clase = 'bg-amber-100 text-amber-700 font-medium';
+          else if (ocupados > 0) clase = 'bg-emerald-50 text-emerald-700';
+        } else if (ocupados > 0) {
+          clase = 'bg-sky-50 text-sky-700';
+        }
+        if (dia === diaHoy) clase = 'bg-indigo-500 text-white font-semibold ring-2 ring-indigo-300';
+        const f = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+        celdas.push(`<button type="button" data-dia="${f}" class="dia-cal-transporte rounded-lg py-2 cursor-pointer hover:ring-2 hover:ring-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-400 ${clase}"><div>${dia}</div><div class="text-[11px]">${ocupados || ''}</div></button>`);
+      }
+      document.getElementById('cal-ocupacion').innerHTML = celdas.join('');
+    }
+
+    function cambiarMesCalendario(delta) {
+      const selector = document.getElementById('cal-selector-mes');
+      const [anio, mes] = selector.value.split('-').map(Number);
+      const f = new Date(anio, mes - 1 + delta, 1);
+      selector.value = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}`;
+      cargarMesCalendario(selector.value);
+    }
+
+    function abrirDetalleDiaTransporte(fecha) {
+      const delDia = reservasCalendarioPanel.filter(r => r.fecha_entrada <= fecha && r.fecha_salida >= fecha)
+        .sort((a, b) => (a.cliente_nombre || '').localeCompare(b.cliente_nombre || ''));
+      const totalPerros = delDia.reduce((s, r) => s + contarMascotas(r.mascota_nombre), 0);
+      document.getElementById('modal-dia-transporte-titulo').textContent = fmtDate(fecha);
+      document.getElementById('modal-dia-transporte-resumen').textContent = delDia.length
+        ? `${totalPerros} perro(s) en ${delDia.length} reserva(s)` + (capacidadHotelCalendario > 0 ? ` · capacidad ${capacidadHotelCalendario}` : '')
+        : 'Sin perros este día';
+      const badgePago = { pagado: 'bg-emerald-100 text-emerald-700', parcial: 'bg-amber-100 text-amber-700', pendiente: 'bg-slate-100 text-slate-600' };
+      document.getElementById('modal-dia-transporte-lista').innerHTML = delDia.map(r => {
+        const llega = r.fecha_entrada === fecha, sale = r.fecha_salida === fecha;
+        const etiqueta = llega && sale ? 'Llega y sale hoy' : llega ? 'Llega hoy' : sale ? 'Sale hoy' : 'Hospedado';
+        const color = llega ? 'bg-sky-100 text-sky-700' : sale ? 'bg-violet-100 text-violet-700' : 'bg-emerald-100 text-emerald-700';
+        const abre = tienePagina(acceso.perfil, 'reservas') ? `a href="reservas.html?reserva=${encodeURIComponent(r.id)}"` : 'div';
+        const cierra = tienePagina(acceso.perfil, 'reservas') ? 'a' : 'div';
+        return `<${abre} class="block border border-slate-200 rounded-lg p-3 ${tienePagina(acceso.perfil, 'reservas') ? 'hover:bg-slate-50' : ''}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-medium text-slate-800">🐾 ${escapeHtml(r.mascota_nombre) || '—'}</span>
+            <span class="text-[11px] px-2 py-0.5 rounded-full ${color}">${etiqueta}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-xs text-slate-500 mt-1">
+            <span>${escapeHtml(r.cliente_nombre) || '—'} · ${fmtDate(r.fecha_entrada)} → ${fmtDate(r.fecha_salida)}</span>
+            <span class="px-2 py-0.5 rounded-full ${badgePago[r.estatus_pago] || badgePago.pendiente}">${escapeHtml(r.estatus_pago || 'pendiente')}</span>
+          </div>
+        </${cierra}>`;
+      }).join('') || '<p class="text-sm text-slate-400 text-center py-4">Nadie hospedado ese día.</p>';
+      const m = document.getElementById('modal-dia-transporte');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function cerrarDetalleDiaTransporte() {
+      const m = document.getElementById('modal-dia-transporte');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+
     const acceso = await requireAccess('transporte');
     if (acceso) {
       // Calendario ya no tiene pestaña propia en el menú (se quitó de nav.js para reducir el
-      // número de pestañas) — este botón es ahora la forma de llegar a calendario.html desde
-      // aquí, y solo se muestra si la persona también tiene ese permiso (igual que el patrón ya
-      // usado en index.html para "Ver todas las reservas").
-      document.getElementById('link-ver-calendario').classList.toggle('hidden', !tienePagina(acceso.perfil, 'calendario'));
+      // número de pestañas) — este botón es ahora la forma de verlo desde aquí (se despliega en la
+      // misma página, sin navegar a calendario.html), y solo se muestra si la persona también
+      // tiene ese permiso (igual que el patrón ya usado en index.html para "Ver todas las reservas").
+      const puedeVerCalendario = tienePagina(acceso.perfil, 'calendario');
+      document.getElementById('btn-toggle-calendario').classList.toggle('hidden', !puedeVerCalendario);
       try {
         await conReintento(async () => {
           document.getElementById('f-fecha').value = hoyLocal();
@@ -140,6 +289,11 @@
       } catch (err) {
         console.error(err);
         mostrarErrorCritico('No se pudo cargar la página de transporte.', err?.message);
+      }
+      // Si la persona dejó el calendario desplegado la última vez que lo abrió aquí, se recuerda
+      // (como "Reordenar secciones" en el Dashboard) — así no hay que volver a abrirlo cada visita.
+      if (puedeVerCalendario && localStorage.getItem(CLAVE_CALENDARIO_ABIERTO) === '1') {
+        toggleCalendario(true);
       }
     }
 
@@ -168,7 +322,25 @@
       if (e.target.id === 'modal-detalle') cerrarDetalle();
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') cerrarDetalle();
+      if (e.key === 'Escape') { cerrarDetalle(); cerrarDetalleDiaTransporte(); }
+    });
+
+    document.getElementById('btn-toggle-calendario').addEventListener('click', () => toggleCalendario());
+    document.getElementById('cal-btn-mes-prev').addEventListener('click', () => cambiarMesCalendario(-1));
+    document.getElementById('cal-btn-mes-next').addEventListener('click', () => cambiarMesCalendario(1));
+    document.getElementById('cal-selector-mes').addEventListener('change', (e) => cargarMesCalendario(e.target.value));
+    document.getElementById('cal-btn-mes-hoy').addEventListener('click', () => {
+      const h = new Date();
+      document.getElementById('cal-selector-mes').value = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}`;
+      cargarMesCalendario(document.getElementById('cal-selector-mes').value);
+    });
+    document.getElementById('cal-ocupacion').addEventListener('click', (e) => {
+      const btn = e.target.closest('.dia-cal-transporte');
+      if (btn) abrirDetalleDiaTransporte(btn.dataset.dia);
+    });
+    document.getElementById('modal-dia-transporte-cerrar').addEventListener('click', cerrarDetalleDiaTransporte);
+    document.getElementById('modal-dia-transporte').addEventListener('click', (e) => {
+      if (e.target.id === 'modal-dia-transporte') cerrarDetalleDiaTransporte();
     });
 
     function mover(direccion) {
@@ -223,19 +395,11 @@
       return texto.charAt(0).toUpperCase() + texto.slice(1);
     }
 
-    // El botón "Ver calendario de ocupación" debe aterrizar en el mes que se está viendo aquí (no
-    // siempre en el mes actual), así que su href se recalcula cada vez que cambia la fecha/filtro.
-    function actualizarLinkCalendario(fecha) {
-      if (!fecha) return;
-      document.getElementById('link-ver-calendario').href = `calendario.html?mes=${fecha.slice(0, 7)}`;
-    }
-
     async function cargar() {
       const miCargaId = ++cargaActualId;
       document.getElementById('contenedor').innerHTML = '<p class="text-center text-slate-400 py-10">Cargando...</p>';
       const modo = document.getElementById('modo').value;
       const fecha = document.getElementById('f-fecha').value;
-      actualizarLinkCalendario(fecha);
       let desde, hasta;
       if (modo === 'dia') {
         desde = fecha; hasta = fecha;
