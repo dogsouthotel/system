@@ -64,6 +64,7 @@ export function tienePagina(perfil, pagina) {
 const URL_PAGINA = {
   dashboard: '/system/', reservas: '/system/reservas.html', calendario: '/system/calendario.html',
   gastos: '/system/gastos.html', transporte: '/system/transporte.html', ajustes: '/system/ajustes.html',
+  operaciones: '/system/operaciones.html',
 };
 
 // Primera página de la lista que sigue siendo válida (existe en URL_PAGINA). Si alguien tiene en
@@ -137,6 +138,73 @@ export function normalizarNombre(texto) {
     .normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().trim().replace(/\s+/g, ' ')
     .replace(/\u0001/g, 'ñ');
+}
+
+// Separa el texto guardado en reservas.mascota_nombre ("Rex, Fido y Luna") de vuelta en los
+// nombres individuales de cada perro. Copiada de reservas.html (donde se usa para detectar
+// alergias/raza faltante) porque Operaciones y el Dashboard también necesitan resolver qué
+// perros trae una reserva — reservas.mascota_id nunca se llena, así que este es el único dato
+// que existe para saber cuáles perros son.
+export function parsearNombresMascotas(texto) {
+  if (!texto) return [];
+  return texto.replace(/\s+y\s+/gi, ', ').split(',').map(s => s.trim()).filter(Boolean);
+}
+
+// Las 5 tareas fijas del checklist diario de Operaciones (panel operaciones.html + tarjetas del
+// Dashboard) — el id de cada una es también el nombre de su columna en operaciones_diarias.
+export const TAREAS_OPERACIONES = [
+  { id: 'lista_am', label: 'Lista AM', icon: '📋' },
+  { id: 'comida_am', label: 'Comida AM', icon: '🍽️' },
+  { id: 'paseo', label: 'Paseo', icon: '🚶' },
+  { id: 'comida_pm', label: 'Comida PM', icon: '🍽️' },
+  { id: 'lista_pm', label: 'Lista PM', icon: '📋' },
+];
+
+// Perros "activos" en una fecha (fecha_entrada <= fecha <= fecha_salida), resueltos a su fila
+// real de mascotas por nombre (reservas.mascota_id nunca se llena). Usado por operaciones.html
+// (checklist del día) y por el dashboard (tarjeta de avance + "días con tareas sin completar").
+// Un perro puede salir en `sinPerfil` en vez de `perros` si su nombre en mascota_nombre no
+// coincide con ningún registro de mascotas de ese cliente (dato inconsistente, ej. error de
+// dedo al escribirlo en la reserva) — se avisa en vez de ocultarlo, pero no se puede marcar
+// porque no hay mascota_id al cual asociar el checklist.
+export async function perrosActivosEnFecha(fecha) {
+  const { data: reservas, error: errReservas } = await supabase
+    .from('reservas')
+    .select('id, cliente_id, cliente_nombre, mascota_nombre')
+    .lte('fecha_entrada', fecha)
+    .gte('fecha_salida', fecha);
+  if (errReservas) throw errReservas;
+
+  const clienteIds = [...new Set((reservas || []).map(r => r.cliente_id).filter(Boolean))];
+  const mascotasPorCliente = {};
+  if (clienteIds.length) {
+    const { data: mascotas, error: errMascotas } = await supabase
+      .from('mascotas')
+      .select('id, cliente_id, nombre')
+      .in('cliente_id', clienteIds);
+    if (errMascotas) throw errMascotas;
+    (mascotas || []).forEach(m => {
+      if (!mascotasPorCliente[m.cliente_id]) mascotasPorCliente[m.cliente_id] = [];
+      mascotasPorCliente[m.cliente_id].push(m);
+    });
+  }
+
+  const porId = new Map();
+  const sinPerfil = [];
+  (reservas || []).forEach(r => {
+    const candidatos = mascotasPorCliente[r.cliente_id] || [];
+    parsearNombresMascotas(r.mascota_nombre).forEach(nombre => {
+      const match = candidatos.find(m => normalizarNombre(m.nombre) === normalizarNombre(nombre));
+      if (match) {
+        if (!porId.has(match.id)) porId.set(match.id, { mascota_id: match.id, nombre: match.nombre, cliente_nombre: r.cliente_nombre || '' });
+      } else {
+        sinPerfil.push({ nombre, cliente_nombre: r.cliente_nombre || '', reserva_id: r.id });
+      }
+    });
+  });
+
+  const perros = [...porId.values()].sort((a, b) => normalizarNombre(a.nombre).localeCompare(normalizarNombre(b.nombre)));
+  return { perros, sinPerfil };
 }
 
 export function money(n) {

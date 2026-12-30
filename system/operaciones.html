@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="es" translate="no">
+<head>
+<meta charset="UTF-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DogsOut Admin — Operaciones</title>
+<link rel="icon" type="image/png" href="assets/img/logo.png">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="DogsOut">
+<meta name="theme-color" content="#3B5998">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  html { overflow-x: hidden; } body { font-family: 'Inter', sans-serif; } .font-display { font-family: 'Nunito', sans-serif; }
+</style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+  <div id="nav"></div>
+
+  <main class="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-4">
+    <div>
+      <h1 class="text-lg font-display font-bold text-slate-900">Operaciones</h1>
+      <p id="fecha-hoy-label" class="text-sm text-slate-500 mt-1"></p>
+    </div>
+    <p class="text-xs text-slate-400 -mt-2">Perros que están hoy en el hotel. Marca cada tarea conforme se hace.</p>
+
+    <!-- Resumen del día -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-sm font-medium text-slate-700">Avance de hoy</span>
+        <span id="resumen-texto" class="text-sm font-semibold text-slate-900">—</span>
+      </div>
+      <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+        <div id="barra-avance" class="h-full bg-emerald-500 rounded-full transition-all" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <p id="aviso-sin-perfil" class="hidden text-xs bg-amber-50 border border-amber-200 text-amber-700 rounded-lg px-3 py-2"></p>
+
+    <div id="estado-vacio" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center text-sm text-slate-400">
+      No hay perros hospedados hoy.
+    </div>
+
+    <div id="bloque-tareas" class="hidden space-y-3">
+      <!-- Selector de tarea: una a la vez, para no andar picando "comida" mientras se pasa lista -->
+      <div id="tabs-tareas" class="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible"></div>
+
+      <!-- Checklist de la tarea seleccionada: un perro, un botón grande -->
+      <div id="lista-tarea" class="bg-white rounded-xl shadow-sm border border-slate-200 divide-y divide-slate-100"></div>
+
+      <button id="btn-ver-todo" type="button" class="text-xs text-slate-400 hover:text-slate-600 underline">Ver las 5 tareas juntas en una tabla ▾</button>
+
+      <div id="tabla-completa-wrap" class="hidden">
+        <!-- Tabla (escritorio / iPad) -->
+        <div class="hidden sm:block bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-left text-xs text-slate-500">
+                <th class="px-4 py-3 font-medium">Perro</th>
+                <th class="px-3 py-3 font-medium text-center">📋<br>Lista AM</th>
+                <th class="px-3 py-3 font-medium text-center">🍽️<br>Comida AM</th>
+                <th class="px-3 py-3 font-medium text-center">🚶<br>Paseo</th>
+                <th class="px-3 py-3 font-medium text-center">🍽️<br>Comida PM</th>
+                <th class="px-3 py-3 font-medium text-center">📋<br>Lista PM</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-perros" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+
+        <!-- Tarjetas (móvil) -->
+        <div id="tarjetas-perros" class="sm:hidden space-y-3"></div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { supabase, requireAccess, escapeHtml, mostrarErrorCritico, conReintento, perrosActivosEnFecha, TAREAS_OPERACIONES } from './assets/supabase-client.js';
+    import { renderNav } from './assets/nav.js';
+
+    const TAREAS = TAREAS_OPERACIONES;
+
+    function fechaISO(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function hoyLocal() { return fechaISO(new Date()); }
+
+    let PERROS = [];
+    let tareaIdx = 0;
+    let soloPendientes = false;
+    let perfilActual = null;
+
+    async function cargarPerros() {
+      const hoy = hoyLocal();
+      document.getElementById('fecha-hoy-label').textContent =
+        new Date(hoy + 'T00:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+      const { perros, sinPerfil } = await perrosActivosEnFecha(hoy);
+
+      const avisoEl = document.getElementById('aviso-sin-perfil');
+      if (sinPerfil.length) {
+        avisoEl.textContent = `⚠️ ${sinPerfil.length} perro(s) de reservas activas hoy no coinciden con ningún perfil guardado (revisa el nombre en Reservas): ` +
+          sinPerfil.map(s => `${s.nombre} (${s.cliente_nombre || 'sin cliente'})`).join(', ');
+        avisoEl.classList.remove('hidden');
+      } else {
+        avisoEl.classList.add('hidden');
+      }
+
+      document.getElementById('estado-vacio').classList.toggle('hidden', perros.length > 0);
+      document.getElementById('bloque-tareas').classList.toggle('hidden', perros.length === 0);
+      if (perros.length === 0) { PERROS = []; return; }
+
+      const ids = perros.map(p => p.mascota_id);
+      const { data: filas, error } = await supabase.from('operaciones_diarias').select('*').eq('fecha', hoy).in('mascota_id', ids);
+      if (error) throw error;
+      const porId = new Map((filas || []).map(f => [f.mascota_id, f]));
+
+      PERROS = perros.map(p => {
+        const f = porId.get(p.mascota_id);
+        return {
+          mascota_id: p.mascota_id,
+          nombre: p.nombre,
+          cliente_nombre: p.cliente_nombre,
+          check: TAREAS.map(t => !!(f && f[t.id])),
+        };
+      });
+
+      tareaIdx = TAREAS.findIndex((_, j) => PERROS.some(p => !p.check[j]));
+      if (tareaIdx === -1) tareaIdx = 0;
+    }
+
+    function contarTarea(j) {
+      return { hechos: PERROS.filter(p => p.check[j]).length, total: PERROS.length };
+    }
+
+    function actualizarResumen() {
+      const total = PERROS.length * TAREAS.length;
+      const hechas = PERROS.reduce((s, p) => s + p.check.filter(Boolean).length, 0);
+      const pct = total ? Math.round(100 * hechas / total) : 0;
+      document.getElementById('resumen-texto').textContent = total ? `${hechas} / ${total} tareas (${pct}%)` : '—';
+      document.getElementById('barra-avance').style.width = pct + '%';
+    }
+
+    function dibujarTabsTareas() {
+      document.getElementById('tabs-tareas').innerHTML = TAREAS.map((t, j) => {
+        const { hechos, total } = contarTarea(j);
+        const completo = total > 0 && hechos === total;
+        const activo = j === tareaIdx;
+        const clase = activo
+          ? 'bg-emerald-600 text-white border-emerald-600'
+          : completo
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50';
+        return `
+          <button type="button" data-tarea="${j}" class="tab-tarea shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border whitespace-nowrap ${clase}">
+            <span>${t.icon}</span> ${t.label}
+            <span class="${activo ? 'text-emerald-100' : 'text-slate-400'}">${hechos}/${total}</span>
+            ${completo ? '✓' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function dibujarListaTarea() {
+      const t = TAREAS[tareaIdx];
+      const filas = PERROS
+        .map((p, i) => ({ p, i }))
+        .filter(({ p }) => !soloPendientes || !p.check[tareaIdx]);
+
+      const header = `
+        <div class="px-4 py-3 bg-slate-50 rounded-t-xl border-b border-slate-100 flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-slate-700">${t.icon} ${t.label}</h2>
+          <button type="button" id="btn-toggle-filtro" class="text-xs text-emerald-700 hover:underline shrink-0">${soloPendientes ? 'Ver todos' : 'Ver solo los que faltan'}</button>
+        </div>
+      `;
+
+      const cuerpo = filas.length === 0
+        ? `<div class="px-4 py-6 text-center text-sm text-slate-400">🎉 Ya no falta nadie en "${t.label}"</div>`
+        : filas.map(({ p, i }) => `
+            <div class="flex items-center justify-between px-4 py-3">
+              <div class="min-w-0">
+                <div class="font-medium text-slate-900 truncate">${escapeHtml(p.nombre)}</div>
+                <div class="text-xs text-slate-400 truncate">${escapeHtml(p.cliente_nombre || '')}</div>
+              </div>
+              <button type="button" data-perro="${i}" class="btn-tarea-perro shrink-0 ml-3 px-4 py-2.5 rounded-lg text-sm font-semibold ${p.check[tareaIdx] ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}">
+                ${p.check[tareaIdx] ? '✓ Hecho' : 'Marcar'}
+              </button>
+            </div>
+          `).join('');
+
+      document.getElementById('lista-tarea').innerHTML = header + cuerpo;
+
+      document.getElementById('btn-toggle-filtro').addEventListener('click', () => {
+        soloPendientes = !soloPendientes;
+        redibujar();
+      });
+    }
+
+    function casilla(perroIdx, j) {
+      const marcado = PERROS[perroIdx].check[j];
+      return `<input type="checkbox" data-perro="${perroIdx}" data-tarea="${j}" class="tarea-check w-5 h-5 rounded cursor-pointer" ${marcado ? 'checked' : ''}>`;
+    }
+
+    function dibujarTabla() {
+      document.getElementById('tabla-perros').innerHTML = PERROS.map((p, i) => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3">
+            <div class="font-medium text-slate-900">${escapeHtml(p.nombre)}</div>
+            <div class="text-xs text-slate-400">${escapeHtml(p.cliente_nombre || '')}</div>
+          </td>
+          ${TAREAS.map((_, j) => `<td class="px-3 py-3 text-center">${casilla(i, j)}</td>`).join('')}
+        </tr>
+      `).join('');
+    }
+
+    function dibujarTarjetas() {
+      document.getElementById('tarjetas-perros').innerHTML = PERROS.map((p, i) => `
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+          <div class="font-medium text-slate-900">${escapeHtml(p.nombre)}</div>
+          <div class="text-xs text-slate-400 mb-3">${escapeHtml(p.cliente_nombre || '')}</div>
+          <div class="grid grid-cols-5 gap-1 text-center">
+            ${TAREAS.map((t, j) => `
+              <div>
+                <div class="text-[10px] text-slate-400 mb-1 whitespace-pre-line leading-tight">${t.label.replace(' ', '\n')}</div>
+                ${casilla(i, j)}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function redibujar() {
+      dibujarTabsTareas();
+      dibujarListaTarea();
+      dibujarTabla();
+      dibujarTarjetas();
+      actualizarResumen();
+    }
+
+    // Optimista: cambia en pantalla de inmediato y guarda en segundo plano; si falla, regresa el
+    // checkbox a como estaba y avisa — así no se siente lento aunque la red esté mal, pero
+    // tampoco se queda marcado algo que en realidad no se guardó.
+    async function alternarTarea(i, j) {
+      const anterior = PERROS[i].check[j];
+      const nuevo = !anterior;
+      PERROS[i].check[j] = nuevo;
+      redibujar();
+
+      const campo = TAREAS[j].id;
+      const { error } = await supabase.from('operaciones_diarias').upsert({
+        fecha: hoyLocal(),
+        mascota_id: PERROS[i].mascota_id,
+        [campo]: nuevo,
+        actualizado_en: new Date().toISOString(),
+        actualizado_por: perfilActual?.id || null,
+      }, { onConflict: 'fecha,mascota_id' });
+
+      if (error) {
+        console.error(error);
+        PERROS[i].check[j] = anterior;
+        redibujar();
+        alert('No se pudo guardar. Revisa tu conexión e intenta de nuevo.');
+      }
+    }
+
+    document.getElementById('tabs-tareas').addEventListener('click', (e) => {
+      const btn = e.target.closest('.tab-tarea');
+      if (!btn) return;
+      tareaIdx = Number(btn.dataset.tarea);
+      redibujar();
+    });
+
+    document.getElementById('lista-tarea').addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn-tarea-perro');
+      if (!btn) return;
+      alternarTarea(Number(btn.dataset.perro), tareaIdx);
+    });
+
+    document.body.addEventListener('change', (e) => {
+      if (!e.target.classList.contains('tarea-check')) return;
+      alternarTarea(Number(e.target.dataset.perro), Number(e.target.dataset.tarea));
+    });
+
+    const btnVerTodo = document.getElementById('btn-ver-todo');
+    const tablaCompletaWrap = document.getElementById('tabla-completa-wrap');
+    btnVerTodo.addEventListener('click', () => {
+      const visible = !tablaCompletaWrap.classList.contains('hidden');
+      tablaCompletaWrap.classList.toggle('hidden');
+      btnVerTodo.textContent = visible ? 'Ver las 5 tareas juntas en una tabla ▾' : 'Ocultar la tabla completa ▴';
+    });
+
+    const acceso = await requireAccess('operaciones');
+    if (acceso) {
+      perfilActual = acceso.perfil;
+      try {
+        await conReintento(async () => {
+          await cargarPerros();
+
+          // Enlace directo desde el Dashboard (ej. "Faltan: Paseo (2)"): abre ya en esa tarea y
+          // filtrada a quien le falta, en vez de que la persona tenga que buscarla a mano.
+          const parametros = new URLSearchParams(location.search);
+          const tareaPedida = TAREAS.findIndex(t => t.id === parametros.get('tarea'));
+          if (tareaPedida !== -1) tareaIdx = tareaPedida;
+          if (parametros.get('pendientes') === '1') soloPendientes = true;
+          if (parametros.toString()) history.replaceState(null, '', location.pathname);
+
+          redibujar();
+          await renderNav('operaciones');
+        });
+      } catch (err) {
+        console.error(err);
+        mostrarErrorCritico('No se pudo cargar Operaciones.', err?.message);
+      }
+    }
+  </script>
+</body>
+</html>
