@@ -2026,13 +2026,11 @@
           ? `<span title="Vacuna por vencer pronto" class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-500 text-white text-[10px] leading-4 flex items-center justify-center">💉</span>`
           : '';
         return `
-          <span class="inline-flex items-center gap-1" data-perro-wrap="${p.id}">
-            <span class="relative inline-flex">
-              <button type="button" data-nombre="${nombreEscapado}" data-activo="${marcado ? '1' : ''}">${nombreEscapado}</button>
-              ${avisoVacuna}
-            </span>
+          <span class="relative inline-flex" data-perro-wrap="${p.id}">
+            <button type="button" data-nombre="${nombreEscapado}" data-activo="${marcado ? '1' : ''}">${nombreEscapado}</button>
             <button type="button" data-id="${p.id}" title="Ver/editar perfil"
-              class="btn-editar-perro shrink-0 w-7 h-7 rounded-full bg-slate-500 text-white text-xs leading-7 flex items-center justify-center hover:bg-slate-600 shadow-sm">✎</button>
+              class="btn-editar-perro absolute -top-3 -left-3 w-7 h-7 rounded-full bg-slate-500 text-white text-xs leading-7 flex items-center justify-center hover:bg-slate-600 shadow-sm">✎</button>
+            ${avisoVacuna}
           </span>
         `;
       }).join('');
