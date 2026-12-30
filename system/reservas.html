@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" translate="no">
 <head>
 <meta charset="UTF-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>DogsOut Admin — Reservas</title>
 <link rel="icon" type="image/png" href="assets/img/logo.png">
@@ -1130,7 +1131,7 @@
       const saldo = sinTotal ? null : Number(r.total) - pagado;
       const folio = r.numero_orden ? '#' + String(r.numero_orden).padStart(4, '0') : '';
       const html = `<!DOCTYPE html>
-<html lang="es"><head><meta charset="UTF-8"><title>Recibo ${escapeHtml(folio)} — DogsOut</title>
+<html lang="es" translate="no"><head><meta charset="UTF-8"><title>Recibo ${escapeHtml(folio)} — DogsOut</title>
 <style>
   body { font-family: -apple-system, 'Segoe UI', Arial, sans-serif; color: #1e293b; max-width: 480px; margin: 24px auto; padding: 0 16px; }
   h1 { font-size: 20px; margin: 0 0 2px; }
