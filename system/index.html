@@ -215,7 +215,9 @@
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
           <p class="text-sm font-medium text-slate-700 mb-2">Gastos por categoría</p>
-          <canvas id="chart-categorias" height="200"></canvas>
+          <div class="h-64">
+            <canvas id="chart-categorias"></canvas>
+          </div>
         </div>
       </div>
     </div>
@@ -962,7 +964,7 @@
           labels: (cats||[]).map(c => c.categoria),
           datasets: [{ data: (cats||[]).map(c => c.total), backgroundColor: ['#6366f1','#f59e0b','#10b981','#ef4444','#8b5cf6','#06b6d4'] }]
         },
-        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
       });
 
       // Balance general
