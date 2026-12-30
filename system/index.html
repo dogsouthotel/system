@@ -198,6 +198,20 @@
       </div>
     </div>
 
+    <!-- Detalle de un día con tareas de Operaciones sin completar -->
+    <div id="modal-dia-ops" class="hidden fixed inset-0 z-50 bg-black/40 items-center justify-center p-4">
+      <div class="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[85vh] flex flex-col">
+        <div class="flex items-start justify-between p-4 border-b border-slate-200">
+          <div>
+            <h3 id="modal-dia-ops-titulo" class="font-semibold text-slate-800"></h3>
+            <p id="modal-dia-ops-resumen" class="text-xs text-slate-500"></p>
+          </div>
+          <button type="button" id="modal-dia-ops-cerrar" class="text-slate-400 hover:text-slate-600 text-xl leading-none" aria-label="Cerrar">×</button>
+        </div>
+        <div id="modal-dia-ops-lista" class="p-4 space-y-2 overflow-y-auto"></div>
+      </div>
+    </div>
+
     <!-- Operaciones: avance del checklist de hoy + días anteriores con tareas sin completar -->
     <div data-seccion="operaciones" data-tab="resumen">
       <div class="orden-controles hidden items-center justify-between bg-slate-100 rounded-lg px-3 py-1.5 mb-2 text-xs text-slate-500">
@@ -395,6 +409,7 @@
     // Igual que puedeAbrirReservas: alguien puede ver el dashboard sin tener 'operaciones' — sin
     // este chequeo, los chips de "Faltan: ..." de abajo los mandarían directo a "sin acceso".
     const puedeAbrirOperaciones = { valor: false };
+    let diasPendientesDetalle = new Map(); // fecha -> faltantes, para el modal de detalle de un día
 
     // Orden de las secciones del dashboard (se puede reacomodar con "Reordenar secciones"; se
     // guarda en este navegador con localStorage — es una preferencia personal de quién lo mira,
@@ -726,7 +741,7 @@
     }
     document.getElementById('modal-dia-cerrar').addEventListener('click', cerrarDetalleDia);
     document.getElementById('modal-dia').addEventListener('click', (e) => { if (e.target.id === 'modal-dia') cerrarDetalleDia(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { cerrarDetalleDia(); cerrarListaRecurrentes(); } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { cerrarDetalleDia(); cerrarListaRecurrentes(); cerrarDetalleDiaOperaciones(); } });
 
     // Lista de clientes recurrentes (clic en el KPI "Clientes recurrentes").
     function renderListaRecurrentes(lista, { buscando }) {
@@ -1004,17 +1019,51 @@
       }));
 
       const diasConPendientes = porDia.filter(Boolean).sort((a, b) => b.fecha.localeCompare(a.fecha));
+      diasPendientesDetalle = new Map(diasConPendientes.map(d => [d.fecha, d.faltantes]));
+
       if (diasConPendientes.length === 0) {
         cont.innerHTML = `<p class="text-sm text-emerald-600">✓ Sin pendientes en los últimos 7 días.</p>`;
         return;
       }
-      cont.innerHTML = diasConPendientes.map(({ fecha, faltantes }) => `
-        <div class="flex items-start gap-3 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2">
-          <span class="text-xs font-semibold text-rose-700 shrink-0 w-20">${fmtDate(fecha)}</span>
-          <span class="text-xs text-rose-700">${faltantes.map(f => `${escapeHtml(f.tarea.label)} sin marcar — ${f.nombres.map(escapeHtml).join(', ')}`).join('; ')}</span>
-        </div>
-      `).join('');
+      // Compacto a propósito (una línea por día): con varios días pendientes, el detalle completo
+      // de cada uno (qué tarea, qué perros) hacía esta tarjeta enorme — ese detalle ahora vive en
+      // el modal que abre cada fila.
+      cont.innerHTML = diasConPendientes.map(({ fecha, faltantes }) => {
+        const totalPendiente = faltantes.reduce((s, f) => s + f.nombres.length, 0);
+        return `
+          <button type="button" data-fecha="${fecha}" class="btn-dia-pendiente w-full flex items-center justify-between gap-2 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 hover:bg-rose-100 text-left">
+            <span class="text-sm font-semibold text-rose-700">${fmtDate(fecha)}</span>
+            <span class="text-xs text-rose-600 shrink-0">${totalPendiente} tarea(s) sin marcar →</span>
+          </button>
+        `;
+      }).join('');
     }
+
+    function abrirDetalleDiaOperaciones(fecha) {
+      const faltantes = diasPendientesDetalle.get(fecha) || [];
+      const totalPendiente = faltantes.reduce((s, f) => s + f.nombres.length, 0);
+      document.getElementById('modal-dia-ops-titulo').textContent = fmtDate(fecha);
+      document.getElementById('modal-dia-ops-resumen').textContent = `${totalPendiente} tarea(s) sin marcar`;
+      document.getElementById('modal-dia-ops-lista').innerHTML = faltantes.map(f => `
+        <div class="border border-slate-200 rounded-lg p-3">
+          <div class="font-medium text-slate-800">${f.tarea.icon} ${escapeHtml(f.tarea.label)}</div>
+          <div class="text-xs text-slate-500 mt-1">${f.nombres.map(escapeHtml).join(', ')}</div>
+        </div>
+      `).join('') || '<p class="text-sm text-slate-400 text-center py-4">Sin pendientes ese día.</p>';
+      const m = document.getElementById('modal-dia-ops');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function cerrarDetalleDiaOperaciones() {
+      const m = document.getElementById('modal-dia-ops');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+    document.getElementById('dash-dias-pendientes').addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn-dia-pendiente');
+      if (!btn) return;
+      abrirDetalleDiaOperaciones(btn.dataset.fecha);
+    });
+    document.getElementById('modal-dia-ops-cerrar').addEventListener('click', cerrarDetalleDiaOperaciones);
+    document.getElementById('modal-dia-ops').addEventListener('click', (e) => { if (e.target.id === 'modal-dia-ops') cerrarDetalleDiaOperaciones(); });
 
     async function loadDashboard() {
       // Estas 5 consultas no dependen una de otra, así que se piden juntas con Promise.all. Antes
