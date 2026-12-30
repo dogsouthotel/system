@@ -196,7 +196,7 @@ export async function perrosActivosEnFecha(fecha) {
     parsearNombresMascotas(r.mascota_nombre).forEach(nombre => {
       const match = candidatos.find(m => normalizarNombre(m.nombre) === normalizarNombre(nombre));
       if (match) {
-        if (!porId.has(match.id)) porId.set(match.id, { mascota_id: match.id, nombre: match.nombre, cliente_nombre: r.cliente_nombre || '' });
+        if (!porId.has(match.id)) porId.set(match.id, { mascota_id: match.id, nombre: match.nombre, cliente_nombre: r.cliente_nombre || '', reserva_id: r.id });
       } else {
         sinPerfil.push({ nombre, cliente_nombre: r.cliente_nombre || '', reserva_id: r.id });
       }
