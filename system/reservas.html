@@ -135,8 +135,8 @@
           <div id="perros-cliente" class="flex flex-wrap gap-3 mb-1.5"></div>
           <p id="perros-nota" class="text-xs text-slate-400 mb-2"></p>
           <p class="text-xs text-slate-400 mb-2 -mt-1">Toca ✎ en un perro para ver o completar su perfil (raza, edad, peso, temperamento...).</p>
-          <div class="flex gap-2">
-            <input id="nuevo-perro-nombre" type="text" placeholder="Nombre de un perro nuevo..." class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+          <div class="flex flex-wrap gap-2">
+            <input id="nuevo-perro-nombre" type="text" placeholder="Nombre de un perro nuevo..." class="flex-1 min-w-0 border border-slate-300 rounded-lg px-3 py-2 text-sm">
             <button type="button" id="btn-agregar-perro" class="text-xs bg-slate-100 text-slate-700 rounded-lg px-3 py-2 hover:bg-slate-200 whitespace-nowrap">+ Agregar perro</button>
           </div>
         </div>
@@ -231,7 +231,7 @@
         <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Anticipo (50%)</label>
           <div class="flex gap-2">
-            <input name="anticipo" type="number" step="500" min="0" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+            <input name="anticipo" type="number" step="500" min="0" class="w-full min-w-0 border border-slate-300 rounded-lg px-3 py-2">
             <button type="button" id="btn-usar-mitad-anticipo" title="Pone la mitad del Total como anticipo" class="shrink-0 text-xs bg-slate-100 text-slate-700 rounded-lg px-3 py-2 hover:bg-slate-200 whitespace-nowrap">Usar 50%</button>
           </div>
           <p class="text-xs text-slate-400 mt-1">La liquidación se cobra y se registra al final, directamente en la lista de reservas.</p>
@@ -349,11 +349,11 @@
           <input type="file" id="perfil-foto-input" accept="image/*" capture="environment" class="hidden">
           <p id="perfil-fotos-estado" class="text-xs text-slate-400 mt-1"></p>
         </div>
-        <div>
+        <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Raza <span id="ast-mascota-raza" class="text-rose-500">*</span></label>
           <input id="perfil-raza" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
-        <div>
+        <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Sexo <span id="ast-mascota-sexo" class="text-rose-500">*</span></label>
           <div class="relative">
             <select id="perfil-sexo" class="w-full appearance-none border border-slate-300 rounded-lg pl-3 pr-8 py-2">
@@ -364,11 +364,11 @@
             <svg class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" /></svg>
           </div>
         </div>
-        <div>
+        <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Fecha de nacimiento aprox.</label>
           <input id="perfil-fecha-nacimiento" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2">
         </div>
-        <div>
+        <div class="col-span-2">
           <label class="block text-xs text-slate-500 mb-1">Esterilizado <span id="ast-mascota-esterilizado" class="text-rose-500">*</span></label>
           <div class="relative">
             <select id="perfil-esterilizado" class="w-full appearance-none border border-slate-300 rounded-lg pl-3 pr-8 py-2">
