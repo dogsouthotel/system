@@ -690,7 +690,7 @@
             <span class="font-medium text-slate-800">${escapeHtml(c.nombre) || '—'}</span>
             <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">${c.num_reservas} reservas</span>
           </div>
-          <div class="text-xs text-slate-500 mt-1">Primera: ${fmtDate(c.primera_reserva)} · Última: ${fmtDate(c.ultima_reserva)}</div>
+          <div class="text-xs text-slate-500 mt-1">Primera: ${fmtDate(c.primera_reserva)} · Última: ${fmtDate(c.ultima_reserva)} · ${Number(c.total_noches || 0)} noche(s) en total</div>
         </${cierra}>`;
       }).join('') || `<p class="text-sm text-slate-400 text-center py-4">${buscando ? 'Sin resultados' : 'Todavía no hay clientes recurrentes'}</p>`;
     }
