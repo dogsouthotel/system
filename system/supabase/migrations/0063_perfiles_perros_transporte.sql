@@ -32,7 +32,14 @@ comment on function public.separar_nombres_mascotas is 'Separa mascota_nombre ("
 -- mascota_nombre). Si un nombre no tiene perfil guardado, igual aparece en el arreglo con el
 -- nombre y el resto de los campos en null, para poder avisar "sin perfil" en vez de que ese perro
 -- desaparezca sin explicación.
-create or replace view public.vista_transporte_calendario as
+--
+-- "create or replace view" no alcanza aquí: Postgres lo rechaza con "cannot drop columns from
+-- view" porque esta versión quita las columnas mascota_raza/mascota_sexo/etc. de un solo perro
+-- (reemplazadas por mascota_perfiles). Hay que DROP + CREATE, y como un view nuevo no hereda los
+-- grants del anterior (y no hay default privilege para "authenticated" en este proyecto — solo
+-- para service_role, ver 0023), el grant a "authenticated" hay que repetirlo a mano al final.
+drop view if exists public.vista_transporte_calendario;
+create view public.vista_transporte_calendario as
 select
   r.id, r.cliente_nombre, r.mascota_nombre, r.fecha_entrada, r.fecha_salida, r.transporte_entrada,
   r.transporte_salida, r.direccion, r.telefono_cliente, r.notas, r.total, r.anticipo, r.liquidacion,
@@ -61,3 +68,7 @@ left join clientes c on c.id = r.cliente_id
 where tiene_pagina('transporte'::text);
 
 comment on column public.vista_transporte_calendario.mascota_perfiles is 'Un objeto por perro de la reserva (separado de mascota_nombre), con su perfil de mascotas si se encontró por cliente_id + nombre normalizado. Reemplaza a las columnas mascota_raza/mascota_sexo/etc. de un solo perro (unidas antes por mascota_id, que nunca se llenaba).';
+
+-- Mismos permisos que tenía la vista anterior: authenticated puede leerla (la usa
+-- transporte.html), anon no (igual que antes — no se le daba SELECT).
+grant select on public.vista_transporte_calendario to authenticated;
