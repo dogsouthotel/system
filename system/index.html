@@ -943,7 +943,10 @@
     // siguiente) — estas flechas son para moverse de mes en mes sin tener que abrir el selector.
     function cambiarMes(delta) {
       const selector = document.getElementById('selector-mes');
-      const [anio, mes] = selector.value.split('-').map(Number);
+      // Si el selector se quedó vacío (ej. se borró el mes a mano), partir de hoy en vez de
+      // intentar sumarle/restarle un mes a "" — eso daba NaN-NaN y rompía las flechas.
+      const hoy = new Date();
+      const [anio, mes] = selector.value ? selector.value.split('-').map(Number) : [hoy.getFullYear(), hoy.getMonth() + 1];
       const fecha = new Date(anio, mes - 1 + delta, 1);
       const nuevoMes = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
       selector.value = nuevoMes;

@@ -34,12 +34,16 @@
       <p class="text-sm text-slate-500 mt-1">Tarifas, capacidad de transporte y días en los que no hay transporte (domingos y festivos). Esto ayuda a que a los empleados no se les pase un error al hacer una reserva.</p>
     </div>
 
-    <div class="flex gap-1 border-b border-slate-200">
-      <button data-tab="tarifas" class="btn-tab px-3 py-2 text-sm font-medium border-b-2 border-slate-900 text-slate-900">Tarifas</button>
-      <button data-tab="capacidad" class="btn-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Capacidad</button>
-      <button data-tab="festivos" class="btn-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Días festivos</button>
-      <button data-tab="datos" class="btn-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Campos de la reserva</button>
-      <button id="btn-tab-usuarios" data-tab="usuarios" class="btn-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Usuarios</button>
+    <!-- overflow-x-auto + shrink-0/whitespace-nowrap en cada botón: con las 5 pestañas (sobre
+    todo "Campos de la reserva") no cabían en una pantalla de 390px de ancho (iPhone chico) y se
+    encimaban o se iban a una segunda línea apretada — ahora, si no caben, esta barra se desliza
+    horizontalmente en vez de romper el layout. -->
+    <div class="flex gap-1 border-b border-slate-200 overflow-x-auto">
+      <button data-tab="tarifas" class="btn-tab shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium border-b-2 border-slate-900 text-slate-900">Tarifas</button>
+      <button data-tab="capacidad" class="btn-tab shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Capacidad</button>
+      <button data-tab="festivos" class="btn-tab shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Días festivos</button>
+      <button data-tab="datos" class="btn-tab shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Campos de la reserva</button>
+      <button id="btn-tab-usuarios" data-tab="usuarios" class="btn-tab shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Usuarios</button>
     </div>
 
     <!-- Tab: Tarifas -->
@@ -231,7 +235,7 @@
   </div>
 
   <script type="module">
-    import { supabase, requireAccess, escapeHtml, fmtDate, mostrarErrorCritico, conReintento } from './assets/supabase-client.js';
+    import { supabase, requireAccess, escapeHtml, fmtDate, mostrarErrorCritico, conReintento, mensajeError } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     const MESES_FESTIVO = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
@@ -428,7 +432,7 @@
     async function guardarTarifaPorClave(clave, valorNumerico, elParaError) {
       const { error } = await supabase.from('tarifas').update({ valor: valorNumerico, updated_at: new Date().toISOString() }).eq('clave', clave);
       if (error) {
-        mostrarErrorInline(elParaError, error.message);
+        mostrarErrorInline(elParaError, mensajeError(error));
         return false;
       }
       limpiarErrorInline(elParaError);
@@ -561,7 +565,7 @@
         return;
       }
       const { error } = await supabase.from('tarifas').update({ valor, updated_at: new Date().toISOString() }).eq('id', id);
-      if (error) { mostrarErrorInline(input, error.message); return; }
+      if (error) { mostrarErrorInline(input, mensajeError(error)); return; }
       input.dataset.valor = valor;
       limpiarErrorInline(input);
       mostrarGuardado();
@@ -607,7 +611,7 @@
               });
               pintar(nivel); // optimista: se pinta de una vez para que se sienta instantáneo
               const { error } = await supabase.from('ajustes_campos_reserva').update({ nivel }).eq('clave', clave);
-              if (error) { mostrarErrorInline(grupo, error.message); pintar(nivelAnterior); return; } // no se guardó: se revierte el botón
+              if (error) { mostrarErrorInline(grupo, mensajeError(error)); pintar(nivelAnterior); return; } // no se guardó: se revierte el botón
               limpiarErrorInline(grupo);
               mostrarGuardado();
             } finally {
@@ -657,7 +661,7 @@
           const ok = await pedirConfirmacion(`¿Seguro que quieres eliminar "${btn.dataset.nombre}" de los días festivos?`, 'Sí, eliminar');
           if (!ok) return;
           const { error } = await supabase.from('dias_festivos').delete().eq('id', btn.dataset.id);
-          if (error) { mostrarErrorInline(btn, error.message); return; }
+          if (error) { mostrarErrorInline(btn, mensajeError(error)); return; }
           await cargarFestivos();
         });
       });
@@ -672,7 +676,7 @@
       btnAgregarFestivo.disabled = true;
       const { error } = await supabase.from('dias_festivos').insert({ fecha, nombre, recurrente });
       btnAgregarFestivo.disabled = false;
-      if (error) { mostrarErrorInline(btnAgregarFestivo, error.message); return; }
+      if (error) { mostrarErrorInline(btnAgregarFestivo, mensajeError(error)); return; }
       limpiarErrorInline(btnAgregarFestivo);
       document.getElementById('festivo-fecha').value = '';
       document.getElementById('festivo-nombre').value = '';
@@ -827,7 +831,7 @@
           const { error } = await supabase.from('perfiles').update({ nombre: nombre || null, username }).eq('id', u.id);
           btnGuardar.disabled = false;
           if (error) {
-            edicionError.textContent = error.code === '23505' ? 'Ese usuario ya existe. Elige otro.' : error.message;
+            edicionError.textContent = error.code === '23505' ? 'Ese usuario ya existe. Elige otro.' : mensajeError(error);
             edicionError.classList.remove('hidden');
             return;
           }
@@ -857,7 +861,7 @@
           toggleAdmin.disabled = true;
           const nuevoRol = esAdminAhora ? 'sin_asignar' : 'admin';
           const { error } = await supabase.from('perfiles').update({ rol: nuevoRol }).eq('id', u.id);
-          if (error) { mostrarErrorInline(toggleAdmin, error.message); toggleAdmin.disabled = false; return; }
+          if (error) { mostrarErrorInline(toggleAdmin, mensajeError(error)); toggleAdmin.disabled = false; return; }
           u.rol = nuevoRol;
           renderizarUsuarios();
         });
@@ -876,7 +880,7 @@
             const yaLaTiene = actuales.includes(p.key);
             const nuevas = yaLaTiene ? actuales.filter(x => x !== p.key) : [...actuales, p.key];
             const { error } = await supabase.from('perfiles').update({ paginas_permitidas: nuevas }).eq('id', u.id);
-            if (error) { mostrarErrorInline(pill, error.message); pill.disabled = false; return; }
+            if (error) { mostrarErrorInline(pill, mensajeError(error)); pill.disabled = false; return; }
             u.paginas_permitidas = nuevas;
             renderizarUsuarios();
           });
@@ -891,7 +895,7 @@
       if (error) {
         // supabase-js no siempre expone el mensaje de error que mandó la función; se intenta
         // leerlo del cuerpo de la respuesta para no mostrar solo "Edge Function returned a non-2xx status code".
-        let mensaje = error.message;
+        let mensaje = mensajeError(error);
         try { const cuerpo = await error.context.json(); if (cuerpo?.error) mensaje = cuerpo.error; } catch {}
         return { error: mensaje };
       }

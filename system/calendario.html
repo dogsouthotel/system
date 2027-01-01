@@ -169,7 +169,10 @@
 
     function cambiarMes(delta) {
       const selector = document.getElementById('selector-mes');
-      const [anio, mes] = selector.value.split('-').map(Number);
+      // Si el selector se quedó vacío, partir de hoy en vez de "" — eso daba NaN-NaN y rompía
+      // las flechas (mismo bug que en index.html/transporte.html).
+      const hoy = new Date();
+      const [anio, mes] = selector.value ? selector.value.split('-').map(Number) : [hoy.getFullYear(), hoy.getMonth() + 1];
       const f = new Date(anio, mes - 1 + delta, 1);
       selector.value = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}`;
       cargarMes(selector.value);

@@ -296,3 +296,35 @@ export function mostrarErrorCritico(mensaje, detalle) {
   // variar: una o dos líneas según si hay `detalle`) para que nada quede debajo de él.
   document.body.style.paddingTop = banner.offsetHeight + 'px';
 }
+
+// Los errores de Supabase/Postgres salen en inglés y con jerga técnica ("duplicate key value
+// violates unique constraint...") que no le dice nada a quien usa la app — antes cada pantalla
+// hacía alert(error.message) tal cual. Esto traduce los casos más comunes a algo entendible;
+// si no reconoce el error, regresa el mensaje original (mejor eso que inventar una traducción).
+export function mensajeError(error) {
+  if (!error) return 'Ocurrió un error desconocido.';
+  const msg = String(error.message || error);
+  const codigo = error.code;
+  if (codigo === '23505' || /duplicate key value/i.test(msg)) {
+    return 'Ya existe un registro con ese mismo valor (ej. un nombre o código que no se puede repetir).';
+  }
+  if (codigo === '23503' || /violates foreign key constraint/i.test(msg)) {
+    return 'No se puede completar: este registro está relacionado con otro que todavía existe (o que ya no existe y hace falta primero).';
+  }
+  if (codigo === '23502' || /null value in column/i.test(msg)) {
+    return 'Falta un dato obligatorio para poder guardar.';
+  }
+  if (codigo === '23514' || /violates check constraint/i.test(msg)) {
+    return 'Uno de los valores no es válido para este campo.';
+  }
+  if (codigo === 'PGRST301' || /JWT expired/i.test(msg)) {
+    return 'Tu sesión expiró. Vuelve a iniciar sesión e intenta de nuevo.';
+  }
+  if (/permission denied|row-level security/i.test(msg)) {
+    return 'No tienes permiso para hacer esto.';
+  }
+  if (/Failed to fetch|NetworkError|network request failed/i.test(msg)) {
+    return 'No se pudo conectar. Revisa tu conexión a internet e intenta de nuevo.';
+  }
+  return msg;
+}

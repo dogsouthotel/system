@@ -226,7 +226,9 @@
 
     function cambiarMesCalendario(delta) {
       const selector = document.getElementById('cal-selector-mes');
-      const [anio, mes] = selector.value.split('-').map(Number);
+      // Mismo caso que mover()/cargar() de arriba: si se borró el mes, partir de hoy.
+      const hoy = new Date();
+      const [anio, mes] = selector.value ? selector.value.split('-').map(Number) : [hoy.getFullYear(), hoy.getMonth() + 1];
       const f = new Date(anio, mes - 1 + delta, 1);
       selector.value = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}`;
       cargarMesCalendario(selector.value);
@@ -346,7 +348,9 @@
     function mover(direccion) {
       const modo = document.getElementById('modo').value;
       const input = document.getElementById('f-fecha');
-      const d = new Date(input.value + 'T00:00:00');
+      // Si el campo de fecha se quedó vacío (ej. se borró a mano), partir de hoy en vez de
+      // "T00:00:00" sin fecha — eso daba Invalid Date y rompía las flechas de ahí en adelante.
+      const d = new Date((input.value || hoyLocal()) + 'T00:00:00');
       if (modo === 'mes') {
         // Se fija el día en 1 antes de sumar el mes: en modo "mes" solo importa en qué mes cae la
         // fecha (getMonthRange toma el mes completo), así que fijar el día evita el problema de
@@ -399,7 +403,11 @@
       const miCargaId = ++cargaActualId;
       document.getElementById('contenedor').innerHTML = '<p class="text-center text-slate-400 py-10">Cargando...</p>';
       const modo = document.getElementById('modo').value;
-      const fecha = document.getElementById('f-fecha').value;
+      const inputFecha = document.getElementById('f-fecha');
+      // Si el campo se quedó vacío (ej. se borró a mano), regresar a hoy en vez de seguir con ''
+      // — eso hacía "Invalid Date" en la etiqueta del rango y rompía getWeekRange/getMonthRange.
+      if (!inputFecha.value) inputFecha.value = hoyLocal();
+      const fecha = inputFecha.value;
       let desde, hasta;
       if (modo === 'dia') {
         desde = fecha; hasta = fecha;

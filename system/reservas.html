@@ -437,7 +437,7 @@
   </div>
 
   <script type="module">
-    import { supabase, requireAccess, money, fmtDate, escapeHtml, descargarCSV, normalizarNombre, mostrarErrorCritico, conReintento } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, escapeHtml, descargarCSV, normalizarNombre, mostrarErrorCritico, conReintento, mensajeError } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     const acceso = await requireAccess('reservas');
@@ -1181,7 +1181,7 @@
         alert(`Listo: "${cEliminar.nombre}" se combinó dentro de "${cMantener.nombre}".`);
       } catch (err) {
         console.error(err);
-        error.textContent = 'No se pudo combinar: ' + err.message;
+        error.textContent = 'No se pudo combinar: ' + mensajeError(err);
         error.classList.remove('hidden');
       } finally {
         btn.disabled = false;
@@ -1199,12 +1199,12 @@
       const id = celda.dataset.celdaAcciones;
       celda.querySelector('.btn-editar').addEventListener('click', async () => {
         const { data: r, error } = await supabase.from('reservas').select('*').eq('id', id).single();
-        if (error) { alert('No se pudo abrir esta reserva: ' + error.message); return; }
+        if (error) { alert('No se pudo abrir esta reserva: ' + mensajeError(error)); return; }
         if (r) abrirModal(r);
       });
       celda.querySelector('.btn-recibo').addEventListener('click', async () => {
         const { data: r, error } = await supabase.from('reservas').select('*').eq('id', id).single();
-        if (error) { alert('No se pudo abrir el recibo: ' + error.message); return; }
+        if (error) { alert('No se pudo abrir el recibo: ' + mensajeError(error)); return; }
         if (r) abrirReciboImprimible(r);
       });
     }
@@ -1344,8 +1344,16 @@
           mascotasPorCliente[m.cliente_id].push(m);
         });
       }
-      document.getElementById('contador').textContent = `${count ?? data.length} reserva(s)`;
       const totalPaginas = Math.max(1, Math.ceil((count || 0) / PAGE_SIZE));
+      // Si se borró la última reserva de la última página (o cambió el filtro), esta página ya
+      // no existe — antes se quedaba pegada mostrando una tabla vacía con "Página X de Y" sin
+      // ninguna forma de regresar más que cambiar de filtro. Se retrocede una página y se vuelve
+      // a cargar, en vez de dejar al usuario varado ahí.
+      if (paginaReservas > 0 && paginaReservas > totalPaginas - 1) {
+        paginaReservas = totalPaginas - 1;
+        return cargarReservas();
+      }
+      document.getElementById('contador').textContent = `${count ?? data.length} reserva(s)`;
       document.getElementById('pag-info').textContent = `Página ${paginaReservas + 1} de ${totalPaginas}`;
       document.getElementById('btn-pag-prev').disabled = paginaReservas === 0;
       document.getElementById('btn-pag-next').disabled = paginaReservas >= totalPaginas - 1;
@@ -1466,11 +1474,16 @@
           // negativo (ej. al escribirlo a mano) y descuadrar el saldo y el estatus de pago.
           if (input.value !== '' && Number(input.value) < 0) {
             alert(`${campo === 'anticipo' ? 'El anticipo' : 'La liquidación'} no puede ser negativo. No se guardó el cambio.`);
+            // Sin esto, el cuadro se quedaba mostrando el número negativo que se acababa de
+            // escribir (aunque no se haya guardado), como si en verdad valiera eso — se regresa a
+            // lo que había antes (el valor con el que se pintó el input, que input.defaultValue
+            // conserva aunque el usuario lo haya editado).
+            input.value = input.defaultValue;
             return;
           }
           const valor = input.value === '' ? null : Number(input.value);
           const { error } = await supabase.from('reservas').update({ [campo]: valor }).eq('id', id);
-          if (error) { alert(error.message); return; }
+          if (error) { alert(mensajeError(error)); return; }
           await sincronizarEstatusPago(id);
           actualizarFilaPago(id, input);
         });
@@ -1484,10 +1497,21 @@
       const btn = document.getElementById('btn-exportar');
       btn.disabled = true;
       try {
-        let q = supabase.from('reservas').select('*');
-        q = aplicarFiltrosReserva(q);
-        const { data, error } = await q;
-        if (error) { alert('No se pudo exportar: ' + error.message); return; }
+        // Igual que exportarGastosCSV() en gastos.html: sin esto, Supabase solo regresa las
+        // primeras 1000 filas (límite por defecto de PostgREST) y el CSV salía incompleto sin
+        // ningún aviso cuando hay más de 1000 reservas con el filtro elegido. "id" como criterio
+        // de desempate evita que una reserva salga duplicada o falte cuando varias comparten la
+        // misma fecha exacta (el orden de aplicarFiltrosReserva por sí solo no es único).
+        const TAMANO_BLOQUE = 1000;
+        const data = [];
+        for (let desde = 0; ; desde += TAMANO_BLOQUE) {
+          let q = supabase.from('reservas').select('*');
+          q = aplicarFiltrosReserva(q).order('id', { ascending: false }).range(desde, desde + TAMANO_BLOQUE - 1);
+          const { data: bloque, error } = await q;
+          if (error) { alert('No se pudo exportar: ' + mensajeError(error)); return; }
+          data.push(...(bloque || []));
+          if (!bloque || bloque.length < TAMANO_BLOQUE) break;
+        }
         const encabezados = ['Orden', 'Cliente', 'Mascota', 'Entrada', 'Salida', 'Transporte entrada', 'Transporte salida', 'Teléfono', 'Dirección', 'Anticipo', 'Liquidación', 'Total', 'Le falta pagar', 'Estatus', 'Notas'];
         const filas = data.map(r => {
           const pagado = Number(r.anticipo || 0) + Number(r.liquidacion || 0);
@@ -1731,7 +1755,16 @@
         const nombreNorm = normalizarNombre(texto);
         const { data: coincide } = await supabase.from('clientes').select('id, nombre, direccion, link_maps, notas');
         const encontrado = (coincide || []).find(c => normalizarNombre(c.nombre) === nombreNorm);
-        if (encontrado) {
+        if (encontrado && encontrado.id === clienteIdReservaOriginal) {
+          // Es el MISMO cliente de esta reserva (coincide por nombre normalizado, acentos aparte)
+          // — no se reemplaza lo que se acaba de escribir por lo que ya estaba guardado, porque
+          // puede ser justo una corrección de acentos (ej. "Jose" → "José"), que de otro modo se
+          // perdería sin aviso. Se vuelven a cargar perros/teléfonos (son los de este cliente de
+          // todos modos) pero clienteIdSeleccionado se deja en null, para que al guardar
+          // resolverClienteId() compare el texto EXACTO (no solo normalizado) y si cambió de
+          // verdad, ofrezca renombrar — ver preguntarMismoClienteODistinto más abajo.
+          await Promise.all([cargarPerrosDeCliente(encontrado.id), cargarTelefonosDeCliente(encontrado.id)]);
+        } else if (encontrado) {
           const { data: telCliente } = await supabase.from('telefonos').select('telefono').eq('cliente_id', encontrado.id).limit(1).maybeSingle();
           await seleccionarClienteExistente({
             id: encontrado.id, nombre: encontrado.nombre, telefono: telCliente?.telefono || '',
@@ -1869,7 +1902,7 @@
       const { error: errorReservas } = await supabase.from('reservas').update({ cliente_nombre: nombreNuevo }).eq('cliente_id', clienteId);
       if (errorReservas) {
         console.error('No se pudo propagar el nombre nuevo del cliente a sus reservas:', errorReservas);
-        alert(`El nombre del cliente se actualizó, pero no se pudo actualizar en todas sus reservas (puede que algunas sigan mostrando el nombre viejo): ${errorReservas.message}`);
+        alert(`El nombre del cliente se actualizó, pero no se pudo actualizar en todas sus reservas (puede que algunas sigan mostrando el nombre viejo): ${mensajeError(errorReservas)}`);
       }
       return null;
     }
@@ -1926,7 +1959,18 @@
       // hubiera un bache de red. Mejor avisar y no guardar nada.
       if (errorLista) { console.error(errorLista); return 'ERROR_RED'; }
       const existente = (todos || []).find(c => normalizarNombre(c.nombre) === nombreNorm);
-      if (existente) return existente.id;
+      if (existente) {
+        // Coincide por nombre NORMALIZADO (sin acentos), pero si es el mismo cliente de esta
+        // reserva y el texto EXACTO sí cambió (ej. "Jose Perez" → "José Pérez"), antes se
+        // quedaba con la ortografía vieja para siempre: comparar solo lo normalizado hacía ver a
+        // los dos nombres como "iguales" y nunca se llegaba a corregir nada. Al ser el mismo id no
+        // hace falta preguntar si es el mismo cliente — ya se sabe que sí.
+        if (existente.id === clienteIdReservaOriginal && existente.nombre !== nombreLimpio) {
+          const errorRenombrar = await renombrarClienteYPropagar(existente.id, nombreLimpio);
+          if (errorRenombrar) return null;
+        }
+        return existente.id;
+      }
       // Esta reserva ya estaba vinculada a un cliente y el nombre escrito no coincide con ningún
       // cliente existente: puede ser que solo se corrigió el nombre a mano, o que en realidad es
       // otra persona. Antes se asumía siempre lo primero (renombraba y afectaba TODAS las reservas
@@ -2027,7 +2071,7 @@
           const ok = await pedirConfirmacion(`¿Seguro que quieres eliminar el teléfono ${btn.dataset.telefono}? Esta acción no se puede deshacer.`);
           if (!ok) return;
           const { error } = await supabase.from('telefonos').delete().eq('id', btn.dataset.id);
-          if (error) { alert(error.message); return; }
+          if (error) { alert(mensajeError(error)); return; }
           telefonosClienteActual = telefonosClienteActual.filter(t => t.id !== btn.dataset.id);
           renderizarTelefonos(telefonosClienteActual);
         });
@@ -2049,7 +2093,7 @@
       if (!telefono || !clienteId) return null;
       if (telefonosClienteActual.some(t => t.telefono === telefono)) return null;
       const { data: nuevo, error } = await supabase.from('telefonos').insert({ cliente_id: clienteId, telefono }).select('id, telefono').single();
-      if (error) { console.error(error); return error.message; }
+      if (error) { console.error(error); return mensajeError(error); }
       telefonosClienteActual.push(nuevo);
       renderizarTelefonos(telefonosClienteActual);
       return null;
@@ -2333,7 +2377,7 @@
     async function guardarFotosPerfil(rutasNuevas) {
       const mascotaId = document.getElementById('perfil-perro-id').value;
       const { error } = await supabase.from('mascotas').update({ fotos_perfil: rutasNuevas }).eq('id', mascotaId);
-      if (error) { alert('No se pudo actualizar la lista de fotos: ' + error.message); return false; }
+      if (error) { alert('No se pudo actualizar la lista de fotos: ' + mensajeError(error)); return false; }
       const perro = perrosClienteActual.find(p => p.id === mascotaId);
       if (perro) perro.fotos_perfil = rutasNuevas;
       return true;
@@ -2345,7 +2389,7 @@
       const estado = document.getElementById('perfil-fotos-estado');
       estado.textContent = 'Quitando foto…';
       const { error: errBorrar } = await supabase.storage.from(BUCKET_FOTOS_PERFIL).remove([ruta]);
-      if (errBorrar) { estado.textContent = ''; alert('No se pudo borrar la foto: ' + errBorrar.message); return; }
+      if (errBorrar) { estado.textContent = ''; alert('No se pudo borrar la foto: ' + mensajeError(errBorrar)); return; }
       const rutasNuevas = perfilFotosRutas.filter(r => r !== ruta);
       const ok2 = await guardarFotosPerfil(rutasNuevas);
       estado.textContent = '';
@@ -2390,13 +2434,13 @@
         const blob = await comprimirImagenPerfil(archivo);
         const ruta = `${mascotaId}/${Date.now()}.jpg`;
         const { error: errSubir } = await supabase.storage.from(BUCKET_FOTOS_PERFIL).upload(ruta, blob, { contentType: 'image/jpeg' });
-        if (errSubir) { alert('No se pudo subir la foto: ' + errSubir.message); return; }
+        if (errSubir) { alert('No se pudo subir la foto: ' + mensajeError(errSubir)); return; }
         const rutasNuevas = [...perfilFotosRutas, ruta];
         const ok = await guardarFotosPerfil(rutasNuevas);
         if (!ok) { await supabase.storage.from(BUCKET_FOTOS_PERFIL).remove([ruta]); return; }
         await cargarFotosPerfil(rutasNuevas);
       } catch (err) {
-        alert('No se pudo procesar la foto: ' + err.message);
+        alert('No se pudo procesar la foto: ' + mensajeError(err));
       } finally {
         estado.textContent = '';
       }
@@ -2415,7 +2459,7 @@
       const ok = await pedirConfirmacion(`¿Seguro que quieres eliminar a ${nombre}? Esta acción no se puede deshacer.`);
       if (!ok) return;
       const { error } = await supabase.from('mascotas').delete().eq('id', id);
-      if (error) { alert(error.message); return; }
+      if (error) { alert(mensajeError(error)); return; }
       // No dejar sus fotos huérfanas ocupando espacio (Supabase plan gratis: 1 GB en total).
       if (perfilFotosRutas.length) {
         const { error: errFotos } = await supabase.storage.from(BUCKET_FOTOS_PERFIL).remove(perfilFotosRutas);
@@ -2463,7 +2507,7 @@
     // al perro original terminen mencionando a los perros nuevos, no solo al primero.
     async function renombrarPerroYPropagar(mascotaId, nombreViejo, nombreNuevo, reservasAfectadas, nombresParaPropagar) {
       const { error: errUpdate } = await supabase.from('mascotas').update({ nombre: nombreNuevo }).eq('id', mascotaId);
-      if (errUpdate) { alert(errUpdate.message); return errUpdate; }
+      if (errUpdate) { alert(mensajeError(errUpdate)); return errUpdate; }
       const nombreViejoNorm = normalizarNombre(nombreViejo);
       const nombresNuevos = nombresParaPropagar && nombresParaPropagar.length ? nombresParaPropagar : [nombreNuevo];
       // Antes el error de cada update de abajo se ignoraba por completo: si una de las reservas
@@ -2504,7 +2548,7 @@
         if (!ok) return;
         for (const nombreExtra of nombresSeparados.slice(1)) {
           const { error: errExtra } = await supabase.from('mascotas').insert({ cliente_id: clienteIdSeleccionado, nombre: nombreExtra });
-          if (errExtra) { alert(`No se pudo crear el perro "${nombreExtra}": ${errExtra.message}`); return; }
+          if (errExtra) { alert(`No se pudo crear el perro "${nombreExtra}": ${mensajeError(errExtra)}`); return; }
         }
         await cargarPerrosDeCliente(clienteIdSeleccionado);
       }
@@ -2551,7 +2595,7 @@
         notas: document.getElementById('perfil-notas').value.trim() || null,
       };
       const { error } = await supabase.from('mascotas').update(cambios).eq('id', id);
-      if (error) { alert(error.message); return; }
+      if (error) { alert(mensajeError(error)); return; }
       const perro = perrosClienteActual.find(p => p.id === id);
       if (perro) Object.assign(perro, cambios);
       // Volver a dibujar los botones de perros con el nombre ya actualizado, conservando cuáles
@@ -2627,7 +2671,7 @@
           const yaExiste = perrosActualizados.find(p => normalizarNombre(p.nombre) === normalizarNombre(nombre));
           if (yaExiste) { nuevosPerros.push(yaExiste); continue; }
           const { data: creado, error: errPerro } = await supabase.from('mascotas').insert({ cliente_id: clienteId, nombre }).select('id, nombre').single();
-          if (errPerro) { alert(`No se pudo crear el perro "${nombre}": ${errPerro.message}`); return; }
+          if (errPerro) { alert(`No se pudo crear el perro "${nombre}": ${mensajeError(errPerro)}`); return; }
           perrosActualizados = [...perrosActualizados, creado];
           nuevosPerros.push(creado);
         }
@@ -2777,7 +2821,7 @@
       );
       if (!confirmado) return;
       const errorRenombrar = await renombrarClienteYPropagar(clienteIdSeleccionado, nombreNuevo);
-      if (errorRenombrar) { errorEl.textContent = errorRenombrar.message; errorEl.classList.remove('hidden'); return; }
+      if (errorRenombrar) { errorEl.textContent = mensajeError(errorRenombrar); errorEl.classList.remove('hidden'); return; }
       form.cliente_nombre.value = nombreNuevo;
       cerrarModalEditarCliente();
       cargarReservas();
@@ -2790,7 +2834,7 @@
       const ok = await pedirConfirmacion(`¿Seguro que quieres eliminar la reserva de ${nombreCliente || 'este cliente'}? Esta acción no se puede deshacer.`);
       if (!ok) return;
       const { error } = await supabase.from('reservas').delete().eq('id', id);
-      if (error) { alert(error.message); return; }
+      if (error) { alert(mensajeError(error)); return; }
       cerrarModal();
       cargarReservas();
     });
@@ -2987,7 +3031,7 @@
           const camposCliente = { link_maps: linkMaps || null, notas: document.getElementById('notas-cliente').value.trim() || null };
           if (direccion) camposCliente.direccion = direccion;
           const { error: errCliente } = await supabase.from('clientes').update(camposCliente).eq('id', clienteId);
-          if (errCliente) avisos.push('No se pudo actualizar la dirección/notas del cliente: ' + errCliente.message);
+          if (errCliente) avisos.push('No se pudo actualizar la dirección/notas del cliente: ' + mensajeError(errCliente));
           const errTel = await guardarTelefonoSiNuevo(clienteId, telefono);
           if (errTel) avisos.push('No se pudo guardar el teléfono del cliente: ' + errTel);
         }
@@ -3038,7 +3082,7 @@
         } else {
           ({ error } = await supabase.from('reservas').insert(payloadCompleto));
         }
-        if (error) { alert(error.message); return; }
+        if (error) { alert(mensajeError(error)); return; }
         if (avisos.length) alert('La reserva se guardó, pero:\n' + avisos.join('\n'));
         clienteCreadoEnEstaSesion = null; // se guardó la reserva: ya no es huérfano, no hay que limpiarlo
         cerrarModal();
