@@ -593,6 +593,14 @@
     // antes de guardar la reserva. Si el usuario cancela el modal completo sin guardar, se usa
     // para borrar ese cliente si quedó huérfano (ver limpiarClienteHuerfanoSiAplica()).
     let clienteCreadoEnEstaSesion = null;
+    // Foto de la reserva tal como estaba cuando se abrió este modal para editar (null si es
+    // nueva). Sirve para mandar al guardar solo los campos que de verdad cambiaron en ESTA
+    // sesión del formulario, y para detectar si alguien más cambió el pago mientras tanto — ver
+    // el submit más abajo. Antes el payload mandaba TODOS los campos con el valor que tenían al
+    // abrirse, así que si la persona B anotaba un pago desde la lista mientras A tenía la reserva
+    // abierta, el siguiente Guardar de A (aunque solo cambiara una nota) pisaba ese pago con el
+    // valor viejo que A había cargado.
+    let reservaAbiertaSnapshot = null;
     const selectCodigoTel = form.telefono_codigo;
     const inputCodigoOtro = document.getElementById('telefono-codigo-otro');
     const codigosConocidos = ['+52', '+1', '+34'];
@@ -713,11 +721,23 @@
       for (const r of revisiones) {
         if (!r.checkbox.checked || !r.fecha) continue;
         const festivo = festivoDeFecha(r.fecha);
-        if (tarifas.bloquear_domingos && esDomingo(r.fecha)) {
+        // Si se está editando una reserva ya guardada y ni la fecha ni el checkbox de transporte
+        // de ESTA dirección cambiaron desde que se abrió el modal, no se vuelve a bloquear por
+        // domingo/festivo — antes sí se revalidaba siempre, así que una reserva vieja con
+        // transporte ya marcado en domingo o festivo (permitido cuando se guardó) se desmarcaba
+        // sola con solo abrirla, cambiar cualquier otra cosa (ej. una nota) y guardar, aunque
+        // nadie hubiera tocado el transporte ni la fecha. El cupo sí se sigue revisando siempre
+        // abajo, porque agregar perros a la reserva puede rebasarlo aunque la fecha no cambie.
+        const campoFecha = r.direccion === 'entrada' ? 'fecha_entrada' : 'fecha_salida';
+        const campoTransporte = r.direccion === 'entrada' ? 'transporte_entrada' : 'transporte_salida';
+        const sinCambioFechaTransporte = !!reservaAbiertaSnapshot &&
+          (reservaAbiertaSnapshot[campoFecha] || '') === (r.fecha || '') &&
+          !!reservaAbiertaSnapshot[campoTransporte] === r.checkbox.checked;
+        if (!sinCambioFechaTransporte && tarifas.bloquear_domingos && esDomingo(r.fecha)) {
           r.checkbox.checked = false;
           hayBloqueo = true;
           avisos.push(`No hay transporte ${r.etiqueta} el ${fmtDate(r.fecha)}: es domingo.`);
-        } else if (festivo) {
+        } else if (!sinCambioFechaTransporte && festivo) {
           r.checkbox.checked = false;
           hayBloqueo = true;
           avisos.push(`No hay transporte ${r.etiqueta} el ${fmtDate(r.fecha)}: es día festivo (${festivo.nombre}).`);
@@ -1000,13 +1020,24 @@
     // Mueve perros y teléfonos (sin duplicar los que ya tenga el cliente que se queda), mueve
     // todas las reservas (y les actualiza cliente_nombre, que queda "congelado" por reserva), y
     // rescata dirección/notas si el cliente que se queda no las tenía. Al final borra el duplicado.
+    // Campos del perfil del perro que se copian al que se queda si los tiene vacíos (ver abajo) —
+    // antes, al combinar dos clientes con un perro del mismo nombre en cada uno, se borraba
+    // directo el duplicado SIN copiar nada de su perfil: si por ejemplo la reserva vieja tenía
+    // "Luna" con raza y alergias registradas y la nueva "Luna" (la que se queda) no tenía nada
+    // todavía, ese perfil completo se perdía sin aviso.
+    const CAMPOS_PERFIL_PERRO = ['raza', 'sexo', 'alergias', 'temperamento', 'peso_aprox_kg', 'vacunas_fecha', 'vacunas_frecuencia_meses', 'notas', 'comida_horario', 'fotos_perfil'];
+    function vacio(valor) {
+      return valor === null || valor === undefined || valor === '' || (Array.isArray(valor) && valor.length === 0);
+    }
+
     async function combinarClientes(idMantener, idEliminar) {
       const { data: clienteMantener } = await supabase.from('clientes').select('nombre, direccion, link_maps, notas').eq('id', idMantener).single();
       const nombreFinal = clienteMantener.nombre;
 
+      const camposSelect = ['id', 'nombre', ...CAMPOS_PERFIL_PERRO].join(', ');
       const [{ data: perrosMantener }, { data: perrosEliminar }] = await Promise.all([
-        supabase.from('mascotas').select('id, nombre').eq('cliente_id', idMantener),
-        supabase.from('mascotas').select('id, nombre').eq('cliente_id', idEliminar),
+        supabase.from('mascotas').select(camposSelect).eq('cliente_id', idMantener),
+        supabase.from('mascotas').select(camposSelect).eq('cliente_id', idEliminar),
       ]);
       // Si cualquiera de estos movimientos falla a medias (red, permisos) y no se revisa el
       // error, el código seguiría hasta el delete() final de abajo y borraría al cliente
@@ -1016,8 +1047,39 @@
       for (const perro of (perrosEliminar || [])) {
         const equivalente = (perrosMantener || []).find(p => normalizarNombre(p.nombre) === normalizarNombre(perro.nombre));
         if (equivalente) {
+          // Antes de borrar el duplicado, el que se queda hereda cualquier dato de perfil que
+          // tenga vacío y el duplicado sí tenga — nunca al revés (no se pisa un dato que el que
+          // se queda ya tenía).
+          const actualizacionPerfil = {};
+          CAMPOS_PERFIL_PERRO.forEach(campo => { if (vacio(equivalente[campo]) && !vacio(perro[campo])) actualizacionPerfil[campo] = perro[campo]; });
+          if (Object.keys(actualizacionPerfil).length) {
+            const { error: errPerfil } = await supabase.from('mascotas').update(actualizacionPerfil).eq('id', equivalente.id);
+            if (errPerfil) throw errPerfil;
+          }
           const { error: errMover } = await supabase.from('reservas').update({ mascota_id: equivalente.id }).eq('mascota_id', perro.id);
           if (errMover) throw errMover;
+          // operaciones_diarias se borra en cascada al borrar el perro (on delete cascade) — hay
+          // que mover esas filas al perro que se queda ANTES de borrarlo, o se pierde el checklist
+          // diario ya marcado. Si ya existe una fila para la misma fecha en el perro que se queda
+          // (llave primaria fecha+mascota_id), se combinan los 5 booleanos con OR (una tarea ya
+          // marcada en cualquiera de los dos queda marcada) en vez de chocar con la llave.
+          const [{ data: opsEliminar }, { data: opsMantener }] = await Promise.all([
+            supabase.from('operaciones_diarias').select('*').eq('mascota_id', perro.id),
+            supabase.from('operaciones_diarias').select('*').eq('mascota_id', equivalente.id),
+          ]);
+          const TAREAS_OPS = ['lista_am', 'comida_am', 'paseo', 'comida_pm', 'lista_pm'];
+          for (const op of (opsEliminar || [])) {
+            const opExistente = (opsMantener || []).find(o => o.fecha === op.fecha);
+            if (opExistente) {
+              const combinado = {};
+              TAREAS_OPS.forEach(t => { combinado[t] = !!opExistente[t] || !!op[t]; });
+              const { error: errCombinarOp } = await supabase.from('operaciones_diarias').update(combinado).eq('fecha', op.fecha).eq('mascota_id', equivalente.id);
+              if (errCombinarOp) throw errCombinarOp;
+            } else {
+              const { error: errMoverOp } = await supabase.from('operaciones_diarias').update({ mascota_id: equivalente.id }).eq('fecha', op.fecha).eq('mascota_id', perro.id);
+              if (errMoverOp) throw errMoverOp;
+            }
+          }
           const { error: errBorrarPerro } = await supabase.from('mascotas').delete().eq('id', perro.id);
           if (errBorrarPerro) throw errBorrarPerro;
         } else {
@@ -1583,28 +1645,42 @@
       }).join('');
       cajaSugerencias.classList.remove('hidden');
       cajaSugerencias.querySelectorAll('.sugerencia-cliente').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const clienteAnterior = clienteIdSeleccionado;
-          form.cliente_nombre.value = btn.dataset.nombre;
-          clienteIdSeleccionado = btn.dataset.id;
-          // Si ya había otro cliente elegido y se cambia a uno distinto (ej. se había
-          // seleccionado por error, o se corrige a quién es en realidad), los perros marcados
-          // eran del cliente anterior. Dejarlos marcados guardaría esta reserva con nombres de
-          // perro que en realidad siguen ligados al perfil del cliente viejo en la tabla
-          // mascotas, no al nuevo — se limpia para forzar a elegir explícitamente entre los
-          // perros de este cliente.
-          if (clienteAnterior && clienteAnterior !== clienteIdSeleccionado) form.mascota_nombre.value = '';
-          actualizarBotonEditarCliente();
-          if (!form.telefono_numero.value) aplicarTelefono(btn.dataset.telefono);
-          aplicarDireccion(btn.dataset.direccion);
-          aplicarLinkMaps(btn.dataset.linkMaps);
-          document.getElementById('notas-cliente').value = btn.dataset.notas || '';
-          mostrarNotaCliente('Cliente ya registrado ✓ (se usarán sus datos)');
-          ocultarSugerencias();
-          actualizarAvisoDatosFaltantes();
-          await Promise.all([cargarPerrosDeCliente(clienteIdSeleccionado), cargarTelefonosDeCliente(clienteIdSeleccionado)]);
-        });
+        btn.addEventListener('click', () => seleccionarClienteExistente({
+          id: btn.dataset.id, nombre: btn.dataset.nombre, telefono: btn.dataset.telefono,
+          direccion: btn.dataset.direccion, linkMaps: btn.dataset.linkMaps, notas: btn.dataset.notas,
+        }));
       });
+    }
+
+    // Deja la reserva vinculada a un cliente YA EXISTENTE y carga sus datos (perros, teléfonos,
+    // notas, dirección, link de Maps) — se usa tanto al elegir una sugerencia de la lista como al
+    // detectar, al salir del campo, que el nombre escrito a mano ya coincide con uno existente
+    // (ver el "blur" de cliente_nombre más abajo). Antes ese segundo caso no pasaba por aquí: el
+    // nombre se guardaba igual (por coincidir al normalizar), pero como clienteIdSeleccionado se
+    // quedaba en null, el envío del formulario SÍ encontraba y reusaba ese cliente (resolverClienteId
+    // busca por nombre otra vez) pero sin haber cargado antes sus notas/link/perros — así que el
+    // guardado final los sobrescribía con el formulario vacío, y "+ Agregar perro" no sabía que ya
+    // existía un perro con ese nombre y creaba uno duplicado.
+    async function seleccionarClienteExistente({ id, nombre, telefono, direccion, linkMaps, notas }) {
+      const clienteAnterior = clienteIdSeleccionado;
+      form.cliente_nombre.value = nombre;
+      clienteIdSeleccionado = id;
+      // Si ya había otro cliente elegido y se cambia a uno distinto (ej. se había
+      // seleccionado por error, o se corrige a quién es en realidad), los perros marcados
+      // eran del cliente anterior. Dejarlos marcados guardaría esta reserva con nombres de
+      // perro que en realidad siguen ligados al perfil del cliente viejo en la tabla
+      // mascotas, no al nuevo — se limpia para forzar a elegir explícitamente entre los
+      // perros de este cliente.
+      if (clienteAnterior && clienteAnterior !== clienteIdSeleccionado) form.mascota_nombre.value = '';
+      actualizarBotonEditarCliente();
+      if (!form.telefono_numero.value) aplicarTelefono(telefono);
+      aplicarDireccion(direccion);
+      aplicarLinkMaps(linkMaps);
+      document.getElementById('notas-cliente').value = notas || '';
+      mostrarNotaCliente('Cliente ya registrado ✓ (se usarán sus datos)');
+      ocultarSugerencias();
+      actualizarAvisoDatosFaltantes();
+      await Promise.all([cargarPerrosDeCliente(clienteIdSeleccionado), cargarTelefonosDeCliente(clienteIdSeleccionado)]);
     }
 
     // El botón ✎ de "editar cliente" solo se muestra cuando ya hay un cliente concreto elegido
@@ -1629,8 +1705,24 @@
       timeoutBusquedaCliente = setTimeout(() => mostrarListaClientes(form.cliente_nombre.value.trim()), 200);
     });
 
-    form.cliente_nombre.addEventListener('blur', () => {
-      if (form.cliente_nombre.value.trim()) form.cliente_nombre.value = formatearNombre(form.cliente_nombre.value);
+    form.cliente_nombre.addEventListener('blur', async () => {
+      const texto = form.cliente_nombre.value.trim();
+      if (texto) form.cliente_nombre.value = formatearNombre(form.cliente_nombre.value);
+      // Si se escribió el nombre completo de un cliente que ya existe pero nunca se tocó la
+      // sugerencia (ej. se escribió rápido y se tabuló al siguiente campo), antes se guardaba
+      // igual a nombre de ese cliente pero SIN seleccionarlo — ver seleccionarClienteExistente().
+      if (texto && !clienteIdSeleccionado) {
+        const nombreNorm = normalizarNombre(texto);
+        const { data: coincide } = await supabase.from('clientes').select('id, nombre, direccion, link_maps, notas');
+        const encontrado = (coincide || []).find(c => normalizarNombre(c.nombre) === nombreNorm);
+        if (encontrado) {
+          const { data: telCliente } = await supabase.from('telefonos').select('telefono').eq('cliente_id', encontrado.id).limit(1).maybeSingle();
+          await seleccionarClienteExistente({
+            id: encontrado.id, nombre: encontrado.nombre, telefono: telCliente?.telefono || '',
+            direccion: encontrado.direccion || '', linkMaps: encontrado.link_maps || '', notas: encontrado.notas || '',
+          });
+        }
+      }
       actualizarAvisoDatosFaltantes();
       setTimeout(ocultarSugerencias, 150);
     });
@@ -2440,10 +2532,22 @@
         if (!clienteId) { alert('No se pudo guardar el cliente.'); return; }
         clienteIdSeleccionado = clienteId;
         actualizarBotonEditarCliente();
-        const { data: nuevoPerro, error: errPerro } = await supabase.from('mascotas').insert({ cliente_id: clienteId, nombre }).select('id, nombre').single();
-        if (errPerro) { alert(errPerro.message); return; }
+        // Revisa en la base (no solo en perrosClienteActual, que puede no estar cargado si el
+        // cliente se acaba de resolver aquí mismo arriba, sin haber pasado por
+        // seleccionarClienteExistente) si este cliente ya tiene un perro con este nombre, antes de
+        // insertar uno nuevo — evita el duplicado "Max y Rocky"-style cuando se escribe el nombre
+        // del cliente sin tocar la sugerencia.
+        const { data: perrosDelCliente, error: errPerrosExistentes } = await supabase.from('mascotas').select('id, nombre').eq('cliente_id', clienteId);
+        if (errPerrosExistentes) { alert('No se pudo revisar los perros existentes de este cliente (error de conexión). Intenta de nuevo.'); return; }
+        const yaExiste = (perrosDelCliente || []).find(p => normalizarNombre(p.nombre) === normalizarNombre(nombre));
+        let nuevoPerro = yaExiste;
+        if (!yaExiste) {
+          const { data: creado, error: errPerro } = await supabase.from('mascotas').insert({ cliente_id: clienteId, nombre }).select('id, nombre').single();
+          if (errPerro) { alert(errPerro.message); return; }
+          nuevoPerro = creado;
+        }
         inputPerro.value = '';
-        perrosClienteActual.push(nuevoPerro);
+        perrosClienteActual = perrosDelCliente && perrosDelCliente.some(p => p.id === nuevoPerro.id) ? perrosDelCliente : [...perrosClienteActual, nuevoPerro];
         renderizarPerros(perrosClienteActual);
         const nuevoBtn = document.querySelector(`#perros-cliente button[data-nombre="${CSS.escape(nuevoPerro.nombre)}"]`);
         if (nuevoBtn) { nuevoBtn.dataset.activo = '1'; estiloBotonPerro(nuevoBtn); }
@@ -2466,6 +2570,7 @@
       actualizarBotonEditarCliente();
       document.getElementById('modal-titulo').textContent = reserva ? 'Editar reserva' : 'Nueva reserva';
       form.id.value = reserva?.id || '';
+      reservaAbiertaSnapshot = reserva ? { ...reserva } : null;
       if (reserva) {
         form.cliente_nombre.value = reserva.cliente_nombre || '';
         form.mascota_nombre.value = reserva.mascota_nombre || '';
@@ -2784,7 +2889,7 @@
           const errTel = await guardarTelefonoSiNuevo(clienteId, telefono);
           if (errTel) avisos.push('No se pudo guardar el teléfono del cliente: ' + errTel);
         }
-        const payload = {
+        const payloadCompleto = {
           cliente_id: clienteId,
           cliente_nombre: clienteNombreValor || null,
           mascota_nombre: fd.get('mascota_nombre') || null,
@@ -2802,9 +2907,35 @@
           notas: fd.get('notas') || null,
         };
         const id = fd.get('id');
-        const { error } = id
-          ? await supabase.from('reservas').update(payload).eq('id', id)
-          : await supabase.from('reservas').insert(payload);
+        let error;
+        if (id) {
+          // Antes se mandaban TODOS los campos de payloadCompleto al editar, con los valores que
+          // tenía el formulario desde que se abrió — si alguien más anotaba un pago (anticipo,
+          // liquidación) desde la lista mientras esta reserva seguía abierta en otra pantalla, el
+          // siguiente Guardar (aunque solo cambiara, por ejemplo, una nota) pisaba ese pago con el
+          // valor viejo que este formulario había cargado, sin ningún aviso. Ahora solo se manda
+          // lo que de verdad cambió EN ESTA sesión del formulario respecto a reservaAbiertaSnapshot
+          // — así un campo de pago que esta persona nunca tocó nunca se vuelve a escribir.
+          const PAGO_CAMPOS = ['anticipo', 'liquidacion', 'total', 'estatus_pago'];
+          const { data: filaActual, error: errLectura } = await supabase.from('reservas').select(PAGO_CAMPOS.join(',')).eq('id', id).single();
+          if (errLectura) { alert('No se pudo revisar el estado actual de la reserva antes de guardar (error de conexión). Intenta de nuevo.'); return; }
+          const pagoCambioEnOtroLado = PAGO_CAMPOS.some(campo => Number(filaActual?.[campo] ?? 0) !== Number(reservaAbiertaSnapshot?.[campo] ?? 0) || (campo === 'estatus_pago' && filaActual?.[campo] !== reservaAbiertaSnapshot?.[campo]));
+          if (pagoCambioEnOtroLado) {
+            mostrarAvisoBloqueante('Alguien más cambió el pago de esta reserva (anticipo, liquidación, total o estatus) mientras la tenías abierta. No se guardó, para no perder ese cambio. Cierra esta reserva y vuelve a abrirla para ver lo más reciente.');
+            return;
+          }
+          const payload = {};
+          Object.keys(payloadCompleto).forEach(campo => {
+            const valorAnterior = reservaAbiertaSnapshot ? reservaAbiertaSnapshot[campo] ?? null : undefined;
+            const valorNuevo = payloadCompleto[campo];
+            const cambio = typeof valorNuevo === 'boolean' ? valorAnterior !== valorNuevo : String(valorAnterior ?? '') !== String(valorNuevo ?? '');
+            if (cambio) payload[campo] = valorNuevo;
+          });
+          if (Object.keys(payload).length === 0) { cerrarModal(); return; } // nada cambió: no hay nada que guardar
+          ({ error } = await supabase.from('reservas').update(payload).eq('id', id));
+        } else {
+          ({ error } = await supabase.from('reservas').insert(payloadCompleto));
+        }
         if (error) { alert(error.message); return; }
         if (avisos.length) alert('La reserva se guardó, pero:\n' + avisos.join('\n'));
         clienteCreadoEnEstaSesion = null; // se guardó la reserva: ya no es huérfano, no hay que limpiarlo

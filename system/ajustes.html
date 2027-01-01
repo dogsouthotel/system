@@ -450,9 +450,11 @@
         const inputCapacidad = document.getElementById('input-capacidad');
         inputCapacidad.value = capacidad.valor;
         inputCapacidad.dataset.id = capacidad.id;
+        inputCapacidad.dataset.valor = capacidad.valor;
         let timeoutCap;
         inputCapacidad.addEventListener('change', () => { clearTimeout(timeoutCap); guardarTarifa(inputCapacidad); });
         inputCapacidad.addEventListener('input', () => { clearTimeout(timeoutCap); timeoutCap = setTimeout(() => guardarTarifa(inputCapacidad), 600); });
+        inputCapacidad.addEventListener('blur', () => restaurarSiVacio(inputCapacidad));
       }
 
       const soloAviso = (data || []).find(t => t.clave === 'capacidad_solo_aviso');
@@ -484,9 +486,11 @@
         const inputCapacidadHotel = document.getElementById('input-capacidad-hotel');
         inputCapacidadHotel.value = capacidadHotel.valor;
         inputCapacidadHotel.dataset.id = capacidadHotel.id;
+        inputCapacidadHotel.dataset.valor = capacidadHotel.valor;
         let timeoutCapHotel;
         inputCapacidadHotel.addEventListener('change', () => { clearTimeout(timeoutCapHotel); guardarTarifa(inputCapacidadHotel); });
         inputCapacidadHotel.addEventListener('input', () => { clearTimeout(timeoutCapHotel); timeoutCapHotel = setTimeout(() => guardarTarifa(inputCapacidadHotel), 600); });
+        inputCapacidadHotel.addEventListener('blur', () => restaurarSiVacio(inputCapacidadHotel));
       }
 
       const soloAvisoHotel = (data || []).find(t => t.clave === 'capacidad_hotel_solo_aviso');
@@ -515,7 +519,7 @@
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <span class="text-slate-400 text-sm">$</span>
-            <input data-id="${t.id}" data-clave="${t.clave}" type="number" step="0.01" min="0" value="${t.valor}"
+            <input data-id="${t.id}" data-clave="${t.clave}" data-valor="${t.valor}" type="number" step="0.01" min="0" value="${t.valor}"
               class="w-28 border border-slate-300 rounded-lg px-3 py-2 text-base text-right input-tarifa">
           </div>
         </div>
@@ -525,11 +529,26 @@
         let timeout;
         input.addEventListener('change', () => { clearTimeout(timeout); guardarTarifa(input); });
         input.addEventListener('input', () => { clearTimeout(timeout); timeout = setTimeout(() => guardarTarifa(input), 600); });
+        input.addEventListener('blur', () => restaurarSiVacio(input));
       });
+    }
+
+    // Si el cuadro queda vacío al salir (ej. se borró todo para escribir un número nuevo pero se
+    // salió del campo antes), regresa el último valor guardado en vez de dejarlo en blanco — sin
+    // esto, el siguiente guardarTarifa() de abajo guardaría 0 ("sin límite" en capacidad, o gratis
+    // en un precio) sin que nadie lo haya pedido.
+    function restaurarSiVacio(input) {
+      if (input.value.trim() === '') input.value = input.dataset.valor ?? '';
     }
 
     async function guardarTarifa(input) {
       const id = input.dataset.id;
+      // Un cuadro vacío (ej. se borró todo el número para escribir uno nuevo) NO se guarda como 0:
+      // antes, Number('') da 0, que isFinite() acepta como válido, así que esperar 600ms con el
+      // cuadro vacío guardaba 0 de inmediato — y encima, al deshabilitarse el input más abajo
+      // mientras se guardaba, perdía el foco, así que lo que se alcanzara a escribir justo después
+      // no entraba. Ahora, mientras el cuadro esté vacío, no se guarda nada y no se deshabilita.
+      if (input.value.trim() === '') return;
       const valor = Number(input.value);
       if (!isFinite(valor)) return;
       // Antes un número negativo (ej. "-5" escrito a mano, que el atributo min="0" del input no
@@ -537,25 +556,15 @@
       // eso tumbaba TODO el transporte o TODA reserva nueva de golpe (en reservas.html, cualquier
       // cantidad es siempre ">=" o ">" que un negativo), sin que quedara claro por qué.
       if (valor < 0) {
-        // No se llama a cargarTarifas() para deshacer el valor escrito: esa función vuelve a
-        // agregar los listeners de input-capacidad/input-capacidad-hotel (son elementos fijos del
-        // HTML, no se recrean), y llamarla una segunda vez duplicaría esos listeners, haciendo que
-        // cada cambio futuro dispare guardarTarifa() dos veces. Se recupera solo el valor actual de
-        // esta fila en la base de datos.
         mostrarErrorInline(input, 'Este valor no puede ser negativo.');
-        const { data: fila } = await supabase.from('tarifas').select('valor').eq('id', id).maybeSingle();
-        input.value = fila ? fila.valor : '';
+        input.value = input.dataset.valor ?? '';
         return;
       }
-      input.disabled = true;
-      try {
-        const { error } = await supabase.from('tarifas').update({ valor, updated_at: new Date().toISOString() }).eq('id', id);
-        if (error) { mostrarErrorInline(input, error.message); return; }
-        limpiarErrorInline(input);
-        mostrarGuardado();
-      } finally {
-        input.disabled = false;
-      }
+      const { error } = await supabase.from('tarifas').update({ valor, updated_at: new Date().toISOString() }).eq('id', id);
+      if (error) { mostrarErrorInline(input, error.message); return; }
+      input.dataset.valor = valor;
+      limpiarErrorInline(input);
+      mostrarGuardado();
     }
 
     // --- Campos de la reserva (tri-estado: apagado / aviso / obligatorio) ---
