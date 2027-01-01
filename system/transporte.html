@@ -183,6 +183,7 @@
       const inicioMes = `${anio}-${String(mes).padStart(2, '0')}-01`;
       const finMes = fechaISO(new Date(anio, mes, 0));
       const { data, error } = await supabase.from('reservas').select('id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, estatus_pago')
+        .eq('cancelada', false)
         .not('fecha_entrada', 'is', null).not('fecha_salida', 'is', null)
         .lte('fecha_entrada', finMes).gte('fecha_salida', inicioMes);
       if (error) { console.error(error); return; }

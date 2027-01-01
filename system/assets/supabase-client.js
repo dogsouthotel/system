@@ -160,6 +160,19 @@ export const TAREAS_OPERACIONES = [
   { id: 'lista_pm', label: 'Lista PM', icon: '📋' },
 ];
 
+// Mejora pedida por Roberto (PDF 31 dic 2026, mejora 1): la reserva no guarda hora de llegada ni
+// de salida, así que antes se le pedían las 5 tareas del día igual al perro que acaba de llegar
+// en la tarde (Lista/Comida AM, que nunca le tocaron) como al que se va en la mañana (Comida/Lista
+// PM, que tampoco le tocan). Roberto confirmó cuáles saltar: el día de LLEGADA no se piden Lista
+// AM ni Comida AM; el día de SALIDA no se piden Comida PM ni Lista PM. El Paseo nunca se salta.
+export function tareasRequeridasEnFecha(fechaEntrada, fechaSalida, fecha) {
+  return TAREAS_OPERACIONES.filter(t => {
+    if (fecha === fechaEntrada && (t.id === 'lista_am' || t.id === 'comida_am')) return false;
+    if (fecha === fechaSalida && (t.id === 'comida_pm' || t.id === 'lista_pm')) return false;
+    return true;
+  });
+}
+
 // Perros "activos" en una fecha (fecha_entrada <= fecha <= fecha_salida), resueltos a su fila
 // real de mascotas por nombre (reservas.mascota_id nunca se llena). Usado por operaciones.html
 // (checklist del día) y por el dashboard (tarjeta de avance + "días con tareas sin completar").
@@ -170,7 +183,8 @@ export const TAREAS_OPERACIONES = [
 export async function perrosActivosEnFecha(fecha) {
   const { data: reservas, error: errReservas } = await supabase
     .from('reservas')
-    .select('id, cliente_id, cliente_nombre, mascota_nombre')
+    .select('id, cliente_id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida')
+    .eq('cancelada', false)
     .lte('fecha_entrada', fecha)
     .gte('fecha_salida', fecha);
   if (errReservas) throw errReservas;
@@ -196,7 +210,7 @@ export async function perrosActivosEnFecha(fecha) {
     parsearNombresMascotas(r.mascota_nombre).forEach(nombre => {
       const match = candidatos.find(m => normalizarNombre(m.nombre) === normalizarNombre(nombre));
       if (match) {
-        if (!porId.has(match.id)) porId.set(match.id, { mascota_id: match.id, nombre: match.nombre, cliente_nombre: r.cliente_nombre || '', reserva_id: r.id });
+        if (!porId.has(match.id)) porId.set(match.id, { mascota_id: match.id, nombre: match.nombre, cliente_nombre: r.cliente_nombre || '', reserva_id: r.id, fecha_entrada: r.fecha_entrada, fecha_salida: r.fecha_salida });
       } else {
         sinPerfil.push({ nombre, cliente_nombre: r.cliente_nombre || '', reserva_id: r.id });
       }

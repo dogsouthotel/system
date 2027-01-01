@@ -81,7 +81,7 @@
   </main>
 
   <script type="module">
-    import { supabase, requireAccess, escapeHtml, mostrarErrorCritico, conReintento, perrosActivosEnFecha, TAREAS_OPERACIONES } from './assets/supabase-client.js';
+    import { supabase, requireAccess, escapeHtml, mostrarErrorCritico, conReintento, perrosActivosEnFecha, TAREAS_OPERACIONES, tareasRequeridasEnFecha } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     const TAREAS = TAREAS_OPERACIONES;
@@ -130,26 +130,33 @@
 
       PERROS = perros.map(p => {
         const f = porId.get(p.mascota_id);
+        // aplica[j] dice si la tarea TAREAS[j] le toca a ESTE perro hoy — el día que llega se le
+        // saltan Lista/Comida AM, el día que sale se le saltan Comida/Lista PM (ver
+        // tareasRequeridasEnFecha). Sin fecha_entrada/fecha_salida (no debería pasar) se piden
+        // las 5, igual que antes.
+        const requeridas = new Set(tareasRequeridasEnFecha(p.fecha_entrada, p.fecha_salida, hoy).map(t => t.id));
         return {
           mascota_id: p.mascota_id,
           nombre: p.nombre,
           cliente_nombre: p.cliente_nombre,
           reserva_id: p.reserva_id,
           check: TAREAS.map(t => !!(f && f[t.id])),
+          aplica: TAREAS.map(t => requeridas.has(t.id)),
         };
       });
 
-      tareaIdx = TAREAS.findIndex((_, j) => PERROS.some(p => !p.check[j]));
+      tareaIdx = TAREAS.findIndex((_, j) => PERROS.some(p => p.aplica[j] && !p.check[j]));
       if (tareaIdx === -1) tareaIdx = 0;
     }
 
     function contarTarea(j) {
-      return { hechos: PERROS.filter(p => p.check[j]).length, total: PERROS.length };
+      const aplican = PERROS.filter(p => p.aplica[j]);
+      return { hechos: aplican.filter(p => p.check[j]).length, total: aplican.length };
     }
 
     function actualizarResumen() {
-      const total = PERROS.length * TAREAS.length;
-      const hechas = PERROS.reduce((s, p) => s + p.check.filter(Boolean).length, 0);
+      const total = PERROS.reduce((s, p) => s + p.aplica.filter(Boolean).length, 0);
+      const hechas = PERROS.reduce((s, p) => s + p.check.filter((c, j) => c && p.aplica[j]).length, 0);
       const pct = total ? Math.round(100 * hechas / total) : 0;
       document.getElementById('resumen-texto').textContent = total ? `${hechas} / ${total} tareas (${pct}%)` : '—';
       document.getElementById('barra-avance').style.width = pct + '%';
@@ -179,6 +186,7 @@
       const t = TAREAS[tareaIdx];
       const filas = PERROS
         .map((p, i) => ({ p, i }))
+        .filter(({ p }) => p.aplica[tareaIdx])
         .filter(({ p }) => !soloPendientes || !p.check[tareaIdx]);
 
       const header = `
@@ -235,6 +243,9 @@
     }
 
     function casilla(perroIdx, j) {
+      // No le toca hoy (llegó y se le salta AM, o sale y se le salta PM) — se muestra un guion en
+      // vez de una casilla marcable, para no sugerir que falta algo que en realidad no aplica.
+      if (!PERROS[perroIdx].aplica[j]) return `<span class="text-slate-300" title="No aplica hoy">—</span>`;
       const marcado = PERROS[perroIdx].check[j];
       return `<input type="checkbox" data-perro="${perroIdx}" data-tarea="${j}" class="tarea-check w-5 h-5 rounded cursor-pointer" ${marcado ? 'checked' : ''}>`;
     }

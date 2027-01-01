@@ -45,6 +45,7 @@
       <button data-vista="todas" class="chip-vista text-xs font-medium px-3 py-1.5 rounded-full border transition-colors">Todas</button>
       <button data-vista="activas" class="chip-vista text-xs font-medium px-3 py-1.5 rounded-full border transition-colors">🏠 Activas ahora</button>
       <button data-vista="proximas" class="chip-vista text-xs font-medium px-3 py-1.5 rounded-full border transition-colors">🔜 Próximas a llegar</button>
+      <button data-vista="canceladas" class="chip-vista text-xs font-medium px-3 py-1.5 rounded-full border transition-colors">🗑️ Canceladas</button>
     </div>
 
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap gap-3 items-end">
@@ -246,7 +247,7 @@
           <textarea name="notas" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
         </div>
         <div class="col-span-2 flex justify-between items-center gap-2 mt-2">
-          <button type="button" id="btn-eliminar-reserva" class="hidden px-3 py-2 text-sm rounded-lg text-rose-600 hover:bg-rose-50">Eliminar reserva</button>
+          <button type="button" id="btn-eliminar-reserva" class="hidden px-3 py-2 text-sm rounded-lg text-rose-600 hover:bg-rose-50">Cancelar reserva</button>
           <div class="flex justify-end gap-2 ml-auto">
             <button type="button" id="btn-cancelar" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancelar</button>
             <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-slate-900 text-white hover:bg-slate-800">Guardar</button>
@@ -601,6 +602,17 @@
     // abierta, el siguiente Guardar de A (aunque solo cambiara una nota) pisaba ese pago con el
     // valor viejo que A había cargado.
     let reservaAbiertaSnapshot = null;
+    // Mejora pedida por Roberto: preguntar antes de cerrar el modal si hay datos sin guardar.
+    // Se guarda una "foto" del formulario (más las notas del cliente, que viven fuera del
+    // <form>) justo cuando termina de llenarse en abrirModal(), para comparar contra el estado
+    // actual al darle Cancelar — si algo cambió, se confirma antes de cerrar y perderlo.
+    let formSnapshotAlAbrir = null;
+    function tomarSnapshotFormulario() {
+      return new URLSearchParams(new FormData(form)).toString() + '|' + (document.getElementById('notas-cliente').value || '');
+    }
+    function formTieneCambiosSinGuardar() {
+      return formSnapshotAlAbrir !== null && tomarSnapshotFormulario() !== formSnapshotAlAbrir;
+    }
     const selectCodigoTel = form.telefono_codigo;
     const inputCodigoOtro = document.getElementById('telefono-codigo-otro');
     const codigosConocidos = ['+52', '+1', '+34'];
@@ -700,7 +712,7 @@
     async function contarTransportesEnFecha(fecha, direccion, idExcluir) {
       const campoFecha = direccion === 'entrada' ? 'fecha_entrada' : 'fecha_salida';
       const campoTransporte = direccion === 'entrada' ? 'transporte_entrada' : 'transporte_salida';
-      let q = supabase.from('reservas').select('mascota_nombre').eq(campoFecha, fecha).eq(campoTransporte, true);
+      let q = supabase.from('reservas').select('mascota_nombre').eq('cancelada', false).eq(campoFecha, fecha).eq(campoTransporte, true);
       if (idExcluir) q = q.neq('id', idExcluir);
       const { data, error } = await q;
       if (error) throw error;
@@ -1188,15 +1200,32 @@
       }
     });
 
-    // El botón "Eliminar" de una reserva vive dentro del modal de Editar (ver abrirModal).
-    // En la fila de la tabla solo queda "Editar".
-    function botonesAccionesFila(id) {
-      return `<button data-id="${id}" class="btn-editar text-xs text-slate-500 hover:text-slate-900">Editar</button>
-        <button data-id="${id}" class="btn-recibo text-xs text-slate-500 hover:text-slate-900 ml-2">Recibo</button>`;
+    // El botón "Cancelar reserva" vive dentro del modal de Editar (ver abrirModal). En la fila
+    // de la tabla solo queda "Editar"/"Recibo" (o "Restaurar" si ya está cancelada).
+    function botonesAccionesFila(r) {
+      // En la vista Canceladas, "Editar" y "Recibo" no tienen mucho sentido (no deja guardar
+      // nada nuevo en una reserva cancelada) — en su lugar se ofrece "Restaurar", que la regresa
+      // a activa tal como estaba.
+      if (r.cancelada) {
+        return `<button data-id="${r.id}" class="btn-restaurar text-xs text-emerald-600 hover:text-emerald-800 font-medium">Restaurar</button>`;
+      }
+      return `<button data-id="${r.id}" class="btn-editar text-xs text-slate-500 hover:text-slate-900">Editar</button>
+        <button data-id="${r.id}" class="btn-recibo text-xs text-slate-500 hover:text-slate-900 ml-2">Recibo</button>`;
     }
 
     function activarBotonesAccionesFila(celda) {
       const id = celda.dataset.celdaAcciones;
+      const btnRestaurar = celda.querySelector('.btn-restaurar');
+      if (btnRestaurar) {
+        btnRestaurar.addEventListener('click', async () => {
+          const ok = await pedirConfirmacion('¿Restaurar esta reserva? Vuelve a aparecer como activa.', 'Sí, restaurar');
+          if (!ok) return;
+          const { error } = await supabase.from('reservas').update({ cancelada: false, cancelada_en: null }).eq('id', id);
+          if (error) { alert('No se pudo restaurar: ' + mensajeError(error)); return; }
+          cargarReservas();
+        });
+        return;
+      }
       celda.querySelector('.btn-editar').addEventListener('click', async () => {
         const { data: r, error } = await supabase.from('reservas').select('*').eq('id', id).single();
         if (error) { alert('No se pudo abrir esta reserva: ' + mensajeError(error)); return; }
@@ -1290,6 +1319,17 @@
       if (estatusFiltroActivos.size) q = q.in('estatus_pago', Array.from(estatusFiltroActivos));
       if (desdeFecha) q = q.gte('fecha_entrada', desdeFecha);
       if (hastaFecha) q = q.lte('fecha_entrada', hastaFecha);
+      // "Cancelar" (antes "Eliminar") ya no borra la reserva, solo la marca como cancelada — así
+      // que por default queda fuera de todas las vistas normales (igual que antes, cuando borrarla
+      // la quitaba de la lista). Solo la vista "Canceladas" la muestra, y ahí sin filtrar por fecha
+      // (da igual cuándo era, lo que importa es que está ahí para verla o restaurarla).
+      if (vistaActiva === 'canceladas') {
+        q = q.eq('cancelada', true);
+        if (orden === 'creado_desc') q = q.order('created_at', { ascending: false });
+        else q = q.order('cancelada_en', { ascending: false, nullsFirst: false });
+        return q;
+      }
+      q = q.eq('cancelada', false);
       if (vistaActiva === 'activas') {
         q = q.lte('fecha_entrada', hoy).gte('fecha_salida', hoy);
       } else if (vistaActiva === 'proximas') {
@@ -1410,7 +1450,7 @@
           </td>
           <td class="py-2 px-3">${estatusBadgeHtml}</td>
           <td class="py-2 px-3 text-right whitespace-nowrap" data-celda-acciones="${r.id}">
-            ${botonesAccionesFila(r.id)}
+            ${botonesAccionesFila(r)}
           </td>
         </tr>
       `);
@@ -1454,7 +1494,7 @@
             </div>
           </div>
           <div class="flex items-center gap-3 mt-3" data-celda-acciones="${r.id}">
-            ${botonesAccionesFila(r.id)}
+            ${botonesAccionesFila(r)}
           </div>
         </div>
       `);
@@ -1628,7 +1668,7 @@
         // solo las futuras, aunque el chip dijera "Todas".
         if (vistaActiva === 'proximas') selOrden.value = 'entrada_asc';
         else if (vistaActiva === 'activas') selOrden.value = 'salida_asc';
-        else if (vistaActiva === 'todas') selOrden.value = 'entrada_desc';
+        else if (vistaActiva === 'todas' || vistaActiva === 'canceladas') selOrden.value = 'entrada_desc';
         paginaReservas = 0;
         cargarReservas();
       });
@@ -2456,7 +2496,27 @@
     document.getElementById('perfil-eliminar').addEventListener('click', async () => {
       const id = document.getElementById('perfil-perro-id').value;
       const nombre = document.getElementById('perfil-perro-nombre-original').value;
-      const ok = await pedirConfirmacion(`¿Seguro que quieres eliminar a ${nombre}? Esta acción no se puede deshacer.`);
+      const perro = perrosClienteActual.find(p => p.id === id);
+      // Mejora pedida por Roberto: avisar si este perro está en una reserva activa o futura
+      // antes de dejarlo eliminar — antes desaparecía del perfil sin aviso y la reserva se
+      // quedaba apuntando a un perro que ya no existe.
+      let reservaConEstePerro = null;
+      if (perro) {
+        const hoy = new Date().toISOString().slice(0, 10);
+        const { data: reservasCliente } = await supabase
+          .from('reservas')
+          .select('id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida')
+          .eq('cliente_id', perro.cliente_id)
+          .eq('cancelada', false)
+          .gte('fecha_salida', hoy);
+        reservaConEstePerro = (reservasCliente || []).find(r =>
+          parsearNombresMascotas(r.mascota_nombre).some(n => normalizarNombre(n) === normalizarNombre(nombre))
+        );
+      }
+      const texto = reservaConEstePerro
+        ? `${nombre} tiene una reserva activa o próxima (${reservaConEstePerro.fecha_entrada || '?'} al ${reservaConEstePerro.fecha_salida || '?'}). Si lo eliminas, esa reserva se queda apuntando a un perro que ya no existe. ¿Seguro que quieres eliminarlo de todas formas?`
+        : `¿Seguro que quieres eliminar a ${nombre}? Esta acción no se puede deshacer.`;
+      const ok = await pedirConfirmacion(texto);
       if (!ok) return;
       const { error } = await supabase.from('mascotas').delete().eq('id', id);
       if (error) { alert(mensajeError(error)); return; }
@@ -2761,14 +2821,23 @@
       actualizarAvisoDatosFaltantes();
       document.getElementById('btn-eliminar-reserva').classList.toggle('hidden', !reserva);
       modal.classList.remove('hidden'); modal.classList.add('flex');
+      // Al final, ya con todo pintado (perros, teléfonos, notas del cliente incluidos) — si se
+      // tomara antes, cualquier autofill posterior (ej. teléfono/dirección heredados del
+      // cliente) se vería como un "cambio" que nadie hizo a mano.
+      formSnapshotAlAbrir = tomarSnapshotFormulario();
     }
 
     function cerrarModal() {
       modal.classList.add('hidden'); modal.classList.remove('flex');
+      formSnapshotAlAbrir = null;
     }
 
     document.getElementById('btn-nueva').addEventListener('click', () => abrirModal(null));
-    document.getElementById('btn-cancelar').addEventListener('click', () => {
+    document.getElementById('btn-cancelar').addEventListener('click', async () => {
+      if (formTieneCambiosSinGuardar()) {
+        const seguro = await pedirConfirmacion('Hay datos sin guardar en esta reserva. ¿Seguro que quieres salir sin guardarlos?', 'Sí, salir sin guardar');
+        if (!seguro) return;
+      }
       // Se cierra el modal de inmediato (no se espera a la limpieza, que es solo higiene de
       // datos en segundo plano y no debe sentirse como que "tarda" en cancelar).
       cerrarModal();
@@ -2831,9 +2900,12 @@
       const id = form.id.value;
       if (!id) return;
       const nombreCliente = form.cliente_nombre.value.trim();
-      const ok = await pedirConfirmacion(`¿Seguro que quieres eliminar la reserva de ${nombreCliente || 'este cliente'}? Esta acción no se puede deshacer.`);
+      // Roberto pidió reemplazar el borrado por esto: ya no se elimina la reserva (se perdía para
+      // siempre), se marca como cancelada y se queda visible en la vista "Canceladas", de donde se
+      // puede restaurar si fue un error.
+      const ok = await pedirConfirmacion(`¿Cancelar la reserva de ${nombreCliente || 'este cliente'}? Se mueve a "Canceladas" — no se borra, y se puede restaurar después si hace falta.`, 'Sí, cancelar');
       if (!ok) return;
-      const { error } = await supabase.from('reservas').delete().eq('id', id);
+      const { error } = await supabase.from('reservas').update({ cancelada: true, cancelada_en: new Date().toISOString() }).eq('id', id);
       if (error) { alert(mensajeError(error)); return; }
       cerrarModal();
       cargarReservas();
@@ -2995,6 +3067,20 @@
         if (['anticipo', 'liquidacion', 'total'].some(campo => fd.get(campo) && Number(fd.get(campo)) < 0)) {
           mostrarAvisoBloqueante('Anticipo, liquidación y total no pueden ser negativos.');
           return;
+        }
+        // Mejora pedida por Roberto: avisar (no bloquear, puede ser intencional — ej. un
+        // descuento que todavía no se refleja en el total) si lo cobrado ya supera el total antes
+        // de guardar, en vez de dejar que el "pagó de más" se entere hasta después, ya guardado.
+        {
+          const totalParaAviso = fd.get('total') ? Number(fd.get('total')) : null;
+          const cobradoParaAviso = Number(fd.get('anticipo') || 0) + Number(fd.get('liquidacion') || 0);
+          if (totalParaAviso !== null && cobradoParaAviso > totalParaAviso) {
+            const seguro = await pedirConfirmacion(
+              `Lo que se ha cobrado (${money(cobradoParaAviso)}) es mayor que el total (${money(totalParaAviso)}). ¿Seguro que quieres guardarlo así?`,
+              'Sí, guardar así'
+            );
+            if (!seguro) return;
+          }
         }
         if (!(await validarTransporte())) return;
         if (!(await validarCapacidadHotel())) return;

@@ -176,7 +176,7 @@
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
         <div>
           <p class="text-sm font-medium text-slate-800">Bitácora de cambios</p>
-          <p class="text-xs text-slate-500 mt-1">Quién creó, editó o eliminó algo en Reservas, Gastos o Capital, y qué valores tenía antes. Nadie puede borrar ni modificar este historial desde la app, ni siquiera el admin.</p>
+          <p class="text-xs text-slate-500 mt-1">Quién creó, editó o eliminó algo en Reservas, Gastos, Capital, Clientes o Perros, y qué valores tenía antes. Nadie puede borrar ni modificar este historial desde la app, ni siquiera el admin.</p>
         </div>
         <div class="flex flex-wrap gap-2 items-end">
           <select id="bitacora-tabla" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
@@ -184,6 +184,8 @@
             <option value="reservas">Reservas</option>
             <option value="gastos">Gastos</option>
             <option value="movimientos_capital">Capital</option>
+            <option value="clientes">Clientes</option>
+            <option value="mascotas">Perros</option>
           </select>
           <select id="bitacora-accion" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
             <option value="">Cualquier acción</option>
@@ -277,7 +279,7 @@
     let miIdActual = null;
     let paginaBitacora = 0;
     const BITACORA_PAGE = 50;
-    const TABLAS_BITACORA = { reservas: 'Reserva', gastos: 'Gasto', movimientos_capital: 'Capital' };
+    const TABLAS_BITACORA = { reservas: 'Reserva', gastos: 'Gasto', movimientos_capital: 'Capital', clientes: 'Cliente', mascotas: 'Perro' };
     const ACCIONES_BITACORA = {
       insert: { etiqueta: 'Creó', clase: 'bg-emerald-100 text-emerald-700' },
       update: { etiqueta: 'Editó', clase: 'bg-amber-100 text-amber-700' },
@@ -1075,6 +1077,8 @@
       if (fila.tabla === 'reservas') return datos.cliente_nombre || '(reserva)';
       if (fila.tabla === 'gastos') return datos.descripcion || '(gasto sin descripción)';
       if (fila.tabla === 'movimientos_capital') return datos.concepto || '(movimiento)';
+      if (fila.tabla === 'clientes') return datos.nombre || '(cliente)';
+      if (fila.tabla === 'mascotas') return datos.nombre || '(perro)';
       return fila.registro_id || '';
     }
 

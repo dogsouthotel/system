@@ -388,7 +388,7 @@
   </main>
 
   <script type="module">
-    import { supabase, requireAccess, money, fmtDate, fmtMes, escapeHtml, tienePagina, conReintento, perrosActivosEnFecha, TAREAS_OPERACIONES } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, fmtMes, escapeHtml, tienePagina, conReintento, perrosActivosEnFecha, TAREAS_OPERACIONES, tareasRequeridasEnFecha } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     let filasFinanzas = [];
@@ -630,7 +630,7 @@
       // "Ingresos del mes" es el valor total de las reservas que entran ese mes (estén pagadas o
       // no). Aquí se separa cuánto de eso ya se cobró (anticipo+liquidación) y cuánto falta.
       const { data: reservasMes, error } = await supabase.from('reservas').select('total, anticipo, liquidacion')
-        .gte('fecha_entrada', mesISO).lt('fecha_entrada', mesSiguienteISO);
+        .eq('cancelada', false).gte('fecha_entrada', mesISO).lt('fecha_entrada', mesSiguienteISO);
       if (miCargaId !== cargaMesId) return; // ya se eligió otro mes mientras esto cargaba
       if (error) { mostrarErrorDashboard(error); return; }
       const cobradoMes = (reservasMes || []).reduce((s, r) => s + Number(r.anticipo || 0) + Number(r.liquidacion || 0), 0);
@@ -675,6 +675,7 @@
       const inicioMes = `${anio}-${String(mes).padStart(2, '0')}-01`;
       const finMes = fechaISO(new Date(anio, mes, 0));
       const { data: reservasCal, error: errorCal } = await supabase.from('reservas').select('id, cliente_nombre, mascota_nombre, fecha_entrada, fecha_salida, estatus_pago')
+        .eq('cancelada', false)
         .not('fecha_entrada', 'is', null).not('fecha_salida', 'is', null)
         .lte('fecha_entrada', finMes).gte('fecha_salida', inicioMes);
       if (miCargaId !== cargaCalId) return; // ya se eligió otro mes mientras esto cargaba
@@ -971,14 +972,19 @@
         const porId = new Map((filas || []).map(f => [f.mascota_id, f]));
 
         let hechas = 0;
+        let total = 0;
         const faltanPorTarea = TAREAS_OPERACIONES.map(() => 0);
         perros.forEach(p => {
           const f = porId.get(p.mascota_id);
+          // Mismo criterio que operaciones.html: el día que un perro llega o sale no se le piden
+          // todas las tareas (ver tareasRequeridasEnFecha) — no deben contar como "pendientes".
+          const requeridas = new Set(tareasRequeridasEnFecha(p.fecha_entrada, p.fecha_salida, hoy).map(t => t.id));
           TAREAS_OPERACIONES.forEach((t, j) => {
+            if (!requeridas.has(t.id)) return;
+            total++;
             if (f && f[t.id]) hechas++; else faltanPorTarea[j]++;
           });
         });
-        const total = perros.length * TAREAS_OPERACIONES.length;
         const pct = total ? Math.round(100 * hechas / total) : 0;
 
         document.getElementById('dash-pct-texto').textContent = pct + '%';
@@ -1036,7 +1042,10 @@
 
         const faltantes = []; // [{ tarea, perros: [nombre] }]
         TAREAS_OPERACIONES.forEach(t => {
-          const nombres = perros.filter(p => !(porId.get(p.mascota_id)?.[t.id])).map(p => p.nombre);
+          const nombres = perros
+            .filter(p => tareasRequeridasEnFecha(p.fecha_entrada, p.fecha_salida, fecha).some(rt => rt.id === t.id))
+            .filter(p => !(porId.get(p.mascota_id)?.[t.id]))
+            .map(p => p.nombre);
           if (nombres.length) faltantes.push({ tarea: t, nombres });
         });
         return faltantes.length ? { fecha, faltantes } : null;
