@@ -780,6 +780,19 @@
       const entrada = form.fecha_entrada.value;
       const salida = form.fecha_salida.value;
       if (!entrada || !salida || !tarifas.capacidad_hotel_perros) return true;
+      const numMascotas = Math.max(1, Number(form.num_mascotas.value) || 1);
+      // Si se está editando una reserva ya guardada y ni las fechas cambiaron ni aumentó el
+      // número de perros respecto a lo guardado, no se vuelve a revisar el cupo del hotel — antes
+      // sí se revisaba siempre, así que con el hotel lleno no se podía ni siquiera cambiar una
+      // nota de una reserva existente (esos mismos perros, en esas mismas fechas, ya estaban
+      // contados en ese cupo lleno). Quitar un perro o acortar el rango sigue sin bloquear nunca
+      // (nunca puede rebasar más cupo que antes), así que solo un AUMENTO de perros revalida.
+      if (reservaAbiertaSnapshot &&
+          entrada === (reservaAbiertaSnapshot.fecha_entrada || '') &&
+          salida === (reservaAbiertaSnapshot.fecha_salida || '') &&
+          numMascotas <= contarMascotas(reservaAbiertaSnapshot.mascota_nombre)) {
+        return true;
+      }
       const { data: pico, error } = await supabase.rpc('pico_ocupacion_hotel', {
         p_entrada: entrada, p_salida: salida, p_excluir_id: form.id.value || null,
       });
@@ -792,7 +805,6 @@
         aviso.classList.remove('hidden');
         return false;
       }
-      const numMascotas = Math.max(1, Number(form.num_mascotas.value) || 1);
       const nuevoTotal = (pico || 0) + numMascotas;
       if (nuevoTotal > tarifas.capacidad_hotel_perros) {
         if (tarifas.capacidad_hotel_solo_aviso) {
@@ -1587,8 +1599,12 @@
         vistaActiva = btn.dataset.vista;
         document.querySelectorAll('.chip-vista').forEach(estiloChipVista);
         const selOrden = document.getElementById('f-orden');
+        // El orden "entrada_asc" (el que deja "Próximas") solo trae fechas futuras — sin regresar
+        // a un orden que no filtre por fecha, tocar "Todas" después de "Próximas" seguía trayendo
+        // solo las futuras, aunque el chip dijera "Todas".
         if (vistaActiva === 'proximas') selOrden.value = 'entrada_asc';
         else if (vistaActiva === 'activas') selOrden.value = 'salida_asc';
+        else if (vistaActiva === 'todas') selOrden.value = 'entrada_desc';
         paginaReservas = 0;
         cargarReservas();
       });
@@ -2420,12 +2436,36 @@
       return (data || []).filter(r => parsearNombresMascotas(r.mascota_nombre).some(n => normalizarNombre(n) === nombreNorm));
     }
 
+    // Busca, entre las demás reservas de ESTE cliente, las que se cruzan en fechas con la que se
+    // está guardando Y comparten al menos un perro (por nombre normalizado) — para avisar antes de
+    // dejar al mismo perro agendado dos veces al mismo tiempo sin que nadie lo note. idExcluir es
+    // el id de la reserva que se está editando (si aplica), para no compararla contra sí misma.
+    async function reservasEncimadasConMismoPerro(clienteId, fechaEntrada, fechaSalida, textoPerrosEsta, idExcluir) {
+      const nombresEsta = parsearNombresMascotas(textoPerrosEsta).map(normalizarNombre);
+      if (!nombresEsta.length) return [];
+      let q = supabase.from('reservas').select('id, mascota_nombre, fecha_entrada, fecha_salida')
+        .eq('cliente_id', clienteId)
+        .lte('fecha_entrada', fechaSalida)
+        .gte('fecha_salida', fechaEntrada);
+      if (idExcluir) q = q.neq('id', idExcluir);
+      const { data, error } = await q;
+      if (error) { console.error('No se pudo revisar reservas encimadas para el mismo perro:', error); return []; }
+      return (data || [])
+        .map(r => ({ ...r, perros: parsearNombresMascotas(r.mascota_nombre).filter(n => nombresEsta.includes(normalizarNombre(n))) }))
+        .filter(r => r.perros.length > 0);
+    }
+
     // Renombra el perro y propaga el cambio al texto congelado mascota_nombre de cada reserva que
     // lo mencione (mismo problema que cliente_nombre, ver [[bug_cliente_nombre_congelado_y_combinar]]).
-    async function renombrarPerroYPropagar(mascotaId, nombreViejo, nombreNuevo, reservasAfectadas) {
+    // nombresParaPropagar es, casi siempre, solo [nombreNuevo] — pero si en el cuadro de nombre se
+    // escribieron varios nombres ("Max y Rocky", ver más abajo), la fila de ESTE perro se queda
+    // con el primero (nombreNuevo) y aquí se propagan TODOS, para que las reservas que mencionaban
+    // al perro original terminen mencionando a los perros nuevos, no solo al primero.
+    async function renombrarPerroYPropagar(mascotaId, nombreViejo, nombreNuevo, reservasAfectadas, nombresParaPropagar) {
       const { error: errUpdate } = await supabase.from('mascotas').update({ nombre: nombreNuevo }).eq('id', mascotaId);
       if (errUpdate) { alert(errUpdate.message); return errUpdate; }
       const nombreViejoNorm = normalizarNombre(nombreViejo);
+      const nombresNuevos = nombresParaPropagar && nombresParaPropagar.length ? nombresParaPropagar : [nombreNuevo];
       // Antes el error de cada update de abajo se ignoraba por completo: si una de las reservas
       // fallaba al actualizarse, el perro quedaba renombrado en su perfil pero esa reserva seguía
       // mostrando el nombre viejo en mascota_nombre, sin ningún aviso (mismo problema que
@@ -2433,12 +2473,12 @@
       const reservasConError = [];
       for (const r of reservasAfectadas) {
         const nombresActualizados = parsearNombresMascotas(r.mascota_nombre)
-          .map(n => normalizarNombre(n) === nombreViejoNorm ? nombreNuevo : n);
+          .flatMap(n => normalizarNombre(n) === nombreViejoNorm ? nombresNuevos : [n]);
         const { error: errReserva } = await supabase.from('reservas').update({ mascota_nombre: textoMascotas(nombresActualizados) }).eq('id', r.id);
         if (errReserva) { console.error('No se pudo actualizar mascota_nombre en la reserva', r.id, errReserva); reservasConError.push(r); }
       }
       if (reservasConError.length) {
-        alert(`El perro se renombró, pero no se pudo actualizar el nombre en ${reservasConError.length} de sus reserva(s) — puede que sigan mostrando "${nombreViejo}" en vez de "${nombreNuevo}".`);
+        alert(`El perro se renombró, pero no se pudo actualizar el nombre en ${reservasConError.length} de sus reserva(s) — puede que sigan mostrando "${nombreViejo}" en vez de "${nombresNuevos.join(', ')}".`);
       }
       return null;
     }
@@ -2446,20 +2486,49 @@
     document.getElementById('perfil-guardar').addEventListener('click', async () => {
       const id = document.getElementById('perfil-perro-id').value;
       const nombreOriginal = document.getElementById('perfil-perro-nombre-original').value;
-      const nombreNuevo = formatearNombre(document.getElementById('perfil-perro-nombre').value.trim());
-      if (!nombreNuevo) { alert('El nombre del perro no puede quedar vacío.'); return; }
-      if (normalizarNombre(nombreNuevo) !== normalizarNombre(nombreOriginal)) {
-        const yaExiste = perrosClienteActual.some(p => p.id !== id && normalizarNombre(p.nombre) === normalizarNombre(nombreNuevo));
-        if (yaExiste) { alert(`Este cliente ya tiene un perro llamado "${nombreNuevo}". Si es el mismo perro, usa "Combinar" o elimina uno de los dos; si quieres renombrar, usa un nombre distinto.`); return; }
-        const afectadas = await reservasQueIncluyenPerro(clienteIdSeleccionado, nombreOriginal);
+      const textoNombre = document.getElementById('perfil-perro-nombre').value.trim();
+      // "Max y Rocky" en este cuadro son DOS perros, no uno con ese nombre compuesto — misma
+      // regla que "+ Agregar perro" (ver más abajo). Si se detecta más de un nombre, se pregunta
+      // antes de crear los perros extra (bare, sin copiar el perfil de este) y de renombrar este
+      // mismo al primero de la lista.
+      const nombresSeparados = parsearNombresMascotas(textoNombre).map(formatearNombre);
+      if (nombresSeparados.length === 0) { alert('El nombre del perro no puede quedar vacío.'); return; }
+      const nombreNuevo = nombresSeparados[0];
+      if (nombresSeparados.length > 1) {
+        const yaExisteAlguno = nombresSeparados.slice(1).find(n => perrosClienteActual.some(p => p.id !== id && normalizarNombre(p.nombre) === normalizarNombre(n)));
+        if (yaExisteAlguno) { alert(`Este cliente ya tiene un perro llamado "${yaExisteAlguno}". Corrige el nombre antes de guardar.`); return; }
         const ok = await pedirConfirmacion(
-          `Vas a cambiar el nombre de "${nombreOriginal}" a "${nombreNuevo}". ${textoFechasReservas(afectadas.map(r => r.fecha_entrada).filter(Boolean))}`,
-          'Sí, cambiar nombre'
+          `Escribiste ${nombresSeparados.length} nombres juntos (${nombresSeparados.join(', ')}). ¿Son perros distintos? Se creará un perro nuevo por cada nombre extra (sin copiar este perfil) y este perro se quedará con el nombre "${nombreNuevo}".`,
+          'Sí, son perros distintos'
         );
         if (!ok) return;
-        const errorRenombrar = await renombrarPerroYPropagar(id, nombreOriginal, nombreNuevo, afectadas);
+        for (const nombreExtra of nombresSeparados.slice(1)) {
+          const { error: errExtra } = await supabase.from('mascotas').insert({ cliente_id: clienteIdSeleccionado, nombre: nombreExtra });
+          if (errExtra) { alert(`No se pudo crear el perro "${nombreExtra}": ${errExtra.message}`); return; }
+        }
+        await cargarPerrosDeCliente(clienteIdSeleccionado);
+      }
+      const cambioNombre = normalizarNombre(nombreNuevo) !== normalizarNombre(nombreOriginal);
+      // Aunque el primer nombre separado sea igual al original (ej. "Max" → "Max y Rocky"), hay
+      // que propagar igual: sin esto, las reservas que ya mencionaban a "Max" nunca se habrían
+      // enterado de que ahora también incluyen a "Rocky".
+      if (cambioNombre || nombresSeparados.length > 1) {
+        if (cambioNombre) {
+          const yaExiste = perrosClienteActual.some(p => p.id !== id && normalizarNombre(p.nombre) === normalizarNombre(nombreNuevo));
+          if (yaExiste) { alert(`Este cliente ya tiene un perro llamado "${nombreNuevo}". Si es el mismo perro, usa "Combinar" o elimina uno de los dos; si quieres renombrar, usa un nombre distinto.`); return; }
+        }
+        const afectadas = await reservasQueIncluyenPerro(clienteIdSeleccionado, nombreOriginal);
+        if (nombresSeparados.length === 1 && cambioNombre) {
+          const ok = await pedirConfirmacion(
+            `Vas a cambiar el nombre de "${nombreOriginal}" a "${nombreNuevo}". ${textoFechasReservas(afectadas.map(r => r.fecha_entrada).filter(Boolean))}`,
+            'Sí, cambiar nombre'
+          );
+          if (!ok) return;
+        }
+        const errorRenombrar = await renombrarPerroYPropagar(id, nombreOriginal, nombreNuevo, afectadas, nombresSeparados);
         if (errorRenombrar) return;
         document.getElementById('perfil-perro-nombre-original').value = nombreNuevo;
+        document.getElementById('perfil-perro-nombre').value = nombreNuevo;
       }
       const esterilizadoValor = document.getElementById('perfil-esterilizado').value;
       const temperamento = Array.from(document.querySelectorAll('#perfil-temperamento input[type="checkbox"]:checked')).map(cb => cb.value);
@@ -2507,18 +2576,31 @@
 
     document.getElementById('btn-agregar-perro').addEventListener('click', async (e) => {
       const inputPerro = document.getElementById('nuevo-perro-nombre');
-      const nombre = inputPerro.value.trim();
-      if (!nombre) return;
+      const textoPerro = inputPerro.value.trim();
+      if (!textoPerro) return;
       if (!form.cliente_nombre.value.trim()) {
         mostrarNotaCliente('Escribe primero el nombre del cliente para poder agregar un perro.', 'aviso');
         form.cliente_nombre.focus();
         return;
       }
+      // "Max y Rocky" en este cuadro son DOS perros, no uno con ese nombre compuesto — se separan
+      // igual que en el resto de la app (parsearNombresMascotas) y se pregunta antes de crear más
+      // de uno, por si de verdad era un solo perro con nombre raro.
+      const nombres = parsearNombresMascotas(textoPerro).map(formatearNombre);
+      if (nombres.length === 0) return;
+      if (nombres.length > 1) {
+        const ok = await pedirConfirmacion(
+          `Escribiste ${nombres.length} nombres juntos (${nombres.join(', ')}). ¿Son perros distintos? Se agregará uno por cada nombre.`,
+          'Sí, son perros distintos'
+        );
+        if (!ok) return;
+      }
       // Evita crear un perro duplicado si el cliente ya tiene uno con ese nombre (ej. el staff
       // escribe el nombre en vez de usar el chip ya existente, o hace doble clic rápido).
-      if (perrosClienteActual.some(p => normalizarNombre(p.nombre) === normalizarNombre(nombre))) {
+      const yaEnLista = nombres.filter(n => perrosClienteActual.some(p => normalizarNombre(p.nombre) === normalizarNombre(n)));
+      if (yaEnLista.length === nombres.length) {
         const nota = document.getElementById('perros-nota');
-        nota.textContent = `${nombre} ya está en la lista de perros de este cliente — tócalo arriba en vez de agregarlo otra vez.`;
+        nota.textContent = `${yaEnLista.join(', ')} ya está${yaEnLista.length > 1 ? 'n' : ''} en la lista de perros de este cliente — tócalo arriba en vez de agregarlo otra vez.`;
         nota.className = 'text-xs text-amber-600 font-medium mb-2';
         inputPerro.focus();
         return;
@@ -2535,22 +2617,27 @@
         // Revisa en la base (no solo en perrosClienteActual, que puede no estar cargado si el
         // cliente se acaba de resolver aquí mismo arriba, sin haber pasado por
         // seleccionarClienteExistente) si este cliente ya tiene un perro con este nombre, antes de
-        // insertar uno nuevo — evita el duplicado "Max y Rocky"-style cuando se escribe el nombre
-        // del cliente sin tocar la sugerencia.
+        // insertar uno nuevo — evita el duplicado cuando se escribe el nombre del cliente sin
+        // tocar la sugerencia.
         const { data: perrosDelCliente, error: errPerrosExistentes } = await supabase.from('mascotas').select('id, nombre').eq('cliente_id', clienteId);
         if (errPerrosExistentes) { alert('No se pudo revisar los perros existentes de este cliente (error de conexión). Intenta de nuevo.'); return; }
-        const yaExiste = (perrosDelCliente || []).find(p => normalizarNombre(p.nombre) === normalizarNombre(nombre));
-        let nuevoPerro = yaExiste;
-        if (!yaExiste) {
+        let perrosActualizados = perrosDelCliente || [];
+        const nuevosPerros = [];
+        for (const nombre of nombres) {
+          const yaExiste = perrosActualizados.find(p => normalizarNombre(p.nombre) === normalizarNombre(nombre));
+          if (yaExiste) { nuevosPerros.push(yaExiste); continue; }
           const { data: creado, error: errPerro } = await supabase.from('mascotas').insert({ cliente_id: clienteId, nombre }).select('id, nombre').single();
-          if (errPerro) { alert(errPerro.message); return; }
-          nuevoPerro = creado;
+          if (errPerro) { alert(`No se pudo crear el perro "${nombre}": ${errPerro.message}`); return; }
+          perrosActualizados = [...perrosActualizados, creado];
+          nuevosPerros.push(creado);
         }
         inputPerro.value = '';
-        perrosClienteActual = perrosDelCliente && perrosDelCliente.some(p => p.id === nuevoPerro.id) ? perrosDelCliente : [...perrosClienteActual, nuevoPerro];
+        perrosClienteActual = perrosActualizados;
         renderizarPerros(perrosClienteActual);
-        const nuevoBtn = document.querySelector(`#perros-cliente button[data-nombre="${CSS.escape(nuevoPerro.nombre)}"]`);
-        if (nuevoBtn) { nuevoBtn.dataset.activo = '1'; estiloBotonPerro(nuevoBtn); }
+        nuevosPerros.forEach(p => {
+          const btnPerro = document.querySelector(`#perros-cliente button[data-nombre="${CSS.escape(p.nombre)}"]`);
+          if (btnPerro) { btnPerro.dataset.activo = '1'; estiloBotonPerro(btnPerro); }
+        });
         actualizarMascotaDesdeCheckboxes();
       } finally {
         btn.disabled = false;
@@ -2876,6 +2963,21 @@
         const clienteId = clienteNombreValor ? await resolverClienteId(clienteNombreValor, direccion) : null;
         if (clienteId === 'CANCELADO') return;
         if (clienteId === 'ERROR_RED') { alert('No se pudo revisar si el cliente ya existía (error de conexión). Intenta guardar de nuevo.'); return; }
+        // El mismo perro puede quedar agendado dos veces al mismo tiempo (ej. se crea una reserva
+        // nueva por error en vez de editar la que ya existía) sin que nada lo note — se avisa y se
+        // pide confirmar antes de guardar, en vez de bloquear de plano, por si de verdad son dos
+        // estancias reales que se cruzan a propósito.
+        if (clienteId && form.fecha_entrada.value && form.fecha_salida.value) {
+          const encimadas = await reservasEncimadasConMismoPerro(clienteId, form.fecha_entrada.value, form.fecha_salida.value, form.mascota_nombre.value, fd.get('id') || null);
+          if (encimadas.length) {
+            const detalle = encimadas.map(r => `${r.perros.join(', ')} (${fmtDate(r.fecha_entrada)} – ${fmtDate(r.fecha_salida)})`).join('; ');
+            const ok = await pedirConfirmacion(
+              `Ya hay otra reserva de este cliente en fechas que se cruzan con el mismo perro: ${detalle}. ¿Seguro que quieres guardar esta también?`,
+              'Sí, guardar de todos modos'
+            );
+            if (!ok) return;
+          }
+        }
         // La dirección, el link de Maps y las notas quedan guardados también en el cliente (no
         // solo en esta reserva), para que la próxima vez que reserve ya estén disponibles. Se
         // revisa el error de cada actualización — antes se ignoraban en silencio y el usuario

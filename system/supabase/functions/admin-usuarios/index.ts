@@ -15,7 +15,10 @@ const DOMINIO_USUARIO = 'dogsout.local';
 // 0002_permisos_usuarios.sql, 0034, 0042, 0052). Si el frontend mandara un typo (ej. "ajuste" en
 // vez de "ajustes") o un valor inventado, antes se guardaba tal cual sin dar ningún acceso real y
 // sin ningún aviso — el admin creía haber dado un permiso que en realidad no sirve para nada.
-const PAGINAS_VALIDAS = ['dashboard', 'reservas', 'calendario', 'gastos', 'transporte', 'ajustes'];
+// 'operaciones' faltaba aquí — la página y el permiso existen desde hace tiempo (ajustes.html ya
+// deja marcarlo), pero como esta lista no lo incluía, crear o editar un usuario con ese permiso
+// marcado fallaba con un error 400 ("página desconocida") sin llegar a guardar nada.
+const PAGINAS_VALIDAS = ['dashboard', 'reservas', 'calendario', 'gastos', 'transporte', 'ajustes', 'operaciones'];
 
 // El navegador manda esta función desde otro origen (dogsouthotel.com, antes dogsouthotel.github.io),
 // así que el preflight OPTIONS y estos encabezados CORS son necesarios o el navegador bloquea la

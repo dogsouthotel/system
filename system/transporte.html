@@ -632,9 +632,9 @@
       return d;
     }
 
-    function estadoVacuna(perro) {
-      if (!perro.mascota_vacunas_fecha || !perro.mascota_vacunas_frecuencia_meses) return { vencimiento: null, estado: null };
-      const vencimiento = sumarMesesClamp(new Date(perro.mascota_vacunas_fecha + 'T00:00:00'), Number(perro.mascota_vacunas_frecuencia_meses));
+    function estadoVacuna(perfil) {
+      if (!perfil.vacunas_fecha || !perfil.vacunas_frecuencia_meses) return { vencimiento: null, estado: null };
+      const vencimiento = sumarMesesClamp(new Date(perfil.vacunas_fecha + 'T00:00:00'), Number(perfil.vacunas_frecuencia_meses));
       const hoy = new Date(hoyLocal() + 'T00:00:00');
       const diasRestantes = Math.round((vencimiento - hoy) / 86400000);
       const estado = diasRestantes < 0 ? 'vencida' : diasRestantes <= 30 ? 'por_vencer' : null;
@@ -683,15 +683,6 @@
       const estatusCalculado = pagado <= 0 ? 'pendiente' : (r.total > 0 && pagado >= r.total ? 'pagado' : 'parcial');
       const badge = estatusBadge(estatusCalculado);
 
-      const temperamento = Array.isArray(r.mascota_temperamento) && r.mascota_temperamento.length
-        ? r.mascota_temperamento.map(t => ETIQUETAS_TEMPERAMENTO[t] || t).join(', ')
-        : null;
-
-      const { vencimiento, estado } = estadoVacuna(r);
-      const vacunaTexto = vencimiento
-        ? `Próxima el ${fmtCortoConAnio(vencimiento)}${estado === 'vencida' ? ' — <span class="text-rose-600 font-medium">vencida</span>' : estado === 'por_vencer' ? ' — <span class="text-amber-600 font-medium">por vencer</span>' : ''}`
-        : null;
-
       const telefonos = Array.isArray(r.cliente_telefonos) ? r.cliente_telefonos.filter(Boolean) : (r.telefono_cliente ? [r.telefono_cliente] : []);
       const telefonosHtml = telefonos.length
         ? telefonos.map(t => `<a href="tel:${escapeHtml(t.replace(/\s+/g, ''))}" class="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-700 active:bg-sky-100 mr-1.5 mb-1">📞 ${escapeHtml(t)}</a>`).join('')
@@ -721,20 +712,45 @@
           ${r.cliente_notas ? `<p class="text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-2 mt-2">📝 ${escapeHtml(r.cliente_notas)}</p>` : ''}
         </div>
 
+        ${perfilesMascotasHtml(r)}
+      `;
+    }
+
+    // Una reserva puede traer varios perros en mascota_nombre ("Rex, Fido y Luna") — se pinta el
+    // perfil de cada uno por separado (antes solo se mostraba uno, unido por mascota_id, que
+    // casi nunca estaba lleno — ver migración 0063_perfiles_perros_transporte).
+    function perfilesMascotasHtml(r) {
+      const perfiles = Array.isArray(r.mascota_perfiles) && r.mascota_perfiles.length
+        ? r.mascota_perfiles
+        : [{ nombre: r.mascota_nombre || 'Sin nombre' }];
+      return perfiles.map(perfil => {
+        const temperamento = Array.isArray(perfil.temperamento) && perfil.temperamento.length
+          ? perfil.temperamento.map(t => ETIQUETAS_TEMPERAMENTO[t] || t).join(', ')
+          : null;
+        const { vencimiento, estado } = estadoVacuna(perfil);
+        const vacunaTexto = vencimiento
+          ? `Próxima el ${fmtCortoConAnio(vencimiento)}${estado === 'vencida' ? ' — <span class="text-rose-600 font-medium">vencida</span>' : estado === 'por_vencer' ? ' — <span class="text-amber-600 font-medium">por vencer</span>' : ''}`
+          : null;
+        const sinPerfil = perfil.raza == null && perfil.sexo == null && perfil.esterilizado == null &&
+          perfil.fecha_nacimiento_aprox == null && perfil.peso_aprox_kg == null && !temperamento &&
+          perfil.alergias == null && perfil.notas == null && !vacunaTexto;
+        return `
         <div class="border-t border-slate-100 pt-3">
           <p class="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Perro</p>
-          <p class="font-medium text-slate-800 text-sm">${escapeHtml(r.mascota_nombre) || 'Sin nombre'}</p>
-          ${fila('Raza', r.mascota_raza ? escapeHtml(r.mascota_raza) : null)}
-          ${fila('Sexo', r.mascota_sexo ? escapeHtml(r.mascota_sexo) : null)}
-          ${fila('Esterilizado', r.mascota_esterilizado === true ? 'Sí' : r.mascota_esterilizado === false ? 'No' : null)}
-          ${fila('Edad aprox.', edadAprox(r.mascota_fecha_nacimiento_aprox))}
-          ${fila('Peso aprox.', r.mascota_peso_aprox_kg ? `${Number(r.mascota_peso_aprox_kg)} kg` : null)}
+          <p class="font-medium text-slate-800 text-sm">${escapeHtml(perfil.nombre) || 'Sin nombre'}</p>
+          ${fila('Raza', perfil.raza ? escapeHtml(perfil.raza) : null)}
+          ${fila('Sexo', perfil.sexo ? escapeHtml(perfil.sexo) : null)}
+          ${fila('Esterilizado', perfil.esterilizado === true ? 'Sí' : perfil.esterilizado === false ? 'No' : null)}
+          ${fila('Edad aprox.', edadAprox(perfil.fecha_nacimiento_aprox))}
+          ${fila('Peso aprox.', perfil.peso_aprox_kg ? `${Number(perfil.peso_aprox_kg)} kg` : null)}
           ${fila('Temperamento', temperamento ? escapeHtml(temperamento) : null)}
-          ${fila('Alergias', r.mascota_alergias ? escapeHtml(r.mascota_alergias) : null)}
+          ${fila('Alergias', perfil.alergias ? escapeHtml(perfil.alergias) : null)}
           ${fila('Vacuna', vacunaTexto)}
-          ${r.mascota_notas ? `<p class="text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-2 mt-2">📝 ${escapeHtml(r.mascota_notas)}</p>` : ''}
+          ${perfil.notas ? `<p class="text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-2 mt-2">📝 ${escapeHtml(perfil.notas)}</p>` : ''}
+          ${sinPerfil ? `<p class="text-xs text-slate-400 italic mt-1">Sin perfil registrado para este perro.</p>` : ''}
         </div>
       `;
+      }).join('');
     }
   </script>
 </body>

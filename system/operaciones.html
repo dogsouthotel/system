@@ -95,9 +95,16 @@
     let tareaIdx = 0;
     let soloPendientes = false;
     let perfilActual = null;
+    // La fecha con la que se cargó la lista de perros que se ve en pantalla — alternarTarea()
+    // guarda con ESTA fecha, no con hoyLocal() recalculada en el momento del clic: si la pantalla
+    // se dejó abierta desde antes de medianoche y alguien marca una tarea ya pasada la medianoche,
+    // hoyLocal() ya cambió de día, así que guardaba en el día SIGUIENTE mientras la lista seguía
+    // mostrando los perros (y las marcas) del día anterior.
+    let fechaCargada = null;
 
     async function cargarPerros() {
       const hoy = hoyLocal();
+      fechaCargada = hoy;
       document.getElementById('fecha-hoy-label').textContent =
         new Date(hoy + 'T00:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -280,7 +287,7 @@
 
       const campo = TAREAS[j].id;
       const { error } = await supabase.from('operaciones_diarias').upsert({
-        fecha: hoyLocal(),
+        fecha: fechaCargada || hoyLocal(),
         mascota_id: PERROS[i].mascota_id,
         [campo]: nuevo,
         actualizado_en: new Date().toISOString(),
@@ -338,6 +345,21 @@
 
           redibujar();
           await renderNav('operaciones');
+
+          // Si la pestaña se queda abierta de un día para otro (ej. toda la noche) y alguien
+          // vuelve a ella ya en el día siguiente, se recarga la lista completa en vez de seguir
+          // mostrando (y pudiendo marcar) los perros y tareas del día que ya pasó.
+          document.addEventListener('visibilitychange', async () => {
+            if (document.visibilityState !== 'visible') return;
+            if (fechaCargada && fechaCargada !== hoyLocal()) {
+              try {
+                await cargarPerros();
+                redibujar();
+              } catch (err) {
+                console.error('No se pudo recargar Operaciones al cambiar de día:', err);
+              }
+            }
+          });
         });
       } catch (err) {
         console.error(err);
