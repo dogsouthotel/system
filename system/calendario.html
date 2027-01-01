@@ -107,11 +107,13 @@
       return mes;
     }
 
-    // Mismo conteo que contarMascotas() en reservas.html: "Rex, Fido y Luna" = 3 perros.
+    // Mismo conteo que contarMascotas() en reservas.html: "Rex, Fido y Luna" = 3 perros. Cuenta por
+    // SEGMENTO separado por coma o por "y"/"e" (conectores entre nombres), no por palabra suelta —
+    // un perro puede tener un nombre compuesto de más de una palabra (ej. "María Antonieta"), y
+    // contar por palabra lo partía en dos perros por error.
     function contarMascotas(texto) {
       if (!texto || !texto.trim()) return 1;
-      const limpio = texto.replace(/[,()]+/g, ' ').replace(/\b(y|e)\b/gi, ' ');
-      return limpio.split(/\s+/).filter(Boolean).length || 1;
+      return texto.replace(/\s+(y|e)\s+/gi, ', ').split(',').map(s => s.trim()).filter(Boolean).length || 1;
     }
 
     async function cargarMes(valor) {

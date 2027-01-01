@@ -787,10 +787,13 @@
       return true;
     }
 
+    // Cuenta por SEGMENTO separado por coma o por "y"/"e" (conectores entre nombres de perros), no
+    // por palabra suelta — un perro puede tener un nombre compuesto de más de una palabra (ej.
+    // "María Antonieta"), y contar por palabra lo partía en dos perros por error (el cupo del hotel
+    // decía 49 siendo 48, por esto).
     function contarMascotas(texto) {
       if (!texto || !texto.trim()) return 1;
-      const limpio = texto.replace(/[,()]+/g, ' ').replace(/\b(y|e)\b/gi, ' ');
-      const partes = limpio.split(/\s+/).filter(Boolean);
+      const partes = texto.replace(/\s+(y|e)\s+/gi, ', ').split(',').map(s => s.trim()).filter(Boolean);
       return partes.length || 1;
     }
 

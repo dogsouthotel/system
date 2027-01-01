@@ -410,6 +410,18 @@
     // este chequeo, los chips de "Faltan: ..." de abajo los mandarían directo a "sin acceso".
     const puedeAbrirOperaciones = { valor: false };
     let diasPendientesDetalle = new Map(); // fecha -> faltantes, para el modal de detalle de un día
+    // Día en que arrancó el checklist de Operaciones — antes de esta fecha no existían registros
+    // (la tabla ni existía), así que no tiene caso revisar ni mostrar "sin marcar" para días de
+    // antes: no es que haya faltado algo, es que la función todavía no existía.
+    //
+    // Declarado aquí (antes del bloque de arranque "if (acceso) {...}") y no más abajo junto a
+    // cargarDiasPendientesOperaciones: ese bloque llama a esa función de forma síncrona antes de
+    // que el script llegue a ninguna línea posterior — si este const quedara declarado después,
+    // sería el mismo bug de TDZ ("Cannot access before initialization") que ya pasó varias veces
+    // en esta app (ver memoria bug-tdz-variables-top-level), y que aquí se veía como el banner rojo
+    // "No se pudieron cargar algunos datos" con "Días con tareas sin completar" cargando para
+    // siempre: el error truncaba loadDashboard()/cargarOperacionesDashboard() a medias.
+    const OPERACIONES_INICIO = '2026-12-30';
 
     // Orden de las secciones del dashboard (se puede reacomodar con "Reordenar secciones"; se
     // guarda en este navegador con localStorage — es una preferencia personal de quién lo mira,
@@ -723,11 +735,13 @@
       cont.innerHTML = celdas.join('');
     }
 
-    // Mismo conteo que contarMascotas() en reservas.html: "Rex, Fido y Luna" = 3 perros.
+    // Mismo conteo que contarMascotas() en reservas.html: "Rex, Fido y Luna" = 3 perros. Cuenta por
+    // SEGMENTO separado por coma o por "y"/"e" (conectores entre nombres), no por palabra suelta —
+    // un perro puede tener un nombre compuesto de más de una palabra (ej. "María Antonieta"), y
+    // contar por palabra lo partía en dos perros por error.
     function contarMascotas(texto) {
       if (!texto || !texto.trim()) return 1;
-      const limpio = texto.replace(/[,()]+/g, ' ').replace(/\b(y|e)\b/gi, ' ');
-      return limpio.split(/\s+/).filter(Boolean).length || 1;
+      return texto.replace(/\s+(y|e)\s+/gi, ', ').split(',').map(s => s.trim()).filter(Boolean).length || 1;
     }
 
     // Clic en un día del calendario: lista de reservas (y perros) que están ese día.
@@ -987,11 +1001,6 @@
 
       await cargarDiasPendientesOperaciones(hoy);
     }
-
-    // Día en que arrancó el checklist de Operaciones — antes de esta fecha no existían registros
-    // (la tabla ni existía), así que no tiene caso revisar ni mostrar "sin marcar" para días de
-    // antes: no es que haya faltado algo, es que la función todavía no existía.
-    const OPERACIONES_INICIO = '2026-12-30';
 
     // "Días con tareas sin completar": revisa hacia atrás desde ayer (hoy ya se ve arriba) hasta
     // 7 días o hasta OPERACIONES_INICIO, lo que sea más cercano, y avisa solo de los días que
