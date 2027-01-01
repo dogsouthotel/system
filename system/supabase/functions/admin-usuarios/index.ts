@@ -148,5 +148,24 @@ async function manejarPeticion(req, jsonResponse) {
     return jsonResponse({ ok: true });
   }
 
+  // Mejora pedida por Roberto (PDF 31 dic, mejora 6): "dar de baja" a alguien que ya no trabaja
+  // ahí, sin borrar su cuenta (se perdería su nombre del historial/bitácora). Se banea en Supabase
+  // Auth (eso es lo que de verdad le impide volver a iniciar sesión — '876000h' es ~100 años, el
+  // máximo práctico que acepta GoTrue para un "indefinido") y se marca perfiles.activo = false
+  // nada más para que Ajustes pueda mostrar su estado sin tener que consultar Auth cada vez.
+  if (body.accion === 'dar_de_baja' || body.accion === 'reactivar') {
+    const userId = String(body.user_id || '');
+    if (!userId) return jsonResponse({ error: 'Falta el usuario.' }, 400);
+    const darDeBaja = body.accion === 'dar_de_baja';
+
+    const { error: errBan } = await admin.auth.admin.updateUserById(userId, { ban_duration: darDeBaja ? '876000h' : 'none' });
+    if (errBan) return jsonResponse({ error: errBan.message }, 400);
+
+    const { error: errPerfil2 } = await admin.from('perfiles').update({ activo: !darDeBaja }).eq('id', userId);
+    if (errPerfil2) return jsonResponse({ error: errPerfil2.message }, 400);
+
+    return jsonResponse({ ok: true });
+  }
+
   return jsonResponse({ error: 'Acción desconocida.' }, 400);
 }

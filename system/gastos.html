@@ -54,8 +54,9 @@
           <h2 class="text-base font-semibold text-slate-900">Gastos recurrentes</h2>
           <p class="text-xs text-slate-500 mt-0.5">Cosas que pagas todos los meses (nómina, renta, etc.). Genera los del mes con un clic.</p>
         </div>
-        <div class="flex gap-2">
-          <button id="btn-generar-mes" class="bg-emerald-600 text-white text-sm font-medium rounded-lg px-4 py-2 hover:bg-emerald-700">Generar gastos de este mes</button>
+        <div class="flex gap-2 items-center flex-wrap">
+          <input type="month" id="mes-generar" class="border border-slate-300 rounded-lg px-2 py-2 text-sm">
+          <button id="btn-generar-mes" class="bg-emerald-600 text-white text-sm font-medium rounded-lg px-4 py-2 hover:bg-emerald-700">Generar gastos de ese mes</button>
           <button id="btn-nuevo-recurrente" class="border border-slate-300 text-sm font-medium rounded-lg px-4 py-2 hover:bg-slate-50">+ Agregar recurrente</button>
         </div>
       </div>
@@ -463,7 +464,7 @@
   </div>
 
   <script type="module">
-    import { supabase, requireAccess, money, fmtDate, escapeHtml, descargarCSV, normalizarNombre, mostrarErrorCritico, conReintento, mensajeError } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, fmtMes, escapeHtml, descargarCSV, normalizarNombre, mostrarErrorCritico, conReintento, mensajeError } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     const PAGE_SIZE = 50;
@@ -1198,13 +1199,21 @@
     });
 
     // ---- Generar gastos del mes ----
+    // Mejora pedida por Roberto (PDF 31 dic, mejora 5): antes solo se podía generar el mes
+    // actual — si se le pasó un mes (ej. se les olvidó hacerlo en su momento), no había forma de
+    // generarlo después más que a mano, gasto por gasto. El selector por default trae el mes de
+    // hoy (mismo comportamiento de antes si no se toca), pero deja elegir cualquier mes anterior.
+    document.getElementById('mes-generar').value = fechaISO(new Date()).slice(0, 7);
+    document.getElementById('mes-generar').max = fechaISO(new Date()).slice(0, 7); // no generar meses futuros todavía
     document.getElementById('btn-generar-mes').addEventListener('click', async () => {
       const btnGenerar = document.getElementById('btn-generar-mes');
       btnGenerar.disabled = true; // evita generar los mismos gastos dos veces con un doble clic
       try {
-        const hoy = new Date();
-        const inicioMes = fechaISO(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
-        const finMes = fechaISO(new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1));
+        const mesElegido = document.getElementById('mes-generar').value; // "YYYY-MM"
+        if (!mesElegido) { alert('Elige un mes.'); return; }
+        const [anioElegido, mesNum] = mesElegido.split('-').map(Number);
+        const inicioMes = fechaISO(new Date(anioElegido, mesNum - 1, 1));
+        const finMes = fechaISO(new Date(anioElegido, mesNum, 1));
 
         const { data: recurrentes, error: errorRecurrentes } = await supabase.from('gastos_recurrentes').select('*').eq('activo', true);
         if (errorRecurrentes) { alert('No se pudieron revisar los gastos recurrentes: ' + mensajeError(errorRecurrentes)); return; }
@@ -1226,7 +1235,7 @@
           return;
         }
         if (faltantes.length === 0) {
-          msg.textContent = 'Ya estaban generados todos los gastos recurrentes de este mes.';
+          msg.textContent = `Ya estaban generados todos los gastos recurrentes de ${fmtMes(inicioMes)}.`;
           msg.classList.remove('hidden');
           return;
         }
@@ -1245,7 +1254,7 @@
         // pasa, esta llamada simplemente ignora los que ya se generaron en vez de fallar entera.
         const { error } = await supabase.from('gastos').upsert(nuevos, { onConflict: 'recurrente_id,fecha', ignoreDuplicates: true });
         if (error) { alert(mensajeError(error)); return; }
-        msg.textContent = `Se generaron ${nuevos.length} gasto(s) de este mes: ${faltantes.map(f => f.descripcion).join(', ')}.`;
+        msg.textContent = `Se generaron ${nuevos.length} gasto(s) de ${fmtMes(inicioMes)}: ${faltantes.map(f => f.descripcion).join(', ')}.`;
         msg.classList.remove('hidden');
         paginaGastos = 0;
         cargarGastos();

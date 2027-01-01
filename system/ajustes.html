@@ -872,6 +872,25 @@
           abrirModalPassword(u.id, nombreODisplay);
         });
 
+        const btnBaja = document.getElementById(`baja-${u.id}`);
+        btnBaja.addEventListener('click', async () => {
+          if (btnBaja.disabled) return; // evita doble clic mientras ya se está guardando
+          const estaActivo = u.activo !== false;
+          const texto = estaActivo
+            ? (esMiPropiaCuenta
+              ? 'Te vas a dar de baja a ti mismo/a. Después de esto no vas a poder volver a iniciar sesión, y solo otro administrador podría reactivarte. ¿Seguro que quieres continuar?'
+              : `Vas a dar de baja a ${nombreODisplay}. Su cuenta sigue guardada (historial, bitácora, etc.) pero ya no va a poder iniciar sesión, hasta que la reactives. ¿Seguro que quieres continuar?`)
+            : `¿Reactivar a ${nombreODisplay}? Va a poder volver a iniciar sesión, con los mismos permisos que tenía antes.`;
+          const confirmar = await pedirConfirmacion(texto, estaActivo ? 'Sí, dar de baja' : 'Sí, reactivar');
+          if (!confirmar) return;
+          btnBaja.disabled = true;
+          const { error } = await llamarAdminUsuarios({ accion: estaActivo ? 'dar_de_baja' : 'reactivar', user_id: u.id });
+          btnBaja.disabled = false;
+          if (error) { mostrarErrorInline(btnBaja, error); return; }
+          u.activo = !estaActivo;
+          renderizarUsuarios();
+        });
+
         PAGINAS.forEach(p => {
           const pill = document.getElementById(`pagina-${p.key}-${u.id}`);
           if (!pill) return;
@@ -1016,6 +1035,7 @@
               <p class="text-xs text-slate-400 mt-0.5">Registrado el ${fmtDate((u.created_at || '').slice(0,10))}</p>
             </div>
             <button type="button" id="password-${u.id}" class="text-xs text-slate-500 border border-slate-200 rounded-lg px-2.5 py-1.5 hover:bg-slate-50 whitespace-nowrap">🔑 Cambiar contraseña</button>
+            <button type="button" id="baja-${u.id}" class="text-xs border rounded-lg px-2.5 py-1.5 whitespace-nowrap ${u.activo === false ? 'text-emerald-700 border-emerald-200 bg-emerald-50 hover:bg-emerald-100' : 'text-rose-600 border-rose-200 hover:bg-rose-50'}">${u.activo === false ? '↩️ Reactivar' : '🚫 Dar de baja'}</button>
             <button id="admin-${u.id}" class="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full border ${esAdmin ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'}">
               <span class="toggle-admin w-9 h-5 rounded-full flex items-center px-0.5 ${esAdmin ? 'bg-amber-400 justify-end' : 'bg-slate-300 justify-start'}">
                 <span class="toggle-admin-dot w-4 h-4 rounded-full bg-white shadow"></span>
@@ -1023,6 +1043,7 @@
               <span class="text-xs font-semibold ${esAdmin ? 'text-amber-700' : 'text-slate-500'}">⭐ Administrador</span>
             </button>
           </div>
+          ${u.activo === false ? `<p class="text-xs text-rose-600 bg-rose-50 rounded-lg px-3 py-2">🚫 Dado de baja — no puede iniciar sesión.</p>` : ''}
 
           ${esAdmin ? `
             <p class="text-xs text-slate-400 bg-slate-50 rounded-lg px-3 py-2">Como administrador, ya ve y puede usar todas las pestañas automáticamente.</p>
