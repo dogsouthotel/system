@@ -363,7 +363,11 @@
             <p class="text-sm font-medium text-slate-700">Clientes con saldo pendiente</p>
             <p class="text-xs text-slate-400">Incluye reservas de cualquier fecha, las más atrasadas primero — sin buscar, muestra las primeras 10.</p>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <label class="flex items-center gap-1.5 text-xs text-slate-500 whitespace-nowrap">
+              <input type="checkbox" id="filtro-pendientes-urgentes" class="rounded border-slate-300">
+              Solo urgentes (ya se fueron o salen en 3 días)
+            </label>
             <input type="text" id="buscar-pendiente" placeholder="Buscar cliente..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-44">
             <a href="reservas.html" id="link-ver-reservas" class="hidden text-xs text-slate-500 hover:text-slate-900 whitespace-nowrap">Ver todas las reservas →</a>
           </div>
@@ -374,10 +378,11 @@
               <tr class="text-left text-slate-500 border-b border-slate-200">
                 <th class="py-2 pr-4">Cliente</th>
                 <th class="py-2 pr-4">Mascota</th>
-                <th class="py-2 pr-4">Entrada</th>
+                <th class="py-2 pr-4">Salida</th>
                 <th class="py-2 pr-4 text-right">Total</th>
                 <th class="py-2 pr-4 text-right">Pagado</th>
                 <th class="py-2 pr-4 text-right">Saldo</th>
+                <th class="py-2 pr-4"></th>
               </tr>
             </thead>
             <tbody id="tabla-pendientes"></tbody>
@@ -388,7 +393,7 @@
   </main>
 
   <script type="module">
-    import { supabase, requireAccess, money, fmtDate, fmtMes, escapeHtml, tienePagina, conReintento, perrosActivosEnFecha, TAREAS_OPERACIONES, tareasRequeridasEnFecha } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, fmtMes, escapeHtml, tienePagina, conReintento, perrosActivosEnFecha, TAREAS_OPERACIONES, tareasRequeridasEnFecha, linkWhatsapp } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     let filasFinanzas = [];
@@ -905,28 +910,50 @@
       return (hoy.getFullYear() === anio && hoy.getMonth() + 1 === mes) ? hoy.getDate() : null;
     }
 
+    // Mejora pedida por Roberto (PDF 31 dic, mejora 2): de toda la lista de saldos pendientes, lo
+    // urgente de verdad es cobrarle a quien ya se fue (no va a volver a aparecer por aquí) o sale
+    // en los próximos días (última oportunidad de cobrar en persona antes de que se vaya). Con el
+    // filtro activo se reordena por fecha de salida — el más atrasado/próximo primero — en vez del
+    // orden normal de la vista (por fecha de entrada).
+    function esUrgente(r) {
+      if (!r.fecha_salida) return false;
+      const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+      const limite = new Date(hoy); limite.setDate(limite.getDate() + 3);
+      return new Date(r.fecha_salida + 'T00:00:00') <= limite;
+    }
+
     function renderTablaPendientes(lista, { buscando }) {
       const tbody = document.getElementById('tabla-pendientes');
-      const filas = buscando ? lista : lista.slice(0, 10);
+      const soloUrgentes = document.getElementById('filtro-pendientes-urgentes').checked;
+      let filasLista = soloUrgentes ? lista.filter(esUrgente) : lista;
+      if (soloUrgentes) filasLista = [...filasLista].sort((a, b) => (a.fecha_salida || '').localeCompare(b.fecha_salida || ''));
+      const filas = buscando || soloUrgentes ? filasLista : filasLista.slice(0, 10);
       tbody.innerHTML = filas.map(r => {
         // Con Total sin definir (ahora permitido en Reservas), total/saldo vienen null de la
         // vista — mostrarlos como "$0" se vería como ya saldado, así que se avisa en vez de eso.
         const sinTotal = r.total === null || r.total === undefined;
+        const wa = linkWhatsapp(r.telefono_cliente);
         return `
         <tr class="border-b border-slate-100 odd:bg-slate-50/60 hover:bg-slate-100">
           <td class="py-2 pr-4">${escapeHtml(r.cliente_nombre) || '—'}</td>
           <td class="py-2 pr-4 text-slate-500">${escapeHtml(r.mascota_nombre) || '—'}</td>
-          <td class="py-2 pr-4 text-slate-500">${fmtDate(r.fecha_entrada)}</td>
+          <td class="py-2 pr-4 text-slate-500">${fmtDate(r.fecha_salida)}</td>
           <td class="py-2 pr-4 text-right ${sinTotal ? 'text-slate-400' : ''}">${sinTotal ? 'Sin definir' : money(r.total)}</td>
           <td class="py-2 pr-4 text-right text-slate-500">${money(r.pagado)}</td>
           <td class="py-2 pr-4 text-right font-medium ${sinTotal ? 'text-slate-400' : 'text-amber-600'}">${sinTotal ? '—' : money(r.saldo)}</td>
+          <td class="py-2 pr-4">${wa ? `<a href="${wa}" target="_blank" rel="noopener" class="text-xs text-emerald-600 border border-emerald-200 rounded-lg px-2 py-1 hover:bg-emerald-50 whitespace-nowrap">📱 WhatsApp</a>` : ''}</td>
         </tr>
       `;
-      }).join('') || `<tr><td colspan="6" class="py-4 text-center text-slate-400">${buscando ? 'Sin resultados' : 'Sin pagos pendientes 🎉'}</td></tr>`;
+      }).join('') || `<tr><td colspan="7" class="py-4 text-center text-slate-400">${buscando ? 'Sin resultados' : (soloUrgentes ? 'Nadie urgente por cobrar 🎉' : 'Sin pagos pendientes 🎉')}</td></tr>`;
     }
 
     document.getElementById('buscar-pendiente').addEventListener('input', (e) => {
       const q = normalizarTexto(e.target.value);
+      const filtrados = q ? pendientesTodos.filter(r => normalizarTexto(r.cliente_nombre).includes(q)) : pendientesTodos;
+      renderTablaPendientes(filtrados, { buscando: !!q });
+    });
+    document.getElementById('filtro-pendientes-urgentes').addEventListener('change', () => {
+      const q = normalizarTexto(document.getElementById('buscar-pendiente').value);
       const filtrados = q ? pendientesTodos.filter(r => normalizarTexto(r.cliente_nombre).includes(q)) : pendientesTodos;
       renderTablaPendientes(filtrados, { buscando: !!q });
     });

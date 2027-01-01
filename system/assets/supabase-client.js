@@ -221,6 +221,14 @@ export async function perrosActivosEnFecha(fecha) {
   return { perros, sinPerfil };
 }
 
+// El teléfono se guarda como "+52 8181234567" (código + espacio + número, ver telefonoCompleto()
+// en reservas.html); wa.me necesita solo dígitos, sin "+" ni espacios. Regresa null si no hay
+// teléfono o si, tras quitar lo que no sea dígito, no queda nada usable.
+export function linkWhatsapp(telefono) {
+  const digitos = String(telefono || '').replace(/\D/g, '');
+  return digitos ? `https://wa.me/${digitos}` : null;
+}
+
 export function money(n) {
   // Number('abc' || 0) da NaN (un string no vacío ya es "truthy", así que no cae al 0), y
   // NaN.toLocaleString(...) muestra literalmente "NaN" en la UI en vez de un monto.
