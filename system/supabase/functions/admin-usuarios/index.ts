@@ -18,7 +18,7 @@ const DOMINIO_USUARIO = 'dogsout.local';
 // 'operaciones' faltaba aquí — la página y el permiso existen desde hace tiempo (ajustes.html ya
 // deja marcarlo), pero como esta lista no lo incluía, crear o editar un usuario con ese permiso
 // marcado fallaba con un error 400 ("página desconocida") sin llegar a guardar nada.
-const PAGINAS_VALIDAS = ['dashboard', 'reservas', 'calendario', 'gastos', 'transporte', 'ajustes', 'operaciones'];
+const PAGINAS_VALIDAS = ['dashboard', 'reservas', 'calendario', 'gastos', 'transporte', 'ajustes', 'operaciones', 'clientes'];
 
 // El navegador manda esta función desde otro origen (dogsouthotel.com, antes dogsouthotel.github.io),
 // así que el preflight OPTIONS y estos encabezados CORS son necesarios o el navegador bloquea la

@@ -64,7 +64,7 @@ export function tienePagina(perfil, pagina) {
 const URL_PAGINA = {
   dashboard: '/system/', reservas: '/system/reservas.html', calendario: '/system/calendario.html',
   gastos: '/system/gastos.html', transporte: '/system/transporte.html', ajustes: '/system/ajustes.html',
-  operaciones: '/system/operaciones.html',
+  operaciones: '/system/operaciones.html', clientes: '/system/clientes.html',
 };
 
 // Primera página de la lista que sigue siendo válida (existe en URL_PAGINA). Si alguien tiene en

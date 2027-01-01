@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="es" translate="no">
+<head>
+<meta charset="UTF-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DogsOut Admin — Clientes</title>
+<link rel="icon" type="image/png" href="assets/img/logo.png">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="DogsOut">
+<meta name="theme-color" content="#3B5998">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style> html { overflow-x: hidden; } body { font-family: 'Inter', sans-serif; } .font-display { font-family: 'Nunito', sans-serif; } </style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+  <div id="nav"></div>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-4">
+    <h1 class="text-lg font-display font-bold text-slate-900">Clientes</h1>
+    <p id="clientes-error" class="hidden text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">No se pudieron cargar los clientes. Intenta recargar la página.</p>
+
+    <div class="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-4 items-start">
+      <!-- Lista / buscador -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-3 space-y-2">
+        <input type="text" id="buscar-cliente" placeholder="🔍 Buscar cliente..." autocomplete="off" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+        <p id="lista-contador" class="text-xs text-slate-400 px-1"></p>
+        <div id="lista-clientes" class="space-y-1 max-h-[32rem] overflow-y-auto"></div>
+      </div>
+
+      <!-- Detalle -->
+      <div id="detalle-vacio" class="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center text-slate-400 text-sm">
+        Busca y selecciona un cliente para ver sus perros, teléfonos e historial.
+      </div>
+      <div id="detalle-cliente" class="hidden space-y-4">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
+          <div class="flex items-start justify-between flex-wrap gap-2">
+            <div>
+              <h2 id="detalle-nombre" class="text-base font-semibold text-slate-900"></h2>
+              <p id="detalle-direccion" class="text-xs text-slate-500 mt-0.5"></p>
+            </div>
+            <div id="detalle-telefonos" class="flex flex-col items-end gap-1"></div>
+          </div>
+          <p id="detalle-notas" class="hidden text-xs text-slate-500 bg-slate-50 rounded-lg px-3 py-2"></p>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
+          <p class="text-sm font-medium text-slate-700">Perros</p>
+          <div id="detalle-perros" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
+          <p class="text-sm font-medium text-slate-700">Historial de reservas</p>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="text-left text-slate-500 border-b border-slate-200">
+                  <th class="py-2 pr-4">Entrada</th>
+                  <th class="py-2 pr-4">Salida</th>
+                  <th class="py-2 pr-4">Perro(s)</th>
+                  <th class="py-2 pr-4 text-right">Total</th>
+                  <th class="py-2 pr-4">Estatus</th>
+                </tr>
+              </thead>
+              <tbody id="detalle-historial"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { supabase, requireAccess, money, fmtDate, escapeHtml, normalizarNombre, linkWhatsapp, mostrarErrorCritico, conReintento, mensajeError } from './assets/supabase-client.js';
+    import { renderNav } from './assets/nav.js';
+
+    let clientesTodos = [];
+    let mascotasPorCliente = new Map();
+    let telefonosPorCliente = new Map();
+    let clienteSeleccionadoId = null;
+
+    function estatusBadge(estatus) {
+      const map = { pagado: 'bg-emerald-100 text-emerald-700', parcial: 'bg-amber-100 text-amber-700', pendiente: 'bg-slate-100 text-slate-600' };
+      return map[estatus] || map.pendiente;
+    }
+
+    const acceso = await requireAccess('clientes');
+    if (acceso) {
+      try {
+        await conReintento(async () => {
+          await renderNav('clientes');
+          await cargarClientes();
+        });
+      } catch (err) {
+        console.error(err);
+        mostrarErrorCritico('No se pudieron cargar los clientes.', err?.message);
+      }
+    }
+
+    async function cargarClientes() {
+      const [
+        { data: clientes, error: errClientes },
+        { data: mascotas, error: errMascotas },
+        { data: telefonos, error: errTelefonos },
+      ] = await Promise.all([
+        supabase.from('clientes').select('id, nombre, direccion, notas, link_maps').order('nombre'),
+        supabase.from('mascotas').select('*').order('nombre'),
+        supabase.from('telefonos').select('cliente_id, telefono'),
+      ]);
+      if (errClientes || errMascotas || errTelefonos) {
+        document.getElementById('clientes-error').classList.remove('hidden');
+        throw errClientes || errMascotas || errTelefonos;
+      }
+
+      mascotasPorCliente = new Map();
+      (mascotas || []).forEach(m => {
+        if (!m.cliente_id) return;
+        if (!mascotasPorCliente.has(m.cliente_id)) mascotasPorCliente.set(m.cliente_id, []);
+        mascotasPorCliente.get(m.cliente_id).push(m);
+      });
+
+      telefonosPorCliente = new Map();
+      (telefonos || []).forEach(t => {
+        if (!t.cliente_id) return;
+        if (!telefonosPorCliente.has(t.cliente_id)) telefonosPorCliente.set(t.cliente_id, []);
+        telefonosPorCliente.get(t.cliente_id).push(t);
+      });
+
+      clientesTodos = clientes || [];
+      renderizarLista(clientesTodos);
+    }
+
+    function renderizarLista(lista) {
+      const cont = document.getElementById('lista-clientes');
+      document.getElementById('lista-contador').textContent = `${lista.length} cliente${lista.length === 1 ? '' : 's'}`;
+      cont.innerHTML = lista.map(c => {
+        const nPerros = (mascotasPorCliente.get(c.id) || []).length;
+        const seleccionado = c.id === clienteSeleccionadoId;
+        return `
+          <button type="button" data-id="${c.id}" class="w-full text-left px-3 py-2 rounded-lg text-sm ${seleccionado ? 'bg-emerald-50 text-emerald-800 font-medium' : 'hover:bg-slate-50 text-slate-700'}">
+            ${escapeHtml(c.nombre) || '(sin nombre)'}
+            ${nPerros ? `<span class="text-xs text-slate-400"> · ${nPerros} perro${nPerros === 1 ? '' : 's'}</span>` : ''}
+          </button>
+        `;
+      }).join('') || '<p class="text-center text-slate-400 text-sm py-6">Sin resultados</p>';
+
+      cont.querySelectorAll('button[data-id]').forEach(btn => {
+        btn.addEventListener('click', () => seleccionarCliente(btn.dataset.id));
+      });
+    }
+
+    document.getElementById('buscar-cliente').addEventListener('input', (e) => {
+      const q = normalizarNombre(e.target.value);
+      const filtrados = q ? clientesTodos.filter(c => normalizarNombre(c.nombre || '').includes(q)) : clientesTodos;
+      renderizarLista(filtrados);
+    });
+
+    async function seleccionarCliente(id) {
+      clienteSeleccionadoId = id;
+      renderizarLista(document.getElementById('buscar-cliente').value
+        ? clientesTodos.filter(c => normalizarNombre(c.nombre || '').includes(normalizarNombre(document.getElementById('buscar-cliente').value)))
+        : clientesTodos);
+
+      const cliente = clientesTodos.find(c => c.id === id);
+      if (!cliente) return;
+
+      document.getElementById('detalle-vacio').classList.add('hidden');
+      document.getElementById('detalle-cliente').classList.remove('hidden');
+
+      document.getElementById('detalle-nombre').textContent = cliente.nombre || '(sin nombre)';
+      document.getElementById('detalle-direccion').innerHTML = cliente.direccion
+        ? `${escapeHtml(cliente.direccion)}${cliente.link_maps ? ` · <a href="${escapeHtml(cliente.link_maps)}" target="_blank" rel="noopener" class="text-emerald-600 hover:underline">Ver en Maps</a>` : ''}`
+        : '';
+      const elNotas = document.getElementById('detalle-notas');
+      if (cliente.notas) { elNotas.textContent = cliente.notas; elNotas.classList.remove('hidden'); }
+      else { elNotas.classList.add('hidden'); }
+
+      const telefonos = telefonosPorCliente.get(id) || [];
+      document.getElementById('detalle-telefonos').innerHTML = telefonos.length
+        ? telefonos.map(t => {
+          const wa = linkWhatsapp(t.telefono);
+          return `
+            <span class="flex items-center gap-2 text-xs text-slate-600">
+              ${escapeHtml(t.telefono)}
+              ${wa ? `<a href="${wa}" target="_blank" rel="noopener" class="text-emerald-600 border border-emerald-200 rounded-lg px-2 py-0.5 hover:bg-emerald-50 whitespace-nowrap">📱 WhatsApp</a>` : ''}
+            </span>
+          `;
+        }).join('')
+        : '<span class="text-xs text-slate-400">Sin teléfono guardado</span>';
+
+      const perros = mascotasPorCliente.get(id) || [];
+      document.getElementById('detalle-perros').innerHTML = perros.length
+        ? perros.map(p => `
+          <div class="border border-slate-200 rounded-lg p-3 text-sm space-y-1">
+            <p class="font-medium text-slate-900">${escapeHtml(p.nombre) || '(sin nombre)'}</p>
+            <p class="text-xs text-slate-500">${[p.raza, p.sexo, p.peso_aprox_kg ? `${p.peso_aprox_kg} kg` : null].filter(Boolean).map(escapeHtml).join(' · ') || '—'}</p>
+            ${p.alergias ? `<p class="text-xs text-rose-600">⚠️ Alergias: ${escapeHtml(p.alergias)}</p>` : ''}
+            ${p.vacunas_fecha ? `<p class="text-xs text-slate-400">Última vacuna: ${fmtDate(p.vacunas_fecha)}</p>` : ''}
+          </div>
+        `).join('')
+        : '<p class="text-sm text-slate-400 col-span-2">Sin perros registrados.</p>';
+
+      const tbody = document.getElementById('detalle-historial');
+      tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-center text-slate-400">Cargando...</td></tr>';
+      const { data: reservas, error } = await supabase
+        .from('reservas')
+        .select('id, fecha_entrada, fecha_salida, mascota_nombre, total, estatus_pago, cancelada')
+        .eq('cliente_id', id)
+        .order('fecha_entrada', { ascending: false });
+      if (error) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-rose-500">${escapeHtml(mensajeError(error))}</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = (reservas || []).map(r => `
+        <tr class="border-b border-slate-100 odd:bg-slate-50/60 hover:bg-slate-100 ${r.cancelada ? 'opacity-50' : ''}">
+          <td class="py-2 pr-4">${fmtDate(r.fecha_entrada)}</td>
+          <td class="py-2 pr-4">${fmtDate(r.fecha_salida)}</td>
+          <td class="py-2 pr-4 text-slate-500">${escapeHtml(r.mascota_nombre) || '—'}</td>
+          <td class="py-2 pr-4 text-right">${r.total === null ? '—' : money(r.total)}</td>
+          <td class="py-2 pr-4">${r.cancelada ? '<span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Cancelada</span>' : `<span class="text-xs px-2 py-0.5 rounded-full ${estatusBadge(r.estatus_pago)}">${escapeHtml(r.estatus_pago) || 'pendiente'}</span>`}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" class="py-4 text-center text-slate-400">Sin reservas registradas</td></tr>';
+    }
+  </script>
+</body>
+</html>
