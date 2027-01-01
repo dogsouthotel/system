@@ -1,0 +1,64 @@
+name: Respaldo semanal de Supabase
+
+# Genera un respaldo completo de la base de datos (pg_dump) cada domingo y lo guarda
+# como un "Release" de este repositorio. El proyecto está en el plan gratuito de
+# Supabase, que no incluye respaldos automáticos propios — este workflow es el
+# reemplazo. Instrucciones de configuración y de cómo restaurar un respaldo en
+# supabase/RESPALDOS.md.
+
+on:
+  schedule:
+    - cron: '0 9 * * 0' # domingos 9:00 UTC (~3am hora de México)
+  workflow_dispatch: {} # permite correrlo a mano desde la pestaña Actions
+
+permissions:
+  contents: write # necesario para crear el Release y borrar los viejos
+
+jobs:
+  respaldo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Instalar pg_dump 17 (misma versión que la base de datos de Supabase)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget gnupg lsb-release
+          wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /usr/share/keyrings/pgdg.gpg
+          echo "deb [signed-by=/usr/share/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+
+      - name: Respaldar la base de datos
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::Falta el secreto SUPABASE_DB_URL (ver supabase/RESPALDOS.md)."
+            exit 1
+          fi
+          fecha="$(date -u +%Y-%m-%d)"
+          echo "FECHA=$fecha" >> "$GITHUB_ENV"
+          /usr/lib/postgresql/17/bin/pg_dump "$DATABASE_URL" --no-owner --no-privileges -Fc -f "respaldo-$fecha.dump"
+          ls -lh "respaldo-$fecha.dump"
+
+      - name: Subir el respaldo como Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release create "respaldo-${FECHA}" "respaldo-${FECHA}.dump" \
+            --repo "${{ github.repository }}" \
+            --title "Respaldo de la base de datos — ${FECHA}" \
+            --notes "Respaldo automático semanal de la base de datos de Supabase (pg_dump, formato personalizado -Fc). Para restaurarlo ver supabase/RESPALDOS.md en el repositorio."
+
+      - name: Borrar respaldos de hace más de ~26 semanas (conservar solo los últimos 6 meses)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release list --repo "${{ github.repository }}" --limit 500 --json tagName \
+            --jq '.[] | select(.tagName | startswith("respaldo-")) | .tagName' \
+          | sort -r | tail -n +27 | while read -r tag; do
+              echo "Borrando respaldo antiguo: $tag"
+              gh release delete "$tag" --repo "${{ github.repository }}" --yes --cleanup-tag
+            done
