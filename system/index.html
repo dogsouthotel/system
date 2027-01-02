@@ -393,7 +393,7 @@
   </main>
 
   <script type="module">
-    import { supabase, requireAccess, money, fmtDate, fmtMes, escapeHtml, tienePagina, conReintento, perrosActivosEnFecha, TAREAS_OPERACIONES, tareasRequeridasEnFecha, linkWhatsapp } from './assets/supabase-client.js';
+    import { supabase, requireAccess, money, fmtDate, fmtMes, escapeHtml, tienePagina, conReintento, perrosActivosEnFecha, TAREAS_OPERACIONES, tareasRequeridasEnFecha, linkWhatsapp, parsearNombresMascotas, normalizarNombre } from './assets/supabase-client.js';
     import { renderNav } from './assets/nav.js';
 
     let filasFinanzas = [];
@@ -1042,8 +1042,9 @@
     // 7 días o hasta OPERACIONES_INICIO, lo que sea más cercano, y avisa solo de los días que
     // tuvieron perros hospedados Y se quedó algo sin marcar — un día sin perros no cuenta como
     // pendiente. No se guarda nada en Supabase para esto: se recalcula cada vez que se abre el
-    // dashboard, comparando contra operaciones_diarias de cada día (hasta 7 consultas chicas,
-    // aceptable para un widget que se carga una vez por visita).
+    // dashboard. Antes esto llamaba a perrosActivosEnFecha() una vez por día (hasta ~21 consultas
+    // chicas para 7 días); ahora trae de una vez las reservas y las tareas de toda la ventana (3
+    // consultas en total) y resuelve cada día en memoria — mismo resultado, menos ida y vuelta.
     async function cargarDiasPendientesOperaciones(hoy) {
       const cont = document.getElementById('dash-dias-pendientes');
       const dias = [];
@@ -1058,25 +1059,68 @@
         cont.innerHTML = `<p class="text-xs text-slate-400">Todavía no hay historial de días anteriores — vuelve mañana.</p>`;
         return;
       }
+      const minFecha = dias[dias.length - 1];
+      const maxFecha = dias[0];
 
-      const porDia = await Promise.all(dias.map(async (fecha) => {
-        const { perros } = await perrosActivosEnFecha(fecha);
-        if (perros.length === 0) return null;
-        const { data: filas, error } = await supabase.from('operaciones_diarias').select('*')
-          .eq('fecha', fecha).in('mascota_id', perros.map(p => p.mascota_id));
-        if (error) { mostrarErrorDashboard(error); return null; }
-        const porId = new Map((filas || []).map(f => [f.mascota_id, f]));
+      const { data: reservas, error: errReservas } = await supabase
+        .from('reservas')
+        .select('id, cliente_id, mascota_nombre, fecha_entrada, fecha_salida')
+        .eq('cancelada', false)
+        .lte('fecha_entrada', maxFecha)
+        .gte('fecha_salida', minFecha);
+      if (errReservas) { mostrarErrorDashboard(errReservas); return; }
+
+      const clienteIds = [...new Set((reservas || []).map(r => r.cliente_id).filter(Boolean))];
+      const mascotasPorCliente = {};
+      if (clienteIds.length) {
+        const { data: mascotas, error: errMascotas } = await supabase
+          .from('mascotas').select('id, cliente_id, nombre').in('cliente_id', clienteIds);
+        if (errMascotas) { mostrarErrorDashboard(errMascotas); return; }
+        (mascotas || []).forEach(m => {
+          if (!mascotasPorCliente[m.cliente_id]) mascotasPorCliente[m.cliente_id] = [];
+          mascotasPorCliente[m.cliente_id].push(m);
+        });
+      }
+
+      // Resuelve cada reserva a sus perros reales (mascota_id), igual que perrosActivosEnFecha().
+      const perrosPorReserva = (reservas || []).map(r => {
+        const candidatos = mascotasPorCliente[r.cliente_id] || [];
+        const perros = [];
+        parsearNombresMascotas(r.mascota_nombre).forEach(nombre => {
+          const match = candidatos.find(m => normalizarNombre(m.nombre) === normalizarNombre(nombre));
+          if (match) perros.push({ mascota_id: match.id, nombre: match.nombre });
+        });
+        return { ...r, perros };
+      });
+
+      const idsMascotas = [...new Set(perrosPorReserva.flatMap(r => r.perros.map(p => p.mascota_id)))];
+      let filasOperaciones = [];
+      if (idsMascotas.length) {
+        const { data, error: errOps } = await supabase.from('operaciones_diarias').select('*')
+          .gte('fecha', minFecha).lte('fecha', maxFecha).in('mascota_id', idsMascotas);
+        if (errOps) { mostrarErrorDashboard(errOps); return; }
+        filasOperaciones = data || [];
+      }
+      const porFechaYMascota = new Map(filasOperaciones.map(f => [`${f.fecha}|${f.mascota_id}`, f]));
+
+      const porDia = dias.map(fecha => {
+        const vistos = new Set();
+        const perrosDelDia = perrosPorReserva
+          .filter(r => r.fecha_entrada <= fecha && r.fecha_salida >= fecha)
+          .flatMap(r => r.perros.map(p => ({ ...p, fecha_entrada: r.fecha_entrada, fecha_salida: r.fecha_salida })))
+          .filter(p => (vistos.has(p.mascota_id) ? false : (vistos.add(p.mascota_id), true)));
+        if (perrosDelDia.length === 0) return null;
 
         const faltantes = []; // [{ tarea, perros: [nombre] }]
         TAREAS_OPERACIONES.forEach(t => {
-          const nombres = perros
+          const nombres = perrosDelDia
             .filter(p => tareasRequeridasEnFecha(p.fecha_entrada, p.fecha_salida, fecha).some(rt => rt.id === t.id))
-            .filter(p => !(porId.get(p.mascota_id)?.[t.id]))
+            .filter(p => !(porFechaYMascota.get(`${fecha}|${p.mascota_id}`)?.[t.id]))
             .map(p => p.nombre);
           if (nombres.length) faltantes.push({ tarea: t, nombres });
         });
         return faltantes.length ? { fecha, faltantes } : null;
-      }));
+      });
 
       const diasConPendientes = porDia.filter(Boolean).sort((a, b) => b.fecha.localeCompare(a.fecha));
       diasPendientesDetalle = new Map(diasConPendientes.map(d => [d.fecha, d.faltantes]));
