@@ -7,8 +7,8 @@ GitHub Actions (`.github/workflows/backup-supabase.yml`) hace un respaldo
 completo de la base (`pg_dump`, con todas las tablas y sus datos) y lo sube
 como un **Release** de este repositorio, en la pestaña "Releases" de GitHub.
 
-Se conservan los últimos ~60 respaldos (alrededor de 2 meses); los más viejos
-se borran solos para no acumular basura.
+Se conserva el último mes de respaldos (~30); los más viejos se borran solos
+para no acumular basura.
 
 ## Configuración necesaria (una sola vez)
 

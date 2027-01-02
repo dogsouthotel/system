@@ -51,14 +51,14 @@ jobs:
             --title "Respaldo de la base de datos — ${FECHA}" \
             --notes "Respaldo automático diario de la base de datos de Supabase (pg_dump, formato personalizado -Fc). Para restaurarlo ver supabase/RESPALDOS.md en el repositorio."
 
-      - name: Borrar respaldos de hace más de ~60 días (conservar solo los últimos 2 meses)
+      - name: Borrar respaldos de hace más de ~30 días (conservar solo el último mes)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           gh release list --repo "${{ github.repository }}" --limit 500 --json tagName \
             --jq '.[] | select(.tagName | startswith("respaldo-")) | .tagName' \
-          | sort -r | tail -n +61 | while read -r tag; do
+          | sort -r | tail -n +31 | while read -r tag; do
               echo "Borrando respaldo antiguo: $tag"
               gh release delete "$tag" --repo "${{ github.repository }}" --yes --cleanup-tag
             done
